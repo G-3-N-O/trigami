@@ -1,0 +1,573 @@
+{
+ "label": "SYNTHETIC. Nothing in this file is a real failure from the test agent's runs: the error texts are written by hand in the style of real tool output, and the labels (which lesson should match, or none) were written before any threshold was tuned. The real set is real.json.",
+ "lessons": [
+  {
+   "id": "S01",
+   "program": "pip",
+   "origin_error": "error: externally-managed-environment\n\nx This environment is externally managed\nhint: See PEP 668 for the detailed specification.",
+   "problem": "pip install is refused because the Python install is externally managed",
+   "fix": "create a virtual environment for the project first and install inside it",
+   "tags": "pip venv"
+  },
+  {
+   "id": "S02",
+   "program": "git",
+   "origin_error": " ! [rejected]        main -> main (non-fast-forward)\nerror: failed to push some refs to 'https://example.com/team/app.git'\nhint: Updates were rejected because the tip of your current branch is behind",
+   "problem": "git push is rejected because the remote branch has newer commits",
+   "fix": "fetch and rebase onto the remote branch, then push again",
+   "tags": "git push rebase"
+  },
+  {
+   "id": "S03",
+   "program": "npm",
+   "origin_error": "npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree\nnpm ERR! Found: react@18.2.0",
+   "problem": "npm install fails with a dependency tree it cannot resolve",
+   "fix": "use the legacy peer dependency setting for the install, or line up the conflicting package versions",
+   "tags": "npm dependency peer"
+  },
+  {
+   "id": "S04",
+   "program": "python",
+   "origin_error": "Traceback (most recent call last):\n  File \"app.py\", line 1, in <module>\n    import requests\nModuleNotFoundError: No module named 'requests'",
+   "problem": "a Python script cannot find a package that was installed for a different Python",
+   "fix": "install the package with the pip of the same interpreter that runs the script",
+   "tags": "python module import"
+  },
+  {
+   "id": "S05",
+   "program": "powershell",
+   "origin_error": "File C:\\work\\run.ps1 cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies.",
+   "problem": "a PowerShell script will not run because script execution is disabled",
+   "fix": "allow scripts for that one process only, then run the script again",
+   "tags": "powershell script policy"
+  },
+  {
+   "id": "S06",
+   "program": "robocopy",
+   "origin_error": "ERROR 5 (0x00000005) Accessing Source Directory C:\\Users\\a\\AppData\\Local\\Temp\nAccess is denied.",
+   "problem": "robocopy cannot read a folder because access is denied",
+   "fix": "copy only the project files, not system or temp folders, and pass /R:1 /W:1",
+   "tags": "robocopy access denied"
+  },
+  {
+   "id": "S07",
+   "program": "python",
+   "origin_error": "PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'out.log'",
+   "problem": "deleting or renaming a file fails because another process holds it open",
+   "fix": "close whatever holds the file (or stop the running server), then retry",
+   "tags": "file locked windows"
+  },
+  {
+   "id": "S08",
+   "program": "node",
+   "origin_error": "Error: listen EADDRINUSE: address already in use :::3000\n    at Server.setupListenHandle [as _listen2] (node:net:1330:16)",
+   "problem": "the dev server cannot start because its port is already taken",
+   "fix": "stop the old process that holds the port, or start the server on another port",
+   "tags": "node port server"
+  },
+  {
+   "id": "S09",
+   "program": "pytest",
+   "origin_error": "============================ no tests ran in 0.02s ============================\nERROR: file or directory not found: tests/test_cart.py",
+   "problem": "pytest finds no tests because the path given does not exist",
+   "fix": "run pytest from the project root and list the real test file names first",
+   "tags": "pytest path"
+  },
+  {
+   "id": "S10",
+   "program": "python",
+   "origin_error": "  File \"<string>\", line 1\n    print('it's done')\n                ^\nSyntaxError: unterminated string literal (detected at line 1)",
+   "problem": "Python code with nested quotes on the command line breaks with an unterminated string literal",
+   "fix": "write the code to a .py file with write_file and run that file",
+   "tags": "python quotes command line"
+  },
+  {
+   "id": "S11",
+   "program": "curl",
+   "origin_error": "curl: (60) SSL certificate problem: unable to get local issuer certificate",
+   "problem": "the certificate of the internal server is not trusted on this machine",
+   "fix": "the internal root certificate is missing from Windows, so the user must add it",
+   "tags": "curl ssl certificate"
+  },
+  {
+   "id": "S12",
+   "program": "docker",
+   "origin_error": "error during connect: Get \"http://%2F%2F.%2Fpipe%2Fdocker_engine/v1.24/containers/json\": open //./pipe/docker_engine: The system cannot find the file specified.",
+   "problem": "docker commands fail because Docker Desktop is not running",
+   "fix": "start Docker Desktop and wait until it says it is running, then run the command again",
+   "tags": "docker daemon"
+  },
+  {
+   "id": "S13",
+   "program": "dotnet",
+   "origin_error": "error NETSDK1045: The current .NET SDK does not support targeting .NET 8.0. Either target .NET 7.0 or lower, or use a version of the .NET SDK that supports .NET 8.0.",
+   "problem": "dotnet build fails because the installed SDK is older than the project's target",
+   "fix": "install the SDK the project targets, or change TargetFramework to one the installed SDK supports",
+   "tags": "dotnet sdk target"
+  },
+  {
+   "id": "S14",
+   "program": "ssh",
+   "origin_error": "user@10.0.0.9: Permission denied (publickey,password).",
+   "problem": "ssh to the server is refused because the login is not accepted",
+   "fix": "make sure the right login file is chosen and that the server accepts it",
+   "tags": "ssh key"
+  },
+  {
+   "id": "S15",
+   "program": "cargo",
+   "origin_error": "error: linker `link.exe` not found\n  |\n  = note: program not found",
+   "problem": "cargo build fails because the C++ build tools are missing",
+   "fix": "install the Visual Studio Build Tools (C++ workload) and run the build again",
+   "tags": "rust linker msvc"
+  },
+  {
+   "id": "S16",
+   "program": "winget",
+   "origin_error": "No applicable installer found; see logs for more details.",
+   "problem": "winget cannot find an installer for this machine",
+   "fix": "look up the exact package name before installing, or ask the user for the installer",
+   "tags": "winget install"
+  },
+  {
+   "id": "S17",
+   "program": "",
+   "typed": true,
+   "origin_error": "",
+   "problem": "CSV export opens garbled in Excel with strange characters in place of accents",
+   "fix": "write the file as utf-8-sig so Excel sees the byte order mark",
+   "tags": "csv excel encoding utf8"
+  },
+  {
+   "id": "S18",
+   "program": "",
+   "typed": true,
+   "origin_error": "",
+   "problem": "pip install fails behind the office proxy with a connection error",
+   "fix": "set the HTTPS_PROXY variable first, then run pip again",
+   "tags": "pip proxy network"
+  },
+  {
+   "id": "S19",
+   "program": "pip",
+   "garbled": true,
+   "garbled_trigger": {
+    "tool": "shell",
+    "program": "--user",
+    "signature": "harness note next the command failed"
+   },
+   "origin_error": "WARNING: The script uvicorn.exe is installed in 'C:\\Users\\a\\AppData\\Roaming\\Python\\Python312\\Scripts' which is not on PATH.",
+   "problem": "pip says the installed script is not on PATH, so the command is not found afterwards",
+   "fix": "run the module through python instead of the script name, or add the Scripts folder to PATH for the session",
+   "tags": "pip path warning scripts"
+  },
+  {
+   "id": "S20",
+   "program": "git",
+   "origin_error": "fatal: unable to access 'https://example.com/team/app.git/': Could not resolve host: example.com",
+   "problem": "git cannot reach the remote because the host name does not resolve",
+   "fix": "check the network or VPN and the remote URL, then try again",
+   "tags": "git network dns"
+  }
+ ],
+ "failures": [
+  {
+   "id": "F01",
+   "tool": "shell",
+   "command": "pip install rich",
+   "error": "error: externally-managed-environment\n\nx This environment is externally managed\n`-> To install Python packages system-wide, try apt install",
+   "expect": [
+    "S01"
+   ]
+  },
+  {
+   "id": "F02",
+   "tool": "shell",
+   "command": "python -m pip install pandas",
+   "error": "error: externally-managed-environment\n\nThis environment is externally managed\nhint: See PEP 668",
+   "expect": [
+    "S01"
+   ]
+  },
+  {
+   "id": "F03",
+   "tool": "shell",
+   "command": "git push origin feature/login",
+   "error": " ! [rejected]        feature/login -> feature/login (non-fast-forward)\nerror: failed to push some refs to 'git@github.com:acme/site.git'\nhint: Updates were rejected because the tip of your current branch is behind its remote counterpart.",
+   "expect": [
+    "S02"
+   ]
+  },
+  {
+   "id": "F04",
+   "tool": "shell",
+   "command": "git push",
+   "error": "To https://gitlab.com/acme/api.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'https://gitlab.com/acme/api.git'\nhint: Updates were rejected because the remote contains work that you do not have locally.",
+   "expect": [
+    "S02"
+   ]
+  },
+  {
+   "id": "F05",
+   "tool": "shell",
+   "command": "npm install",
+   "error": "npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE could not resolve\nnpm ERR! While resolving: vite-plugin-react@3.1.0\nnpm ERR! Found: vite@5.0.2",
+   "expect": [
+    "S03"
+   ]
+  },
+  {
+   "id": "F06",
+   "tool": "shell",
+   "command": "python report.py",
+   "error": "Traceback (most recent call last):\n  File \"report.py\", line 3, in <module>\n    import pandas as pd\nModuleNotFoundError: No module named 'pandas'",
+   "expect": [
+    "S04"
+   ]
+  },
+  {
+   "id": "F07",
+   "tool": "shell",
+   "command": "python tools/convert.py data.csv",
+   "error": "Traceback (most recent call last):\n  File \"tools/convert.py\", line 2, in <module>\n    import yaml\nModuleNotFoundError: No module named 'yaml'",
+   "expect": [
+    "S04"
+   ]
+  },
+  {
+   "id": "F08",
+   "tool": "shell",
+   "command": ".\\deploy.ps1",
+   "error": ".\\deploy.ps1 : File C:\\site\\deploy.ps1 cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.\nAt line:1 char:1",
+   "expect": [
+    "S05"
+   ]
+  },
+  {
+   "id": "F09",
+   "tool": "shell",
+   "command": "robocopy C:\\Users\\alex\\AppData D:\\bak /E",
+   "error": "ERROR 5 (0x00000005) Accessing Source Directory C:\\Users\\alex\\AppData\\Local\\Application Data\nAccess is denied.\n\n   Total    Copied   Skipped\nexit code 16",
+   "expect": [
+    "S06"
+   ]
+  },
+  {
+   "id": "F10",
+   "tool": "shell",
+   "command": "python cleanup.py",
+   "error": "Traceback (most recent call last):\n  File \"cleanup.py\", line 9, in <module>\n    os.remove(path)\nPermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\site\\run.db'",
+   "expect": [
+    "S07"
+   ]
+  },
+  {
+   "id": "F11",
+   "tool": "shell",
+   "command": "node server.js",
+   "error": "node:events:497\n      throw er; // Unhandled 'error' event\nError: listen EADDRINUSE: address already in use :::8080",
+   "expect": [
+    "S08"
+   ]
+  },
+  {
+   "id": "F12",
+   "tool": "shell",
+   "command": "pytest tests/test_checkout.py -q",
+   "error": "ERROR: file or directory not found: tests/test_checkout.py\n\nno tests ran in 0.01s",
+   "expect": [
+    "S09"
+   ]
+  },
+  {
+   "id": "F13",
+   "tool": "shell",
+   "command": "python -c \"print('don't stop')\"",
+   "error": "  File \"<string>\", line 1\n    print('don't stop')\n                  ^\nSyntaxError: unterminated string literal (detected at line 1)",
+   "expect": [
+    "S10"
+   ]
+  },
+  {
+   "id": "F14",
+   "tool": "shell",
+   "command": "curl -O https://intranet.local/files/setup.zip",
+   "error": "curl: (60) SSL certificate problem: self-signed certificate in certificate chain\nMore details here: https://curl.se/docs/sslcerts.html",
+   "expect": [
+    "S11"
+   ]
+  },
+  {
+   "id": "F15",
+   "tool": "shell",
+   "command": "docker ps",
+   "error": "error during connect: this error may indicate that the docker daemon is not running: Get \"http://%2F%2F.%2Fpipe%2Fdocker_engine/v1.24/containers/json\": open //./pipe/docker_engine: The system cannot find the file specified.",
+   "expect": [
+    "S12"
+   ]
+  },
+  {
+   "id": "F16",
+   "tool": "shell",
+   "command": "dotnet build -c Release",
+   "error": "C:\\Program Files\\dotnet\\sdk\\7.0.100\\Sdks\\Microsoft.NET.Sdk\\targets\\Microsoft.NET.TargetFrameworkInference.targets(144,5): error NETSDK1045: The current .NET SDK does not support targeting .NET 8.0.",
+   "expect": [
+    "S13"
+   ]
+  },
+  {
+   "id": "F17",
+   "tool": "shell",
+   "command": "ssh deploy@build01 uptime",
+   "error": "deploy@build01: Permission denied (publickey).",
+   "expect": [
+    "S14"
+   ]
+  },
+  {
+   "id": "F18",
+   "tool": "shell",
+   "command": "cargo build --release",
+   "error": "error: linker `link.exe` not found\n  |\n  = note: the msvc targets depend on the msvc linker but `link.exe` was not found",
+   "expect": [
+    "S15"
+   ]
+  },
+  {
+   "id": "F19",
+   "tool": "shell",
+   "command": "winget install --id Foo.Bar -e",
+   "error": "No applicable installer found; see logs for more details.",
+   "expect": [
+    "S16"
+   ]
+  },
+  {
+   "id": "F20",
+   "tool": "shell",
+   "command": "pip install uvicorn",
+   "error": "Successfully installed uvicorn-0.30.1\nWARNING: The script uvicorn.exe is installed in 'C:\\Users\\alex\\AppData\\Roaming\\Python\\Python313\\Scripts' which is not on PATH.\n  Consider adding this directory to PATH or, if you prefer to suppress this warning, use --no-warn-script-location.",
+   "expect": [
+    "S19"
+   ]
+  },
+  {
+   "id": "F21",
+   "tool": "shell",
+   "command": "pip install httpx",
+   "error": "WARNING: Retrying (Retry(total=4)) after connection broken by 'ProxyError('Cannot connect to proxy.', OSError('Tunnel connection failed: 407 Proxy Authentication Required'))': /simple/httpx/\nERROR: Could not find a version that satisfies the requirement httpx",
+   "expect": [
+    "S18"
+   ]
+  },
+  {
+   "id": "F22",
+   "tool": "shell",
+   "command": "git fetch origin",
+   "error": "fatal: unable to access 'https://git.corp.example/tools/cli.git/': Could not resolve host: git.corp.example",
+   "expect": [
+    "S20"
+   ]
+  },
+  {
+   "id": "F23",
+   "tool": "shell",
+   "command": "python export_orders.py",
+   "error": "Wrote orders.csv (412 rows). The file opens in Excel with accents shown as strange characters instead of letters.",
+   "expect": [
+    "S17"
+   ]
+  },
+  {
+   "id": "F24",
+   "tool": "shell",
+   "command": "git pull --rebase",
+   "error": "fatal: unable to access 'https://github.com/acme/site.git/': Could not resolve host: github.com",
+   "expect": [
+    "S20"
+   ]
+  },
+  {
+   "id": "N01",
+   "tool": "shell",
+   "command": "pip install nosuchpkg-xyz",
+   "error": "ERROR: Could not find a version that satisfies the requirement nosuchpkg-xyz (from versions: none)\nERROR: No matching distribution found for nosuchpkg-xyz",
+   "expect": []
+  },
+  {
+   "id": "N02",
+   "tool": "shell",
+   "command": "git status",
+   "error": "fatal: not a git repository (or any of the parent directories): .git",
+   "expect": []
+  },
+  {
+   "id": "N03",
+   "tool": "shell",
+   "command": "npm test",
+   "error": "npm ERR! code ENOENT\nnpm ERR! syscall open\nnpm ERR! path C:\\site\\package.json\nnpm ERR! errno -4058\nnpm ERR! enoent Could not read package.json",
+   "expect": []
+  },
+  {
+   "id": "N04",
+   "tool": "shell",
+   "command": "python build.py",
+   "error": "  File \"build.py\", line 12\n    def run(:\n            ^\nSyntaxError: invalid syntax",
+   "expect": []
+  },
+  {
+   "id": "N05",
+   "tool": "shell",
+   "command": "node app.js",
+   "error": "node:internal/modules/cjs/loader:1080\n  throw err;\nError: Cannot find module 'express'\nRequire stack:\n- C:\\site\\app.js",
+   "expect": []
+  },
+  {
+   "id": "N06",
+   "tool": "shell",
+   "command": "robocopy C:\\site D:\\bak",
+   "error": "ERROR 2 (0x00000002) Accessing Source Directory C:\\site\\old\nThe system cannot find the file specified.",
+   "expect": []
+  },
+  {
+   "id": "N07",
+   "tool": "shell",
+   "command": "git clone git@github.com:acme/private.git",
+   "error": "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.",
+   "expect": []
+  },
+  {
+   "id": "N08",
+   "tool": "shell",
+   "command": "python manage.py runserver 8000",
+   "error": "OSError: [Errno 98] Address already in use",
+   "expect": []
+  },
+  {
+   "id": "N09",
+   "tool": "shell",
+   "command": "pytest -q",
+   "error": "FAILED tests/test_cart.py::test_total - assert 11.5 == 12.0\n1 failed, 14 passed in 0.9s",
+   "expect": []
+  },
+  {
+   "id": "N10",
+   "tool": "shell",
+   "command": "curl https://api.example.com/v1/items",
+   "error": "curl: (7) Failed to connect to api.example.com port 443 after 21034 ms: Couldn't connect to server",
+   "expect": []
+  },
+  {
+   "id": "N11",
+   "tool": "shell",
+   "command": "docker build -t site .",
+   "error": "ERROR [3/5] RUN npm ci\nnpm ERR! code E404\nnpm ERR! 404 Not Found - GET https://registry.npmjs.org/internal-lib",
+   "expect": []
+  },
+  {
+   "id": "N12",
+   "tool": "shell",
+   "command": "dotnet test",
+   "error": "Failed ShopTests.CartTests.TotalIsRounded [12 ms]\nError Message: Assert.Equal() Failure\nExpected: 11.50\nActual: 11.5",
+   "expect": []
+  },
+  {
+   "id": "N13",
+   "tool": "shell",
+   "command": "scp build.zip deploy@build01:/srv",
+   "error": "scp: /srv/build.zip: No space left on device",
+   "expect": []
+  },
+  {
+   "id": "N14",
+   "tool": "shell",
+   "command": "cargo test",
+   "error": "error[E0308]: mismatched types\n --> src/lib.rs:14:9\n  |\n14 |     total\n  |     ^^^^^ expected `f64`, found `i32`",
+   "expect": []
+  },
+  {
+   "id": "N15",
+   "tool": "shell",
+   "command": "winget upgrade --all",
+   "error": "An unexpected error occurred while executing the command: 0x8a15000f : Data required by the source is missing",
+   "expect": []
+  },
+  {
+   "id": "N16",
+   "tool": "shell",
+   "command": "python -m venv .venv",
+   "error": "Error: Command '['C:\\\\site\\\\.venv\\\\Scripts\\\\python.exe', '-m', 'ensurepip', '--upgrade']' returned non-zero exit status 1.",
+   "expect": []
+  },
+  {
+   "id": "N17",
+   "tool": "shell",
+   "command": ".\\run-tests.ps1",
+   "error": ".\\run-tests.ps1 : The term 'Invoke-Pester' is not recognized as the name of a cmdlet, function, script file, or operable program.",
+   "expect": []
+  },
+  {
+   "id": "N18",
+   "tool": "shell",
+   "command": "python tools/sync.py",
+   "error": "Traceback (most recent call last):\n  File \"tools/sync.py\", line 22, in main\n    rows = json.load(fh)\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+   "expect": []
+  },
+  {
+   "id": "N19",
+   "tool": "shell",
+   "command": "git commit -m \"fix\"",
+   "error": "Author identity unknown\n\n*** Please tell me who you are.\nfatal: unable to auto-detect email address",
+   "expect": []
+  },
+  {
+   "id": "N20",
+   "tool": "shell",
+   "command": "ssh -T git@github.com",
+   "error": "ssh: connect to host github.com port 22: Connection timed out",
+   "expect": []
+  },
+  {
+   "id": "N21",
+   "tool": "shell",
+   "command": "npm run build",
+   "error": "[vite]: Rollup failed to resolve import \"@/lib/format\" from \"src/App.vue\".\nerror during build:",
+   "expect": []
+  },
+  {
+   "id": "N22",
+   "tool": "read_file",
+   "command": "",
+   "error": "error: no such file: notes/todo.md",
+   "expect": []
+  },
+  {
+   "id": "N23",
+   "tool": "shell",
+   "command": "pip install -r requirements.txt",
+   "error": "ERROR: Could not open requirements file: [Errno 2] No such file or directory: 'requirements.txt'",
+   "expect": []
+  },
+  {
+   "id": "N24",
+   "tool": "shell",
+   "command": "python -c \"import numpy\"",
+   "error": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nImportError: DLL load failed while importing _multiarray_umath: The specified module could not be found.",
+   "expect": []
+  },
+  {
+   "id": "N25",
+   "tool": "shell",
+   "command": "git rebase main",
+   "error": "CONFLICT (content): Merge conflict in src/app.py\nerror: could not apply 3f2a1b0... add cart\nhint: Resolve all conflicts manually",
+   "expect": []
+  },
+  {
+   "id": "N26",
+   "tool": "shell",
+   "command": "echo hello",
+   "error": "error: the command was blocked by the policy (needs your approval)",
+   "expect": []
+  }
+ ]
+}

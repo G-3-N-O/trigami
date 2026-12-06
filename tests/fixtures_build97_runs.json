@@ -1,0 +1,507 @@
+{
+ "pocketledger3": {
+  "pre": [
+   {
+    "k": "s",
+    "cmd": "cmd /c \"echo JAVA_HOME=%JAVA_HOME% & echo ANDROID_HOME=%ANDROID_HOME% & java -version 2>&1 & dir /b C:\\Android\\Sdk & cd\""
+   },
+   {
+    "k": "s",
+    "cmd": "cmd /c \"dir /b C:\\Android\\Sdk\\platforms & dir /b C:\\Android\\Sdk\\build-tools & dir /b C:\\Android\\Sdk\\cmdline-tools & dir /b C:\\Android\\Sdk\\cmdline-tools\\latest\\bin 2>nul\""
+   },
+   {
+    "k": "s",
+    "cmd": "cmd /c \"powershell -NoProfile -Command \\\"$m=(Invoke-WebRequest -UseBasicParsing 'https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml').Content; ($m -split \\\"`n\\\" | Select-String -Pattern '8\\\\.1[0-9]\\\\.[0-9]+|9\\\\.[0-9]+\\\\.[0-9]+' | Select-Object -Last 40)\\\"\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/versions.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File .scratch\\versions.ps1"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/androidx.ps1"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/page.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File .scratch\\page.ps1 -Url https://developer.android.com/build/releases/[redacted]"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/p2.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File .scratch\\p2.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force -Path .scratch\\gradle-dl | Out-Null; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://services.gradle.org/distributions/[redacted]' -OutFile '.scratch\\gradle-dl\\gradle-8.14.3-bin.zip'; (Get-Item .scratch\\gradle-dl\\gradle-8.14.3-bin.zip).Length\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\gradle-dl'; Expand-Archive -Path 'gradle-8.14.3-bin.zip' -DestinationPath '.' -Force; Get-ChildItem | Select-Object -ExpandProperty Name\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\gradle-dl\\gradle-8.14.3'; .\\bin\\gradle.bat -v\""
+   },
+   {
+    "k": "w",
+    "path": "settings.gradle.kts"
+   },
+   {
+    "k": "w",
+    "path": "build.gradle.kts"
+   },
+   {
+    "k": "w",
+    "path": "app/build.gradle.kts"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force -Path 'C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\wrap' | Out-Null; Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\wrap'; & 'C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\gradle-dl\\gradle-8.14.3\\bin\\gradle.bat' wrapper --gradle-version 8.14.3 --distribution-type bin --no-daemon 2>&1 | Select-Object -Last 15; Get-ChildItem -Recurse -File | Select-Object -ExpandProperty FullName\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\wrap'; New-Item -ItemType File -Force -Path 'settings.gradle' | Out-Null; & 'C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\gradle-dl\\gradle-8.14.3\\bin\\gradle.bat' wrapper --gradle-version 8.14.3 --distribution-type bin --no-daemon 2>&1 | Select-Object -Last 8; Get-ChildItem -Recurse -File | Select-Object -ExpandProperty FullName\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3'; Copy-Item '.scratch\\wrap\\gradlew.bat' 'gradlew.bat' -Force; Copy-Item '.scratch\\wrap\\gradlew' 'gradlew' -Force; New-Item -ItemType Directory -Force -Path 'gradle\\wrapper' | Out-Null; Copy-Item '.scratch\\wrap\\gradle\\wrapper\\*' 'gradle\\wrapper\\' -Force; Get-Content 'gradle\\wrapper\\gradle-wrapper.properties'; Get-ChildItem -Recurse -File -Include gradlew,gradlew.bat,gradle-wrapper.jar,gradle-wrapper.properties | Select-Object -ExpandProperty FullName\""
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/Money.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/Categories.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/Expense.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/DateRules.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/Validator.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/ListLogic.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/ExpenseStore.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/ExpenseAdapter.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/MainActivity.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/res/layout/activity_main.xml"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/res/layout/item_expense.xml"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/res/layout/activity_edit.xml"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/res/values/strings.xml"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/res/values/themes.xml"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/AndroidManifest.xml"
+   },
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/MoneyTest.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/MoneyTest.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/DateRulesTest.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/DateRules.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/DateRules.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/DateRulesTest.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/ValidatorTest.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/ListLogic.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/MainActivity.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/MainActivity.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/ListLogicTest.kt"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3'; .\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 60\""
+   },
+   {
+    "k": "w",
+    "path": "gradle.properties"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3'; .\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 45\""
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/DateRules.kt"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Get-Content 'C:\\Users\\you\\Trigami\\PocketLedger 3\\app\\src\\main\\java\\com\\example\\pocketledger\\logic\\ListLogic.kt' | Select-Object -Skip 68 -First 12 | ForEach-Object { $i++; \\\"$i`t$_\\\" }; '---'; Get-Content 'C:\\Users\\you\\Trigami\\PocketLedger 3\\app\\src\\main\\java\\com\\example\\pocketledger\\MainActivity.kt' | Select-Object -Skip 62 -First 14\" | Out-String -Width 200"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"$f='C:\\Users\\you\\Trigami\\PocketLedger 3\\app\\src\\main\\java\\com\\example\\pocketledger\\logic\\ListLogic.kt'; (Get-Content $f).Count; Get-Content $f -Tail 6\""
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/logic/ListLogic.kt"
+   },
+   {
+    "k": "w",
+    "path": "app/src/main/java/com/example/pocketledger/MainActivity.kt"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3'; .\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-String -Pattern 'e: |FAILED|BUILD|tests|Task :app:compile' | Select-Object -Last 40"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/run_tests.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\run_tests.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Get-ChildItem -Recurse 'C:\\Users\\you\\Trigami\\PocketLedger 3\\app\\src\\test' | ForEach-Object { $_.FullName }\""
+   },
+   {
+    "k": "s",
+    "cmd": "cmd /c dir /s /b \"C:\\Users\\you\\Trigami\\PocketLedger 3\\app\\src\\test\""
+   },
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/ListLogicTest.kt"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\run_tests.ps1\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/run_build.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\run_build.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Get-ChildItem 'C:\\Users\\you\\Trigami\\PocketLedger 3\\app\\build\\test-results\\testDebugUnitTest' -Filter *.xml | ForEach-Object { [xml]$x = Get-Content $_.FullName; $s = $x.testsuite; Write-Output ($s.name + ' tests=' + $s.tests + ' failures=' + $s.failures + ' errors=' + $s.errors + ' skipped=' + $s.skipped) }\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/test_summary.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\test_summary.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 3'; Get-ChildItem -Recurse -File -Include *.kts,*.properties,*.xml,*.bat,*.gradle | Where-Object { $_.FullName -notmatch '\\\\build\\\\' -and $_.FullName -notmatch '\\\\.gradle\\\\' } | Select-String -Pattern 'C:\\\\\\\\|Users' | Select-Object -First 20\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/check_abs.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\check_abs.ps1\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/clean_copy_test.ps1"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/clean_copy_test.ps1"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/clean_copy_test.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\clean_copy_test.ps1\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/verify_copy.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\verify_copy.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\run_tests.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \".\\gradlew.bat --stop; .\\gradlew.bat clean assembleDebug testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 25\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"& .\\gradlew.bat testDebugUnitTest --console=plain 2>$null | Out-Null; Write-Output ('exit=' + $LASTEXITCODE)\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/exit_code.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\exit_code.ps1\" -Task testDebugUnitTest"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk | Select-Object FullName,Length,LastWriteTime; Get-ChildItem app\\build\\test-results\\testDebugUnitTest\\*.xml | ForEach-Object { [xml]$x = Get-Content $_.FullName; $s=$x.testsuite; '{0}: tests={1} failures={2} errors={3} skipped={4}' -f $s.name,$s.tests,$s.failures,$s.errors,$s.skipped }\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/summary.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\summary.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Get-ChildItem .scratch | Select-Object Name,Length | Format-Table -AutoSize\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\clean_copy_test.ps1\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/summary2.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\summary2.ps1\" -Root \"C:\\Users\\you\\pl_clean_copy\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Test-Path local.properties; Get-ChildItem -Recurse -File -Include *.kts,*.properties,*.xml,*.kt,*.bat,*.md -Exclude build | Where-Object { $_.FullName -notmatch '\\\\\\\\build\\\\\\\\|\\\\\\\\\\.gradle\\\\\\\\|\\\\\\\\\\.scratch\\\\\\\\' } | Select-String -Pattern 'C:\\\\\\\\Users' | Select-Object -First 5; java -version\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/abs_paths.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\abs_paths.ps1\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/abs_paths.ps1"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/abs_paths.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\abs_paths.ps1\""
+   },
+   {
+    "k": "w",
+    "path": "REPORT.md"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"& .\\gradlew.bat assembleDebug --console=plain | Select-Object -Last 6; 'assembleDebug exit=' + $LASTEXITCODE\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/final.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".\\.scratch\\final.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"if (Test-Path 'C:\\Users\\you\\pl_clean_copy') { Remove-Item -Recurse -Force 'C:\\Users\\you\\pl_clean_copy' }; 'clean copy left: ' + (Test-Path 'C:\\Users\\you\\pl_clean_copy'); 'java procs: ' + @(Get-Process java -ErrorAction SilentlyContinue).Count\""
+   }
+  ],
+  "mid": [
+   {
+    "k": "w",
+    "path": ".scratch/reader_checks.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\reader_checks.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Select-String -Path 'C:\\Users\\you\\Trigami\\PocketLedger 3\\app\\src\\main\\java\\com\\example\\pocketledger\\*.kt' -Pattern 'Edit expense|No expenses|screenTitle|emptyText' | ForEach-Object { $_.Filename + ':' + $_.LineNumber + ': ' + $_.Line.Trim() }\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/check2.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\check2.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "cd \"C:\\Users\\you\\Trigami\\PocketLedger 3\" && .\\gradlew.bat clean assembleDebug testDebugUnitTest"
+   },
+   {
+    "k": "s",
+    "cmd": ".\\gradlew.bat clean assembleDebug testDebugUnitTest"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/check3.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\check3.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": ".\\gradlew.bat --stop; powershell -NoProfile -Command \"(Get-Process java -ErrorAction SilentlyContinue | Measure-Object).Count; Test-Path 'REPORT.md'\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"Start-Sleep -Seconds 5; Get-Process java -ErrorAction SilentlyContinue | Select-Object Id,StartTime | Format-Table -AutoSize | Out-String\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"$n = @(Get-Process java -ErrorAction SilentlyContinue).Count; Write-Output ('java processes: ' + $n); exit 0\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/procs.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\procs.ps1\""
+   }
+  ],
+  "round": [
+   {
+    "k": "w",
+    "path": "app/src/test/java/com/example/pocketledger/logic/CategoriesTest.kt"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/evidence.ps1"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/evidence.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": ".\\gradlew.bat testDebugUnitTest --tests \"com.example.pocketledger.logic.*\" --info 2>$null | Select-String -Pattern 'CategoriesTest|MoneyTest|tests completed|BUILD' | Select-Object -First 60"
+   },
+   {
+    "k": "w",
+    "path": ".scratch/counts.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\counts.ps1\"; powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\evidence.ps1\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/evidence2.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\PocketLedger 3\\.scratch\\evidence2.ps1\""
+   },
+   {
+    "k": "s",
+    "cmd": "powershell -NoProfile -Command \"& 'C:\\Android\\Sdk\\build-tools\\36.0.0\\aapt2.exe' dump xmltree --file AndroidManifest.xml 'app\\build\\outputs\\apk\\debug\\app-debug.apk' | Select-String -Pattern 'screenOrientation|com.example.pocketledger.(Main|Edit)Activity' | ForEach-Object { $_.Line.Trim() }\""
+   },
+   {
+    "k": "w",
+    "path": ".scratch/orient.ps1"
+   },
+   {
+    "k": "s",
+    "cmd": ".\\gradlew.bat assembleDebug testDebugUnitTest"
+   }
+  ],
+  "rows": {
+   "goldfish": 182,
+   "review": 201,
+   "total": 221
+  }
+ }
+}

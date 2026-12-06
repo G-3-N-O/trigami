@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="sh-token" content="{{TOKEN}}">
+<meta name="color-scheme" content="dark light">
+<title>Trigami notifications</title>
+<link rel="icon" href="/logo-mark-32.png" type="image/png" sizes="32x32">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#0b1020">
+<link rel="apple-touch-icon" href="/logo-mark-256.png">
+<link rel="stylesheet" href="/notify.css">
+<script src="/notify.js" defer></script>
+</head>
+<body>
+<main>
+  <img src="/logo-mark-128.png" alt="" width="64" height="64">
+  <h1>Get Trigami notifications</h1>
+  <p>Trigami tells this phone or browser when a run finishes, stops or needs your OK. A notice holds only the project name and a short status, never your code.</p>
+  <label for="label">Name for this device</label>
+  <input id="label" type="text" maxlength="40" autocomplete="off" placeholder="My phone">
+  <button id="go" type="button">Notify me on this phone/browser</button>
+  <p id="ios" class="note" hidden>On an iPhone or iPad, first tap Share, then Add to Home Screen, and open Trigami from the new icon. Then come back to this page and tap the button.</p>
+  <p id="msg" role="status" aria-live="polite"></p>
+  <ul id="list"></ul>
+</main>
+</body>
+</html>

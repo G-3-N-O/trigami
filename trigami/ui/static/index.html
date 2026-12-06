@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="sh-token" content="{{TOKEN}}">
+<meta name="color-scheme" content="dark light">
+<title>Trigami</title>
+<link rel="icon" href="/logo-mark-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/trigami.ico" sizes="any">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Trigami">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="/logo-mark-256.png">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/firstrun.css">
+<script src="/copy.js" defer></script>
+<script src="/help.js" defer></script>
+<script src="/markdown.js" defer></script>
+<script src="/rig.js" defer></script>
+<script src="/basalt.js" defer></script>
+<script src="/admin.js" defer></script>
+<script src="/adminhelper.js" defer></script>
+<script src="/eyes.js" defer></script>
+<script src="/usage.js" defer></script>
+<script src="/welcome.js" defer></script>
+<script src="/meters.js" defer></script>
+<script src="/ctxbreakdown.js" defer></script>
+<script src="/projtokens.js" defer></script>
+<script src="/wake.js" defer></script>
+<script src="/pause.js" defer></script>
+<script src="/activity.js" defer></script>
+<script src="/topsearch.js" defer></script>
+<script src="/notifyui.js" defer></script>
+<script src="/machinesetup.js" defer></script>
+<script src="/wisdom.js" defer></script>
+<script src="/skillsui.js" defer></script>
+<script src="/tripwire.js" defer></script>
+<script src="/update.js" defer></script>
+<script src="/diag.js" defer></script>
+<script src="/offers.js" defer></script>
+<script src="/schedule.js" defer></script>
+<script src="/undo.js" defer></script>
+<script src="/voice.js" defer></script>
+<script src="/vault.js" defer></script>
+<script src="/desktop.js" defer></script>
+<script src="/graph.js" defer></script>
+<script src="/office.js" defer></script>
+<script src="/catalog.js" defer></script>
+<script src="/projectfiles.js" defer></script>
+<script src="/runfiles.js" defer></script>
+<script src="/shelf.js" defer></script>
+<script src="/firstrun.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body data-view="simple" data-screen="chat" data-chat-tab="talk" data-layout="clean">
+<a class="skip" href="#chat-log" id="skip-link">Skip to the conversation</a>
+
+<div id="bh-strip" class="bh-strip" role="alert" hidden></div>
+<div id="bh-off" class="banner bh-off" role="alert" hidden></div>
+<div id="banner" class="banner" role="alert" hidden></div>
+<div id="integrity" class="notice" role="status" hidden></div>
+<div id="camera-bar" class="banner camera-bar" role="alert" hidden><span class="camera-dot" aria-hidden="true"></span><span id="camera-bar-text" class="camera-bar-text"></span><button id="camera-bar-stop" class="btn small camera-stop" type="button">Stop</button></div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="side-brand">
+      <img class="brand-mark" src="/logo-mark-64.png" alt="" width="32" height="32">
+      <span id="brand-name" class="brand-name">Trigami</span>
+    </div>
+    <button id="btn-newchat" class="newchat" type="button" title="New chat" aria-label="New chat"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="newchat-label">New chat</span></button>
+    <button id="btn-newproject" class="newchat newproject" type="button" title="New project" aria-label="New project"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10h-17zM12 11v5M9.5 13.5h5"/></svg><span class="newchat-label">New project</span></button>
+    <nav id="nav" class="nav" aria-label="Main">
+      <button type="button" class="nav-item" data-screen="chat" title="Chat"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 5.5h16v10H9.5L5 19.5v-4H4z"/></svg><span class="nav-label">Chat</span></button>
+      <button type="button" class="nav-item" data-screen="projects" title="Projects"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10h-17z"/></svg><span class="nav-label">Projects</span></button>
+      <button id="nav-more-btn" type="button" class="nav-more-btn" aria-expanded="false" aria-controls="nav-more" title="Machines, Models, Activity and Wisdom"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg><span class="nav-label">More</span></button>
+      <div id="nav-more" class="nav-more">
+      <button type="button" class="nav-item" data-screen="machines" title="Machines"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11" rx="1.5"/><path d="M9 19.5h6M12 15.5v4"/></svg><span class="nav-label">Machines</span></button>
+      <button type="button" class="nav-item" data-screen="models" title="Models"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></svg><span class="nav-label">Models</span></button>
+      <button type="button" class="nav-item" data-screen="activity" title="Activity"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3.5 12h4l2.5-6.5 4 13 2.5-6.5h4"/></svg><span class="nav-label">Activity</span></button>
+      <button type="button" class="nav-item" data-screen="wisdom" title="Wisdom"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 18.5h6M10 21h4M12 3.5a5.5 5.5 0 0 0-3.2 10c.5.4.7.9.7 1.5h5c0-.6.2-1.1.7-1.5a5.5 5.5 0 0 0-3.2-10z"/></svg><span class="nav-label">Wisdom</span></button>
+      </div>
+    </nav>
+    <section id="recents" class="recents" aria-labelledby="recents-head">
+      <h2 id="recents-head" class="recents-head">Recents<span class="recents-proj"> in <span id="recents-head-name"></span></span></h2>
+      <div id="recents-list" class="recents-list"></div>
+      <p id="recents-empty" class="hint recents-empty">Chats you start in this project show up here.</p>
+    </section>
+    <div class="side-foot">
+      <button id="status" class="status" type="button" data-state="unknown" title="Model and safety status. Opens Models.">
+        <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+        <span class="status-text"><span id="status-model" class="status-line">No model yet</span><span id="status-safety" class="status-line status-sub">Safe mode</span><span id="status-extra" class="status-line status-sub" hidden></span></span>
+      </button>
+      <button id="btn-settings" class="btn icon ghost" type="button" aria-label="Settings" title="Settings (Ctrl+,)">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="foot-label">Settings</span>
+      </button>
+      <button id="btn-help" class="btn icon ghost" type="button" aria-label="Help" title="Help (F1)">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.9.5-1.2 1-1.2 1.9M12 17v.01"/></svg><span class="foot-label">Help</span>
+      </button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button id="hdr-model" class="hdr-model" type="button" title="The model the next run will use. Opens Models."><span class="status-dot" aria-hidden="true"></span><span id="hdr-model-name" class="hdr-model-name">No model yet</span></button>
+      <h1 id="screen-title" class="screen-title" tabindex="-1">Chat</h1>
+      <span class="bh-wrap"><button id="bh-pill" class="bh-pill" type="button" aria-expanded="false" aria-controls="bh-panel" hidden>Braveheart on</button><div id="bh-panel" class="bh-panel" hidden></div></span>
+      <div id="runlevel" class="runlevel" role="status" aria-live="off" title="What the assistant is doing now"><span class="runlevel-track" aria-hidden="true"><span class="runlevel-bubble"></span></span><span id="runlevel-text" class="runlevel-text">Idle</span></div>
+      <div id="topsearch" class="topsearch" role="search">
+        <input id="top-search" class="topsearch-input" type="text" role="combobox" aria-expanded="false" aria-controls="top-search-list" aria-autocomplete="list" aria-label="Search screens, settings and commands" placeholder="Search screens, settings and commands" title="Search and commands (Ctrl+K)" autocomplete="off" spellcheck="false">
+        <kbd class="topsearch-kbd">Ctrl K</kbd>
+        <ul id="top-search-list" class="palette-list topsearch-list" role="listbox" aria-label="Results" hidden></ul>
+      </div>
+      <button id="panel-btn" class="btn icon ghost small panel-btn" type="button" aria-expanded="false" aria-controls="live" aria-label="Open steps and details" title="Open or close steps and details: plan, steps, speed, tools (Ctrl+Shift+A)"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg></button>
+      <button id="adv-toggle" class="btn ghost small" type="button" role="switch" aria-checked="false" title="Show or hide the live work pane and extra detail (Ctrl+Shift+A)">Show live work</button>
+      <button id="topsearch-btn" class="btn icon ghost small topsearch-btn" type="button" aria-label="Search" aria-expanded="false" aria-controls="topsearch" title="Search screens, settings and commands (Ctrl+K)"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+      <span class="hdr-menu-wrap"><button id="hdr-menu-btn" class="btn icon ghost small hdr-menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="hdr-menu" aria-label="Menu" title="Menu"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/></svg></button><div id="hdr-menu" class="pin-menu hdr-menu" role="menu" hidden></div></span>
+    </header>
+
+    <div class="screens">
+      <section id="screen-chat" class="screen screen-chat" aria-label="Chat">
+        <div class="chat-col">
+          <div class="chat-head">
+            <button id="project-pill" class="pill" type="button" title="Open this project's page">
+              <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10h-17z"/></svg>
+              <span id="project-name" class="pill-name">Project</span>
+              <span id="workspace-label" class="workspace-label" title="Project folder"></span>
+            </button>
+            <button id="btn-files" class="btn small ghost" type="button" aria-expanded="false" title="Files in this project">Files</button>
+            <button id="btn-chats-phone" class="btn small ghost phone-only" type="button">Chats</button>
+            <button id="btn-newchat-phone" class="btn small ghost phone-only" type="button">New chat</button>
+            <button id="btn-newproject-phone" class="btn small ghost phone-only" type="button">New project</button>
+            <span id="tuning" class="tuning">
+              <span id="private-chip-tuning" class="chip muted private-chip" title="Private mode is on: only a scrubbed question can leave this computer" hidden>Private</span>
+              <span id="tuning-text" class="tuning-text">Tunes itself on the first run</span>
+              <button id="tuning-details" class="link" type="button">Details</button>
+            </span>
+            <div class="chat-pline" data-pline="wrap" role="group" aria-label="Progress: step, files, speed, context and project tokens" hidden>
+              <span id="chat-step" class="pl-part pl-step" data-pl-step hidden><span class="pl-step-t" aria-hidden="true"></span><span class="sr-only"></span></span>
+              <span id="chat-files" class="link live-files-line pl-part pl-files" role="button" tabindex="0" aria-expanded="false" aria-controls="files-panel" title="Files this task is making or changing. Click for the list." data-live-files hidden></span>
+              <span id="chat-meters" class="meters meters-host pl-part" aria-label="Speed and memory use" hidden></span>
+              <button id="chat-tokens" class="ptok-chip pl-part" type="button" data-ptok-chip="1" aria-haspopup="dialog" hidden>Project tokens</button>
+            </div>
+          </div>
+          <div class="seg" id="chat-seg" role="group" aria-label="Chat view">
+            <button type="button" class="seg-btn" data-chat-tab="talk" aria-pressed="true">Conversation</button>
+            <button type="button" class="seg-btn" data-chat-tab="live" aria-pressed="false">Steps and details</button>
+          </div>
+          <div id="firstrun-bar" class="firstrun-bar" role="status" hidden>
+            <span class="firstrun-text">New here? Three quick steps are on this page.</span>
+            <button id="firstrun-go" class="btn small primary" type="button">Show the steps</button>
+            <button id="firstrun-hide" class="btn small ghost" type="button">Hide this</button>
+          </div>
+          <div id="chat-titlebar" class="chat-titlebar" hidden>
+            <h2 id="chat-title" class="chat-title"></h2>
+            <button id="chat-rename" class="btn small ghost" type="button">Rename</button>
+            <button id="chat-delete" class="btn small ghost" type="button">Delete</button>
+          </div>
+          <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0"></div>
+          <div id="confirm-inline" class="confirm-inline" aria-live="assertive"></div>
+          <div id="plan-simple" class="plan plan-simple"></div>
+          <form id="composer" class="composer" autocomplete="off">
+            <div id="question-box" class="question-box" role="status" aria-live="polite" hidden></div>
+            <div id="queue-box" class="queue-box" aria-label="Messages waiting to be sent" hidden></div>
+            <div class="composer-box">
+              <div id="pic-tray" class="pic-tray" aria-label="Pictures to send" hidden></div>
+              <label class="sr-only" for="task-input">What should it do?</label>
+              <textarea id="task-input" rows="2" placeholder="Describe a task. Enter sends, Shift+Enter adds a line."></textarea>
+              <div id="wake-state" class="wake-state" role="status" aria-live="polite" hidden></div>
+              <div class="composer-row">
+                <button id="btn-more" class="btn icon ghost small more-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="composer-opts" aria-label="Model, reasoning and more" title="Model, reasoning, pin and more"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M5 8h14M5 16h14"/><circle cx="9" cy="8" r="2" fill="currentColor"/><circle cx="15" cy="16" r="2" fill="currentColor"/></svg></button>
+                <div id="composer-opts" class="composer-opts">
+                <label class="model-pick">
+                  <span class="sr-only">Model for the next messages</span>
+                  <select id="model-select" aria-label="Model for the next messages" title="Which model answers your next messages"></select>
+                </label>
+                <span class="pin-wrap"><button id="model-pin" class="btn icon ghost small pin-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Pin a model" title="Pin a model to this chat or project"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg></button><div id="pin-menu" class="pin-menu" role="menu" hidden></div></span>
+                <span id="private-chip" class="chip muted private-chip" title="Private mode is on: only a scrubbed question can leave this computer" hidden>Private</span>
+                <label class="model-pick" id="reasoning-pick" hidden>
+                  <span class="sr-only">Reasoning level</span>
+                  <select id="reasoning-select" aria-label="Reasoning level"></select>
+                </label>
+                <span id="composer-extra" class="pin-wrap" hidden></span>
+                <button id="btn-hint" class="btn" type="button" hidden title="Give the model a note now; the task keeps going">Send as a hint</button>
+                <button id="opt-queue" class="btn opt-queue" type="button" hidden title="Wait for the current task, then send this">Add to queue</button>
+                </div>
+                <span class="grow"></span>
+                <input id="pic-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+                <button id="btn-attach" class="btn icon ghost" type="button" aria-label="Add a picture" title="Add a picture (you can also paste or drop one)"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M20 11.5l-7.6 7.6a4.5 4.5 0 0 1-6.4-6.4l8-8a3 3 0 0 1 4.2 4.2l-8 8a1.5 1.5 0 0 1-2.1-2.1l7.3-7.3"/></svg></button>
+                <button id="btn-cancel" class="btn danger-soft" type="button" hidden>Cancel run</button>
+                <button id="btn-send" class="btn primary" type="submit">Send</button>
+              </div>
+            </div>
+          </form>
+          <div id="statusline" class="statusline" role="group" aria-label="Progress, speed, context and the next model">
+            <span id="sl-model" class="sl-model">Next: no model yet</span>
+            <span class="sl-line" data-pline="1">
+              <span id="sl-step" class="pl-part pl-step" data-pl-step hidden><span class="pl-step-t" aria-hidden="true"></span><span class="sr-only"></span></span>
+              <span id="sl-files" class="link live-files-line pl-part pl-files" role="button" tabindex="0" aria-expanded="false" aria-controls="files-panel" title="Files this task is making or changing. Click for the list." data-live-files hidden></span>
+              <span id="sl-meters" class="meters meters-host sl-meters pl-part" aria-label="Speed and memory use" hidden></span>
+              <button id="sl-tokens" class="ptok-chip pl-part" type="button" data-ptok-chip="1" aria-haspopup="dialog" hidden>Project tokens</button>
+            </span>
+            <span id="sl-idle" class="sl-idle">Speed and context show here while it works.</span>
+            <span id="sl-extra" class="sl-extra" hidden></span>
+          </div>
+        </div>
+        <aside id="live" class="live" aria-label="Steps and details">
+          <div class="panel-bar">
+            <h2 class="panel-title">Steps and details</h2>
+            <button id="panel-close" class="btn icon ghost small panel-close" type="button" aria-label="Close steps and details" title="Close steps and details"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+          <div id="live-top" class="live-top" aria-label="Context, speed and plan">
+            <section class="psec" data-sec="speed">
+              <h3 class="psec-h"><button type="button" class="psec-btn" aria-expanded="true" aria-controls="psec-speed">Speed and context</button></h3>
+              <div id="psec-speed" class="psec-body">
+                <div id="live-meters" class="meters meters-host live-meters" aria-label="Speed and memory use" hidden></div>
+                <p class="hint psec-empty">Speed and context show here while it works.</p>
+              </div>
+            </section>
+            <section class="psec" data-sec="plan">
+              <h3 class="psec-h"><button type="button" class="psec-btn" aria-expanded="true" aria-controls="psec-plan">Plan</button></h3>
+              <div id="psec-plan" class="psec-body"><div id="plan-adv" class="plan"></div></div>
+            </section>
+          </div>
+          <section class="psec" data-sec="steps">
+            <h3 class="psec-h"><button type="button" class="psec-btn" aria-expanded="true" aria-controls="psec-steps">Steps</button></h3>
+            <div id="psec-steps" class="psec-body">
+              <div class="live-bar">
+                <h2 class="pane-h">Steps and details</h2>
+                <div class="seg-mini" id="live-mode" role="group" aria-label="How much detail">
+                  <button type="button" class="seg-mini-btn" data-live-mode="simple" aria-pressed="true" title="One plain line per step">Simple</button>
+                  <button type="button" class="seg-mini-btn" data-live-mode="detailed" aria-pressed="false" title="Commands, code and details">Detailed</button>
+                </div>
+                <button id="live-follow" class="link live-follow" type="button" role="switch" aria-checked="true" title="Keep the newest step in view">Follow new steps</button>
+              </div>
+              <div id="live-scroll" class="live-scroll">
+                <div id="activity-simple" class="activity activity-simple" role="log" aria-live="off"></div>
+                <div id="activity" class="activity activity-detailed" role="log" aria-live="off"></div>
+              </div>
+            </div>
+          </section>
+          <section id="live-settings" class="live-settings" aria-labelledby="live-settings-h">
+            <h2 id="live-settings-h" class="pane-h">Settings for the next run</h2>
+            <section class="psec" data-sec="next">
+              <h3 class="psec-h"><button type="button" class="psec-btn" aria-expanded="false" aria-controls="psec-next">Next run</button></h3>
+              <div id="psec-next" class="psec-body">
+                <p id="next-run-line" class="hint">Next: no model yet</p>
+                <button id="next-run-change" class="btn small" type="button">Change model or reasoning</button>
+              </div>
+            </section>
+            <section class="psec" data-sec="tools">
+              <h3 class="psec-h"><button type="button" class="psec-btn" aria-expanded="false" aria-controls="psec-tools">Tools</button></h3>
+              <div id="psec-tools" class="psec-body">
+                <details class="fold" id="tools-fold">
+                  <summary>Tools for the next run</summary>
+                  <div id="tools-body" class="details-body"></div>
+                </details>
+              </div>
+            </section>
+            <section class="psec" data-sec="tuning">
+              <h3 class="psec-h"><button type="button" class="psec-btn" aria-expanded="false" aria-controls="psec-tuning">Tuning</button></h3>
+              <div id="psec-tuning" class="psec-body">
+                <details class="fold" id="details-fold">
+                  <summary>Tuning and health</summary>
+                  <div id="details-body" class="details-body"></div>
+                </details>
+              </div>
+            </section>
+          </section>
+        </aside>
+      </section>
+
+      <section id="screen-projects" class="screen screen-page" aria-label="Projects" hidden></section>
+      <section id="screen-machines" class="screen screen-page" aria-label="Machines" hidden></section>
+      <section id="screen-models" class="screen screen-page" aria-label="Models" hidden></section>
+      <section id="screen-activity" class="screen screen-page" aria-label="Activity" hidden></section>
+      <section id="screen-wisdom" class="screen screen-page" aria-label="Wisdom" hidden></section>
+      <section id="screen-settings" class="screen screen-page" aria-label="Settings" hidden></section>
+    </div>
+  </div>
+</div>
+
+<div id="overlay-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

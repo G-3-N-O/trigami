@@ -1,0 +1,1 @@
+{"manifest_version": 1, "version": "", "note": "Basalt v0.1.0 and v0.2.0 publish no release assets, so there are no official Windows binaries to list. When upstream publishes some, add {path, url, sha256, size} entries to files.", "files": []}

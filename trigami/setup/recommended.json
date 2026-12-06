@@ -1,0 +1,138 @@
+{
+ "recommended_version": 1,
+ "updated": "2026-12-03",
+ "note": "Models you can run with Ollama or LM Studio come first, sized by the video memory on your largest card. The Basalt packs at the end are advanced: they need an RTX 50-series card, a lot of system RAM and the Basalt engine.",
+ "tiers": [
+  {
+   "id": "8gb",
+   "label": "About 8 GB of video memory",
+   "min_vram_gib": 0
+  },
+  {
+   "id": "16gb",
+   "label": "About 16 GB of video memory",
+   "min_vram_gib": 12
+  },
+  {
+   "id": "24gb",
+   "label": "24 GB of video memory or more",
+   "min_vram_gib": 20
+  },
+  {
+   "id": "basalt",
+   "label": "Advanced: RTX 50-series with lots of RAM (Basalt engine)",
+   "min_vram_gib": 0,
+   "advanced": true
+  }
+ ],
+ "models": [
+  {
+   "id": "qwen3-4b",
+   "name": "Qwen3 4B",
+   "tier": "8gb",
+   "engine": "ollama",
+   "catalog_model": "qwen3-4b",
+   "ollama_pull": "ollama pull qwen3:4b",
+   "ollama_tag": "qwen3:4b",
+   "lmstudio_search": "qwen/qwen3-4b",
+   "why": "Small and quick; a good choice for a laptop or a card with 6 to 8 GB. Best for small tasks.",
+   "provisional": true
+  },
+  {
+   "id": "qwen3-8b",
+   "name": "Qwen3 8B",
+   "tier": "8gb",
+   "engine": "ollama",
+   "catalog_model": "qwen3-8b",
+   "ollama_pull": "ollama pull qwen3:8b",
+   "ollama_tag": "qwen3:8b",
+   "lmstudio_search": "qwen/qwen3-8b",
+   "why": "Fits a card with 8 GB of video memory. In our small test on Ollama it ran cleanly but did not finish the tasks, so start it on small jobs and use a 12 GB or larger pick when you can.",
+   "provisional": true
+  },
+  {
+   "id": "qwen3-14b",
+   "name": "Qwen3 14B",
+   "tier": "16gb",
+   "engine": "ollama",
+   "catalog_model": "qwen3-14b",
+   "ollama_pull": "ollama pull qwen3:14b",
+   "ollama_tag": "qwen3:14b",
+   "lmstudio_search": "qwen/qwen3-14b",
+   "why": "A noticeable step up in quality for a card with 16 GB.",
+   "provisional": true
+  },
+  {
+   "id": "gpt-oss-20b",
+   "name": "gpt-oss 20B",
+   "tier": "16gb",
+   "engine": "ollama",
+   "catalog_model": "gpt-oss-20b",
+   "ollama_pull": "ollama pull gpt-oss:20b",
+   "ollama_tag": "gpt-oss:20b",
+   "lmstudio_search": "openai/gpt-oss-20b",
+   "why": "Strong at tool use and reasoning, and it fits in about 14 GB.",
+   "provisional": true
+  },
+  {
+   "id": "qwen3-coder-30b",
+   "name": "Qwen3 Coder 30B",
+   "tier": "24gb",
+   "engine": "ollama",
+   "catalog_model": "qwen3-coder-30b-a3b",
+   "ollama_pull": "ollama pull qwen3-coder:30b",
+   "ollama_tag": "qwen3-coder:30b",
+   "lmstudio_search": "qwen/qwen3-coder-30b",
+   "why": "Tuned for code and tool calls; needs a 24 GB card or spare RAM.",
+   "provisional": true
+  },
+  {
+   "id": "qwen3-30b-a3b",
+   "name": "Qwen3 30B-A3B",
+   "tier": "24gb",
+   "engine": "ollama",
+   "catalog_model": "qwen3-30b-a3b",
+   "ollama_pull": "ollama pull qwen3:30b",
+   "ollama_tag": "qwen3:30b",
+   "lmstudio_search": "qwen/qwen3-30b-a3b",
+   "why": "A mixture-of-experts model: only a small part works on each word, so it is quick and runs well with part of it in system RAM.",
+   "provisional": true
+  },
+  {
+   "id": "qwen3-32b",
+   "name": "Qwen3 32B",
+   "tier": "24gb",
+   "engine": "ollama",
+   "catalog_model": "qwen3-32b",
+   "ollama_pull": "ollama pull qwen3:32b",
+   "ollama_tag": "qwen3:32b",
+   "lmstudio_search": "qwen/qwen3-32b",
+   "why": "The best all-round quality of this group on a 24 GB card.",
+   "provisional": true
+  },
+  {
+   "id": "basalt-4bit",
+   "name": "Qwen3.8 Flash-Next, 4-bit (Basalt)",
+   "tier": "basalt",
+   "engine": "basalt",
+   "catalog_model": "qwen3.8-flash-next-basalt",
+   "pack": "4bit",
+   "size_gb": 132,
+   "why": "Advanced: the strongest local choice for an RTX 50-series PC with plenty of RAM, on the Basalt engine (no public download yet).",
+   "provisional": true,
+   "advanced": true
+  },
+  {
+   "id": "basalt-3bit",
+   "name": "Qwen3.8 Flash-Next, 3-bit (Basalt)",
+   "tier": "basalt",
+   "engine": "basalt",
+   "catalog_model": "qwen3.8-flash-next-basalt",
+   "pack": "3bit",
+   "size_gb": 88,
+   "why": "The same model in a smaller file, for RTX 50-series PCs with less RAM.",
+   "provisional": true,
+   "advanced": true
+  }
+ ]
+}

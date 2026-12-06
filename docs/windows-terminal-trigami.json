@@ -1,0 +1,39 @@
+{
+  "_readme": "Optional. In Windows Terminal open Settings > Open JSON file, copy the object under 'schemes' into your 'schemes' list and the object under 'profile' into 'profiles.list'. Then pick the 'Trigami Terminal' profile. Needs JetBrains Mono installed (https://www.jetbrains.com/lp/mono/); Windows Terminal falls back to its default font without it.",
+  "schemes": [
+    {
+      "name": "Trigami",
+      "background": "#0B1020",
+      "foreground": "#E8ECF8",
+      "cursorColor": "#2EF2E0",
+      "selectionBackground": "#27314E",
+      "black": "#080C19",
+      "red": "#FF9684",
+      "green": "#4FE3D0",
+      "yellow": "#F2D58A",
+      "blue": "#8396FF",
+      "purple": "#B48CFF",
+      "cyan": "#2EF2E0",
+      "white": "#A6B0CB",
+      "brightBlack": "#27314E",
+      "brightRed": "#FFB3A5",
+      "brightGreen": "#7FF0E0",
+      "brightYellow": "#F7E3AE",
+      "brightBlue": "#A3B1FF",
+      "brightPurple": "#E07CF5",
+      "brightCyan": "#7DF7EC",
+      "brightWhite": "#E8ECF8"
+    }
+  ],
+  "profile": {
+    "name": "Trigami Terminal",
+    "commandline": "trigami tui",
+    "colorScheme": "Trigami",
+    "font": { "face": "JetBrains Mono", "size": 11 },
+    "padding": "8",
+    "cursorShape": "bar",
+    "opacity": 100,
+    "useAcrylic": false,
+    "tabTitle": "Trigami"
+  }
+}

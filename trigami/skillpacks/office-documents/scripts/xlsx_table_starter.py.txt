@@ -1,0 +1,27 @@
+# Fallback template (use make_spreadsheet first): an Excel table with formulas and number formats using XlsxWriter.
+# Copy to the project, edit, run it yourself. Install once for this user:  python -m pip install --user XlsxWriter
+# XlsxWriter writes new files only; to change an existing workbook use openpyxl (see the skill).
+import xlsxwriter
+
+OUT = "table.xlsx"  # never the user's original file name
+wb = xlsxwriter.Workbook(OUT, {"use_future_functions": True})  # Excel recalculates every formula when it opens the file
+ws = wb.add_worksheet("Data")
+head = wb.add_format({"bold": True, "font_color": "#FFFFFF", "bg_color": "#305496", "align": "center"})
+money = wb.add_format({"num_format": '"$"#,##0.00'})
+total = wb.add_format({"num_format": '"$"#,##0.00', "bold": True, "top": 1})
+
+ws.write_row(0, 0, ["Item", "Price", "Quantity", "Total"], head)
+rows = (("Apples", 1.25, 12), ("Pears", 2.10, 7))
+for r, (item, price, qty) in enumerate(rows, start=1):
+    ws.write_string(r, 0, item)
+    ws.write_number(r, 1, price, money)
+    ws.write_number(r, 2, qty)
+    ws.write_formula(r, 3, f"=B{r + 1}*C{r + 1}", money)
+last = len(rows) + 1
+ws.write_string(last, 0, "Sum", wb.add_format({"bold": True, "top": 1}))
+ws.write_formula(last, 3, f"=SUM(D2:D{last})", total)
+
+ws.freeze_panes(1, 0)
+ws.set_column(0, 3, 14)  # a column that is too narrow shows ####
+wb.close()
+print("saved", OUT)

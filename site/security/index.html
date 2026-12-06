@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Security | Trigami</title>
+<meta name="description" content="How to report a security problem in Trigami privately, what to expect, and how Trigami protects you.">
+<link rel="canonical" href="https://trigami.dev/security/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trigami">
+<meta property="og:title" content="Security | Trigami">
+<meta property="og:description" content="How to report a security problem in Trigami privately, what to expect, and how Trigami protects you.">
+<meta property="og:image" content="https://trigami.dev/img/logo-mark-512.png">
+<meta name="theme-color" content="#f2f4fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080d1e" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="../img/logo-mark-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../img/logo-mark-192.png">
+<link rel="apple-touch-icon" href="../img/logo-mark-192.png">
+<link rel="preload" href="../fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../img/logo-mark-64.png" width="30" height="30" alt="">Trigami</a>
+    <nav class="nav" aria-label="Main"><a href="../features/">Features</a><a href="../pricing/">Pricing</a><a href="../download/">Download</a><a href="../security/" aria-current="page">Security</a></nav>
+    <a class="btn btn-primary btn-sm" href="../download/">Download</a>
+  </div>
+</header>
+<main id="main">
+<section class="page-head"><div class="wrap">
+  <h1>Security</h1>
+  <p class="lede">Trigami runs commands and changes files on your computer at a model's request. Security reports matter here and are welcome.</p>
+</div></section>
+<section><div class="wrap prose">
+  <h2>Report a problem</h2>
+  <p><strong>Please do not open a public issue for a security problem.</strong> Report it privately:</p>
+  <ul>
+    <li>Use GitHub's private vulnerability reporting: open the <a href="https://github.com/G-3-N-O/trigami/security">Security tab</a> of the repository, then choose <strong>Report a vulnerability</strong>.</li>
+    <li>Email <a href="mailto:support@trigami.dev">support@trigami.dev</a> with "Security" in the subject.</li>
+  </ul>
+  <p>Please include the Trigami version and build (Settings, About), your Windows version, what you did, what you expected, what happened, and the smallest example that shows it. Use made-up examples in place of real passwords, keys or private files.</p>
+
+  <h2>What to expect</h2>
+  <ul>
+    <li>We acknowledge a report within 3 business days.</li>
+    <li>We tell you whether we can reproduce it and how serious we think it is, usually within 10 days.</li>
+    <li>We fix confirmed problems as fast as their seriousness calls for, and tell you before a fix is published.</li>
+    <li>We credit you in the release notes if you want to be named.</li>
+  </ul>
+
+  <h2>What counts</h2>
+  <p>We want to hear about any way for a model or a web page to make Trigami do something its settings forbid:</p>
+  <ul>
+    <li>reading or writing outside the allowed folders;</li>
+    <li>running a command that should have asked, or skipping a password or payment card;</li>
+    <li>sending mail or a Teams message without your yes;</li>
+    <li>changing its own settings or its audit log;</li>
+    <li>escaping the command sandbox or the network block;</li>
+    <li>reading a stored key or token;</li>
+    <li>a flaw in pairing, model sharing or the phone console; or</li>
+    <li>an installer or updater problem.</li>
+  </ul>
+
+  <h2>Known limits</h2>
+  <p>These are documented, not vulnerabilities. If you find a way to make one worse than described, that is worth reporting.</p>
+  <ul>
+    <li>A command <strong>you approve</strong> runs with your full user rights. The permission gate is not a sandbox against your own yes.</li>
+    <li>A web page or file can still try to steer a model. The permission gate, the sandbox and the locked confirms are what limit the damage.</li>
+  </ul>
+
+  <h2>How Trigami protects you</h2>
+  <ul>
+    <li><strong>One permission gate.</strong> Every action goes through one decision point in code and is written to the audit log.</li>
+    <li><strong>Locked confirms.</strong> Microsoft 365 sends, invitations, Teams posts and share links always ask, and no mode can approve them for you.</li>
+    <li><strong>A command sandbox.</strong> On by default on Windows, enforced by the operating system.</li>
+    <li><strong>Folder limits.</strong> One project folder unless you add more. Credential folders and Trigami's own settings are off limits.</li>
+    <li><strong>A signed installer and updater.</strong> Both are signed by G3NO SYSTEMS, LLC. An update that is not signed, or was changed after signing, is not installed.</li>
+  </ul>
+
+  <h2>Safe harbor</h2>
+  <p>If you act in good faith, stay within your own computers and accounts, do not access other people's data, and give us a reasonable time to fix a problem before you share it, we will not take legal action against you for your research.</p>
+
+  <h2>Supported versions</h2>
+  <p>Security fixes go into the latest release. Please test against it before reporting.</p>
+</div></section>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="../privacy/">Privacy</a>
+      <a href="../terms/">Terms</a>
+      <a href="../security/">Security</a>
+      <a href="https://github.com/G-3-N-O/trigami">Source on GitHub</a>
+    </nav>
+    <span>&copy; 2026 G3NO SYSTEMS, LLC</span>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+ "enabled": true,
+ "disabled_builtin": [
+  "builtin:robocopy"
+ ],
+ "day": "2026-11-14",
+ "new_today": 7
+}

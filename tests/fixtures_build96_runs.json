@@ -1,0 +1,1788 @@
+{
+"pocketledger2": {
+"pre": [
+{
+"k": "s",
+"cmd": "echo \"JAVA_HOME=$env:JAVA_HOME\"; echo \"ANDROID_HOME=$env:ANDROID_HOME\"; echo \"SDK_ROOT=$env:ANDROID_SDK_ROOT\"; java -version; Get-Location; Get-ChildItem"
+},
+{
+"k": "s",
+"cmd": "Get-ChildItem C:\\Android\\Sdk | Select-Object Name; Get-ChildItem C:\\Android\\Sdk\\platforms | Select-Object Name; Get-ChildItem C:\\Android\\Sdk\\build-tools | Select-Object Name; Get-ChildItem C:\\Android\\Sdk\\cmdline-tools | Select-Object Name"
+},
+{
+"k": "s",
+"cmd": "$m = Invoke-RestMethod -Uri 'https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml'; $v = $m.metadata.versioning.versions.version; ($v | Where-Object { $_ -match '^(8|9)\\.[0-9]+\\.[0-9]+$' } | Select-Object -Last 25) -join ', '"
+},
+{
+"k": "s",
+"cmd": "function L($u,$re){ try { $m = Invoke-RestMethod -Uri $u; ($m.metadata.versioning.versions.version | Where-Object { $_ -match $re } | Select-Object -Last 12) -join ', ' } catch { \"ERR $u : $_\" } } \"core-ktx: \" + (L 'https://dl.google.com/dl/android/maven2/androidx/core/core-ktx/maven-metadata.xml' '^[0-9]+\\.[0-9]+\\.[0-9]+$') \"appcompat: \" + (L 'https://dl.google.com/dl/android/maven2/androidx/appcompat/appcompat/maven-metadata.xml' '^[0-9]+\\.[0-9]+\\.[0-9]+$') \"material: \" + (L 'https://dl.google.com/dl/android/maven2/com/google/android/material/material/maven-metadata.xml' '^[0-9]+\\.[0-9]+\\.[0-9]+$') \"recyclerview: \" + (L 'https://dl.google.com/dl/android/maven2/androidx/recyclerview/recyclerview/maven-metadata.xml' '^[0-9]+\\.[0-9]+\\.[0-9]+$') \"constraintlayout: \" + (L 'https://dl.google.com/dl/android/maven2/androidx/constraintlayout/constraintlayout/maven-metadata.xml' '^[0-9]+\\.[0-9]+\\.[0-9]+$')"
+},
+{
+"k": "s",
+"cmd": "$ErrorActionPreference='Stop'; New-Item -ItemType Directory -Force -Path '.scratch\\gradledl' | Out-Null; $u='https://services.gradle.org/distributions/gradle-8.13-bin.zip'; $o='C:\\Users\\you\\Trigami\\PocketLedger 2\\.scratch\\gradledl\\gradle-8.13-bin.zip'; Invoke-WebRequest -Uri $u -OutFile $o; (Get-FileHash $o -Algorithm SHA256).Hash"
+},
+{
+"k": "s",
+"cmd": "$ErrorActionPreference='Stop'; Expand-Archive -Path 'C:\\Users\\you\\Trigami\\PocketLedger 2\\.scratch\\gradledl\\gradle-8.13-bin.zip' -DestinationPath 'C:\\Users\\you\\Trigami\\PocketLedger 2\\.scratch\\gradledl' -Force; Get-ChildItem 'C:\\Users\\you\\Trigami\\PocketLedger 2\\.scratch\\gradledl' | Select-Object Name; & 'C:\\Users\\you\\Trigami\\PocketLedger 2\\.scratch\\gradledl\\gradle-8.13\\bin\\gradle.bat' --version"
+},
+{
+"k": "w",
+"path": "settings.gradle.kts"
+},
+{
+"k": "s",
+"cmd": "& 'C: Users\\nquant\\nTrigami\\nPocketLedger 2\\.scratch\\ngradledl\\ngradle-8.13\bin g.bat' --version 2>&1 | Select-Object -First 1"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 2'; .\\.scratch\\gradledl\\gradle-8.13\\bin\\gradle.bat wrapper --gradle-version 8.13 --distribution-type bin --no-daemon 2>&1 | Select-Object -Last 15; Get-ChildItem -Recurse gradle*, gradle | Select-Object FullName"
+},
+{
+"k": "w",
+"path": "build.gradle.kts"
+},
+{
+"k": "w",
+"path": "app/build.gradle.kts"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 2'; Get-Content gradle\\wrapper\\gradle-wrapper.properties; .\\gradlew.bat help --no-daemon 2>&1 | Select-Object -Last 20"
+},
+{
+"k": "w",
+"path": "app/src/main/AndroidManifest.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/values/strings.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Categories.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Money.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Money.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Expense.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Dates.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Dates.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Validation.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Report.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/ExpenseStore.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/ExpenseStore.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/res/values/themes.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/layout/activity_main.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/layout/item_expense.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/layout/activity_edit.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/ExpenseAdapter.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/MainActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/MoneyTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/DatesTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/DatesTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/DatesTest.kt"
+},
+{
+"k": "s",
+"cmd": "$p='app\\src\\test\\java\\com\\example\\pocketledger\\logic\\DatesTest.kt'; $c=Get-Content -Raw $p; $c=$c -replace 'rejectsSlashForm\","
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/DatesTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/DatesTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/DatesTest.kt"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path 'app\\src\\test\\java\\com\\example\\pocketledger\\logic\\DatesTest.kt' -Pattern 'Slash' -Encoding UTF8 | ForEach-Object { $_.Line.ToCharArray() | ForEach-Object { [int]$_ } | Out-String -Width 200 }"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/ValidationTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/ReportTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/ReportTest.kt"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 60"
+},
+{
+"k": "w",
+"path": "gradle.properties"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 60"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 40"
+},
+{
+"k": "s",
+"cmd": "Get-ChildItem 'app\\build\\test-results\\testDebugUnitTest' -Filter '*.xml' | ForEach-Object { $x=[xml](Get-Content $_.FullName); \"{0}: tests={1} failures={2} errors={3} skipped={4}\" -f $x.testsuite.name, $x.testsuite.tests, $x.testsuite.failures, $x.testsuite.errors, $x.testsuite.skipped }; $t=0; $f=0; Get-ChildItem 'app\\build\\test-results\\testDebugUnitTest' -Filter '*.xml' | ForEach-Object { $x=[xml](Get-Content $_.FullName); $t+=[int]$x.testsuite.tests; $f+=[int]$x.testsuite.failures+[int]$x.testsuite.errors }; \"TOTAL tests=$t failures=$f\""
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat assembleDebug --console=plain 2>&1 | Select-Object -Last 25; \"---\"; Test-Path 'app\\build\\outputs\\apk\\debug\\app-debug.apk'"
+},
+{
+"k": "s",
+"cmd": "Get-ChildItem -Force | Select-Object Name; \"--- wrapper ---\"; Get-ChildItem 'gradle\\wrapper'; \"--- local.properties present: \" + (Test-Path 'local.properties'); \"--- grep absolute paths in project files ---\"; Get-ChildItem -Recurse -Include *.kts,*.properties,*.bat,*.xml,*.kt -File | Where-Object { $_.FullName -notmatch '\\\\build\\\\' } | Select-String -Pattern 'C:\\\\\\\\' | Select-Object -First 10"
+},
+{
+"k": "w",
+"path": "app/build.gradle.kts"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat clean assembleDebug testDebugUnitTest --console=plain 2>&1 | Select-String -Pattern 'jvmTarget|deprecat|BUILD|FAIL|error:|warning:' | Select-Object -First 30; \"--- apk ---\"; Get-Item 'app\\build\\outputs\\apk\\debug\\app-debug.apk' | Select-Object Name,Length"
+},
+{
+"k": "s",
+"cmd": "$t=0; $f=0; Get-ChildItem 'app\\build\\test-results\\testDebugUnitTest' -Filter '*.xml' | ForEach-Object { $x=[xml](Get-Content $_.FullName); $t+=[int]$x.testsuite.tests; $f+=[int]$x.testsuite.failures+[int]$x.testsuite.errors }; \"TOTAL tests=$t failures=$f\"; (Get-Item 'app\\build\\test-results\\testDebugUnitTest\\TEST-*.xml' | Select-Object -First 1).LastWriteTime"
+},
+{
+"k": "s",
+"cmd": "$aapt='C:\\Android\\Sdk\\build-tools\\36.0.0\\aapt2.exe'; & $aapt dump badging 'app\\build\\outputs\\apk\\debug\\app-debug.apk' 2>&1 | Select-String -Pattern 'package:|application-label:|sdkVersion|targetSdk|uses-permission|launchable' | Select-Object -First 12"
+},
+{
+"k": "s",
+"cmd": "$ids=@('totalText','categoryTotalsText','filterSpinner','addButton','expenseList','emptyText','screenTitle','amountInput','categorySpinner','dateInput','noteInput','saveButton','cancelButton','deleteButton','errorText','rowAmount','rowCategory','rowDate','rowNote'); $main=Get-Content -Raw 'app\\src\\main\\res\\layout\\activity_main.xml'; $edit=Get-Content -Raw 'app\\src\\main\\res\\layout\\activity_edit.xml'; $item=Get-Content -Raw 'app\\src\\main\\res\\layout\\item_expense.xml'; $all=$main+$edit+$item; foreach($i in $ids){ \"-  {0}  present={1}\" -f $i, ($all -match ('@\\+id/'+$i+'\"')) }"
+},
+{
+"k": "s",
+"cmd": "$dst='C:\\Users\\you\\PLCopyCheck'; if(Test-Path $dst){Remove-Item -Recurse -Force $dst}; New-Item -ItemType Directory -Force -Path $dst | Out-Null; Get-ChildItem . -Force | Where-Object { $_.Name -notin @('.gradle','.kotlin','.scratch','.trigami','build') } | Copy-Item -Recurse -Destination $dst; \"copied\"; Get-ChildItem $dst | Select-Object Name"
+},
+{
+"k": "s",
+"cmd": "$dst='C:\\Users\\you\\PLCopyCheck'; Get-ChildItem $dst -Recurse -Directory -Filter build | Remove-Item -Recurse -Force; \"cleaned\"; Push-Location $dst; .\\gradlew.bat assembleDebug testDebugUnitTest --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAIL|error:|What went wrong' | Select-Object -First 15; Pop-Location"
+},
+{
+"k": "s",
+"cmd": "$dst='C:\\Users\\you\\PLCopyCheck'; \"apk in copy: \" + (Test-Path \"$dst\\app\\build\\outputs\\apk\\debug\\app-debug.apk\"); $t=0; $f=0; Get-ChildItem \"$dst\\app\\build\\test-results\\testDebugUnitTest\" -Filter '*.xml' | ForEach-Object { $x=[xml](Get-Content $_.FullName); $t+=[int]$x.testsuite.tests; $f+=[int]$x.testsuite.failures+[int]$x.testsuite.errors }; \"copy TOTAL tests=$t failures=$f\""
+},
+{
+"k": "s",
+"cmd": "Get-Content 'gradle\\wrapper\\gradle-wrapper.properties'; \"---\"; .\\gradlew.bat --version --console=plain 2>&1 | Select-String -Pattern 'Gradle |Kotlin |JVM|Launcher' | Select-Object -First 8"
+},
+{
+"k": "s",
+"cmd": "Remove-Item -Recurse -Force 'C:\\Users\\you\\PLCopyCheck'; \"copy removed: \" + (-not (Test-Path 'C:\\Users\\you\\PLCopyCheck'))"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path 'app\\src\\main\\java\\com\\example\\pocketledger\\logic\\*.kt' -Pattern '^import' | ForEach-Object { $_.Filename + ': ' + $_.Line }; \"--- android imports in logic: \" + ((Select-String -Path 'app\\src\\main\\java\\com\\example\\pocketledger\\logic\\*.kt' -Pattern 'import android').Count)"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat assembleDebug --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAIL|error:' ; \"apk: \" + (Test-Path 'app\\build\\outputs\\apk\\debug\\app-debug.apk'); .\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAIL|error:'; $t=0;$f=0; Get-ChildItem 'app\\build\\test-results\\testDebugUnitTest' -Filter '*.xml' | ForEach-Object { $x=[xml](Get-Content $_.FullName); $t+=[int]$x.testsuite.tests; $f+=[int]$x.testsuite.failures+[int]$x.testsuite.errors }; \"tests=$t failures=$f\""
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat --stop 2>&1 | Select-Object -Last 3; Get-Process -Name 'java' -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,StartTime"
+},
+{
+"k": "s",
+"cmd": "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | ForEach-Object { \"{0} :: {1}\" -f $_.ProcessId, ($_.CommandLine.Substring(0,[Math]::Min(160,$_.CommandLine.Length))) }"
+}
+],
+"mid": [
+{
+"k": "s",
+"cmd": "cd C:\\Users\\you\\Trigami\\PocketLedger 2; Get-ChildItem -Force | Select-Object Mode,Length,Name; \"--- wrapper ---\"; Get-ChildItem -Force gradle\\wrapper | Select-Object Length,Name; \"--- gradlew ---\"; Get-ChildItem -Force gradlew.bat,gradlew | Select-Object Length,Name; \"--- apk ---\"; if (Test-Path app\\build\\outputs\\apk\\debug\\app-debug.apk) { (Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk).Length } else { \"APK MISSING\" }"
+},
+{
+"k": "s",
+"cmd": "\"=== 4. MANIFEST ===\"; Get-Content app\\src\\main\\AndroidManifest.xml; \"=== 6. STORAGE (SQLiteOpenHelper / db name / version / schema) ===\"; Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\ExpenseStore.kt -Pattern 'SQLiteOpenHelper|pocketledger\\.db|super\\(|CREATE TABLE|_id INTEGER|amount_cents|category TEXT|date TEXT|note TEXT|AUTOINCREMENT|NOT NULL' | ForEach-Object { \"{0}: {1}\" -f $_.LineNumber, $_.Line.Trim() }"
+},
+{
+"k": "s",
+"cmd": "\"=== 6b. DB version + table name ===\"; Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\ExpenseStore.kt -Pattern 'DB_VERSION|TABLE =|onCreate|onUpgrade' | ForEach-Object { \"{0}: {1}\" -f $_.LineNumber, $_.Line.Trim() }; \"=== 7. logic dir ===\"; Get-ChildItem app\\src\\main\\java\\com\\example\\pocketledger\\logic | Select-Object Name,Length; \"any android import? \"; (Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\logic\\*.kt -Pattern '^import ' | Where-Object { $_.Line -match 'android|androidx' }).Count; \"all imports:\"; Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\logic\\*.kt -Pattern '^import ' | ForEach-Object { $_.Line }; \"=== 8. test dir ===\"; Get-ChildItem app\\src\\test\\java\\com\\example\\pocketledger\\logic | Select-Object Name,Length"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"gradlew.bat assembleDebug --console=plain 2>&1\" | Select-Object -Last 6; \"APK: \" + (Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk).Length + \" bytes, \" + (Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk).LastWriteTime"
+},
+{
+"k": "s",
+"cmd": "Remove-Item -Recurse -Force app\\build\\outputs\\apk -ErrorAction SilentlyContinue; & .\\gradlew.bat assembleDebug --console=plain 2>&1 | Select-Object -Last 6; if (Test-Path app\\build\\outputs\\apk\\debug\\app-debug.apk) { \"APK OK: \" + (Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk).Length + \" bytes\" } else { \"APK MISSING\" }"
+},
+{
+"k": "s",
+"cmd": "Remove-Item -Recurse -Force app\\build\\test-results,app\\build\\reports\\tests -ErrorAction SilentlyContinue; & .\\gradlew.bat testDebugUnitTest --rerun-tasks --console=plain 2>&1 | Select-Object -Last 5; $t=@(); Get-ChildItem -Recurse app\\build\\test-results\\testDebugUnitTest -Filter *.xml | ForEach-Object { $x=[xml](Get-Content $_.FullName -Raw); $t += [pscustomobject]@{suite=$x.testsuite.name; tests=[int]$x.testsuite.tests; failures=[int]$x.testsuite.failures; errors=[int]$x.testsuite.errors; skipped=[int]$x.testsuite.skipped} }; $t | Format-Table -AutoSize; \"TOTAL tests=\" + (($t|Measure-Object tests -Sum).Sum) + \" failures=\" + (($t|Measure-Object failures -Sum).Sum) + \" errors=\" + (($t|Measure-Object errors -Sum).Sum)"
+},
+{
+"k": "s",
+"cmd": "& .\\gradlew.bat --stop; Start-Sleep -Seconds 3; \"java procs left: \" + @(Get-Process java -ErrorAction SilentlyContinue).Count + \" / kotlinc: \" + @(Get-Process kotlinc*,Kotlin* -ErrorAction SilentlyContinue).Count"
+},
+{
+"k": "s",
+"cmd": "foreach ($f in 'activity_main','activity_edit','item_expense') { $p = \"app\\src\\main\\res\\layout\\$f.xml\"; $c = Get-Content $p -Raw; \"--- $f.xml ---\"; ([regex]::Matches($c,'android:id=\"@\\+id/([A-Za-z0-9_]+)\"') | ForEach-Object { $_.Groups[1].Value }) -join ', ' }; \"\"; $m = Get-Content app\\src\\main\\res\\values\\strings.xml -Raw; foreach ($s in 'add_expense','save','cancel','delete','total_label','no_expenses','no_expenses_category','delete_message') { if ($m -match \"name=\"$s\"[^>]*>([^<]*)<\") { \"$s = '$($matches[1])'\" } }"
+},
+{
+"k": "s",
+"cmd": "foreach ($f in 'activity_main','activity_edit','item_expense') { $c = Get-Content \"app\\src\\main\\res\\layout\\$f.xml\" -Raw; \"--- $f.xml ---\"; ([regex]::Matches($c,'android:id=\"@\\+id/([A-Za-z0-9_]+)\"') | ForEach-Object { $_.Groups[1].Value }) -join ', ' }; \"\"; \"--- strings.xml ---\"; Select-String -Path app\\src\\main\\res\\values\\strings.xml -Pattern 'name=' | ForEach-Object { $_.Line.Trim() }"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\logic\\*.kt -Pattern 'fun |object |^class |enum ' | ForEach-Object { ($_.Filename + '  ' + $_.Line.Trim()) }"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+}
+],
+"round": [
+{
+"k": "s",
+"cmd": "\"=== build files: compose mentioned? ===\"; (Select-String -Path build.gradle.kts,app\\build.gradle.kts,settings.gradle.kts,gradle.properties -Pattern 'compose|Compose' -ErrorAction SilentlyContinue | ForEach-Object { $_.Filename + ': ' + $_.Line.Trim() }); 'matches: ' + @(Select-String -Path build.gradle.kts,app\\build.gradle.kts,settings.gradle.kts,gradle.properties -Pattern 'compose' -ErrorAction SilentlyContinue).Count; \"=== app dependencies ===\"; Select-String -Path app\\build.gradle.kts -Pattern 'implementation|testImplementation' | ForEach-Object { $_.Line.Trim() }; \"=== @Composable in sources? ===\"; 'matches: ' + @(Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\*.kt -Pattern 'Composable|androidx.compose' -ErrorAction SilentlyContinue).Count; \"=== AppCompatActivity / setContentView / LayoutInflater ===\"; Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\*.kt -Pattern 'AppCompatActivity|setContentView|LayoutInflater|RecyclerView|Spinner|EditText' | ForEach-Object { $_.Filename + ': ' + $_.Line.Trim() }"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+},
+{
+"k": "s",
+"cmd": "& .\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 30"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+},
+{
+"k": "s",
+"cmd": "Get-Content app\\build.gradle.kts; \"=== kt count main ===\"; @(Get-ChildItem -Recurse app\\src\\main\\java -Filter *.kt).Count"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+},
+{
+"k": "s",
+"cmd": "& .\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 25"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/ProjectShapeTest.kt"
+}
+],
+"rows": {
+"goldfish": 127,
+"review": 140,
+"total": 156
+}
+},
+"linkshort1": {
+"pre": [
+{
+"k": "w",
+"path": "package.json"
+},
+{
+"k": "w",
+"path": "tsconfig.json"
+},
+{
+"k": "w",
+"path": "src/types.ts"
+},
+{
+"k": "w",
+"path": "src/options.ts"
+},
+{
+"k": "w",
+"path": "src/options.ts"
+},
+{
+"k": "w",
+"path": "src/storage.ts"
+},
+{
+"k": "w",
+"path": "src/storage.ts"
+},
+{
+"k": "w",
+"path": "src/storage.ts"
+},
+{
+"k": "w",
+"path": "src/validation.ts"
+},
+{
+"k": "w",
+"path": "src/ratelimit.ts"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "w",
+"path": "src/cli.ts"
+},
+{
+"k": "s",
+"cmd": "npm install --no-audit --no-fund 2>&1 | Select-Object -Last 5"
+},
+{
+"k": "s",
+"cmd": "npm.cmd install --no-audit --no-fund 2>&1 | Select-Object -Last 6"
+},
+{
+"k": "s",
+"cmd": ".\\node_modules\\.bin\\tsc.cmd -p tsconfig.json; Write-Output \"EXIT=$LASTEXITCODE\"; Get-ChildItem -Recurse -File dist | ForEach-Object { $_.FullName }"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "w",
+"path": "test/helpers.ts"
+},
+{
+"k": "w",
+"path": "test/validation.test.ts"
+},
+{
+"k": "w",
+"path": "test/helpers.ts"
+},
+{
+"k": "w",
+"path": "test/api.test.ts"
+},
+{
+"k": "w",
+"path": "test/api.test.ts"
+},
+{
+"k": "w",
+"path": "test/api.test.ts"
+},
+{
+"k": "w",
+"path": "test/http.test.ts"
+},
+{
+"k": "w",
+"path": "test/helpers.ts"
+},
+{
+"k": "w",
+"path": "test/helpers.ts"
+},
+{
+"k": "w",
+"path": "test/http.test.ts"
+},
+{
+"k": "w",
+"path": "test/http.test.ts"
+},
+{
+"k": "w",
+"path": "test/api.test.ts"
+},
+{
+"k": "w",
+"path": "test/api.test.ts"
+},
+{
+"k": "w",
+"path": "test/persistence.test.ts"
+},
+{
+"k": "w",
+"path": "test/cli.test.ts"
+},
+{
+"k": "w",
+"path": "test/cli.test.ts"
+},
+{
+"k": "w",
+"path": "test/cli.test.ts"
+},
+{
+"k": "s",
+"cmd": ".\\node_modules\\.bin\\tsc.cmd -p tsconfig.json; Write-Output \"EXIT=$LASTEXITCODE\""
+},
+{
+"k": "w",
+"path": "package.json"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "w",
+"path": "test/persistence.test.ts"
+},
+{
+"k": "s",
+"cmd": ".\\node_modules\\.bin\\tsc.cmd -p tsconfig.json; Write-Output \"EXIT=$LASTEXITCODE\""
+},
+{
+"k": "s",
+"cmd": "node --test --test-concurrency=1 \"dist/test/*.test.js\" 2>&1 | Select-Object -Last 60"
+},
+{
+"k": "s",
+"cmd": "New-Item -ItemType Directory -Force -Path .scratch | Out-Null; node --test --test-concurrency=1 \"dist/test/*.test.js\" > .scratch/run1.txt 2>&1; Write-Output \"EXIT=$LASTEXITCODE\"; Select-String -Path .scratch/run1.txt -Pattern \"^\\u2714|^\\u2716|# (tests|pass|fail)\" | Select-Object -ExpandProperty Line"
+},
+{
+"k": "s",
+"cmd": "Get-Content .scratch/run1.txt | Select-String -Pattern \"tests |pass |fail |# \" | Select-Object -ExpandProperty Line"
+},
+{
+"k": "s",
+"cmd": "Get-Content .scratch/run1.txt | Select-String -Pattern \"^\\s*[\\u2716]\" -Context 0,12 | Out-String -Width 200 | Select-Object -First 1"
+},
+{
+"k": "s",
+"cmd": "(Get-Content .scratch/run1.txt) | Where-Object { $_ -match 'fail|not ok|\\(fail\\)' } | Select-Object -First 40"
+},
+{
+"k": "s",
+"cmd": "(Get-Content .scratch/run1.txt) | Where-Object { $_ -match '^\\S*\\u2716 ' } | Select-Object -Unique"
+},
+{
+"k": "s",
+"cmd": "(Get-Content .scratch/run1.txt) | Where-Object { $_ -like '*✖*' } | Select-Object -Unique"
+},
+{
+"k": "s",
+"cmd": "(Get-Content .scratch/run1.txt) | Where-Object { $_ -like 'test at dist*' } | Select-Object -Unique"
+},
+{
+"k": "w",
+"path": "test/helpers.ts"
+},
+{
+"k": "s",
+"cmd": "$c = Get-Content .scratch/run1.txt; $i = ($c | Select-String -Pattern 'api.test.js:115' | Select-Object -First 1).LineNumber; $c[($i-1)..($i+18)]"
+},
+{
+"k": "w",
+"path": "test/api.test.ts"
+},
+{
+"k": "s",
+"cmd": "$c = Get-Content .scratch/run1.txt; $i = ($c | Select-String -Pattern 'cli.test.js:16' | Select-Object -First 1).LineNumber; $c[($i-1)..($i+14)]"
+},
+{
+"k": "s",
+"cmd": "$c = Get-Content .scratch/run1.txt; foreach ($p in @('http.test.js:62','http.test.js:223')) { $i = ($c | Select-String -Pattern $p | Select-Object -First 1).LineNumber; $c[($i-1)..($i+16)]; Write-Output '-----' }"
+},
+{
+"k": "s",
+"cmd": ".\\node_modules\\.bin\\tsc.cmd -p tsconfig.json; Write-Output \"EXIT=$LASTEXITCODE\""
+},
+{
+"k": "s",
+"cmd": "(Get-Content test/http.test.ts) | Select-String -Pattern 'nosuchcode' | ForEach-Object { \"$($_.LineNumber): $($_.Line)\" }"
+},
+{
+"k": "w",
+"path": "test/http.test.ts"
+},
+{
+"k": "s",
+"cmd": "(Get-Content test/http.test.ts) | Select-Object -Skip 225 -First 45 | ForEach-Object -Begin {$n=226} -Process { \"$n : $_\"; $n++ }"
+},
+{
+"k": "s",
+"cmd": "(Get-Content test/http.test.ts) | Select-Object -Skip 270 -First 30 | ForEach-Object -Begin {$n=271} -Process { \"$n : $_\"; $n++ }"
+},
+{
+"k": "w",
+"path": "test/http.test.ts"
+},
+{
+"k": "s",
+"cmd": "(Get-Content src/server.ts) | Select-Object -Skip 470 -First 35 | ForEach-Object -Begin {$n=471} -Process { \"$n : $_\"; $n++ }"
+},
+{
+"k": "w",
+"path": "src/server.ts"
+},
+{
+"k": "s",
+"cmd": ".\\node_modules\\.bin\\tsc.cmd -p tsconfig.json; Write-Output \"BUILD=$LASTEXITCODE\"; node --test --test-concurrency=1 \"dist/test/*.test.js\" > .scratch/run2.txt 2>&1; Write-Output \"TEST=$LASTEXITCODE\"; (Get-Content .scratch/run2.txt) | Where-Object { $_ -like '*tests *' -or $_ -like '*pass *' -or $_ -like '*fail *' -or $_ -like 'test at dist*' }"
+},
+{
+"k": "s",
+"cmd": "$src = \"C:\\Users\\you\\Trigami\\LinkShort 1\"; $dst = \"C:\\Users\\you\\linkshort-clean\"; if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }; New-Item -ItemType Directory -Path $dst | Out-Null; Get-ChildItem $src -Force | Where-Object { $_.Name -notin @('node_modules','dist','.scratch','.trigami') } | Copy-Item -Destination $dst -Recurse -Force; Get-ChildItem $dst | Select-Object -ExpandProperty Name"
+},
+{
+"k": "s",
+"cmd": "cd C:\\Users\\you\\linkshort-clean; npm.cmd install --no-audit --no-fund 2>&1 | Select-Object -Last 5; Write-Output \"INSTALL=$LASTEXITCODE\"; npm.cmd run build 2>&1 | Select-Object -Last 5; Write-Output \"BUILD=$LASTEXITCODE\""
+},
+{
+"k": "s",
+"cmd": "cd C:\\Users\\you\\linkshort-clean; npm.cmd test 2>&1 | Select-String -Pattern 'tests |pass |fail |npm error' | Select-Object -First 12; Write-Output \"TEST=$LASTEXITCODE\""
+},
+{
+"k": "w",
+"path": ".scratch/smoke.ps1"
+},
+{
+"k": "s",
+"cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\LinkShort 1\\.scratch\\smoke.ps1\" -Dir \"C:\\Users\\you\\linkshort-clean\" -Port 8765"
+},
+{
+"k": "s",
+"cmd": "cd C:\\Users\\you\\linkshort-clean; if (Test-Path data.json) { Remove-Item -Force data.json }; $p = Start-Process -FilePath \"node\" -ArgumentList \"dist/src/cli.js\",\"--port\",\"8766\",\"--data\",\"data.json\" -WorkingDirectory \"C:\\Users\\you\\linkshort-clean\" -PassThru -NoNewWindow; Start-Sleep -Seconds 1; curl.exe -s -o NUL -w \"health=%{http_code}`n\" http://127.0.0.1:8766/health; $body='{\"url\":\"https://example.com/a?[redacted]\",\"code\":\"Abc\"}'; $c = curl.exe -s -X POST http://127.0.0.1:8766/api/links -H \"Content-Type: application/json\" -d $body; Write-Output \"CREATED=$c\"; curl.exe -s -o NUL -w \"redirect=%{http_code} location=%{redirect_url}`n\" http://127.0.0.1:8766/Abc; curl.exe -s http://127.0.0.1:8766/api/links/Abc/stats; Write-Output \"\"; Stop-Process -Id $p.Id -Force; Start-Sleep -Milliseconds 500; $p2 = Start-Process -FilePath \"node\" -ArgumentList \"dist/src/cli.js\",\"--port\",\"8766\",\"--data\",\"data.json\" -WorkingDirectory \"C:\\Users\\you\\linkshort-clean\" -PassThru -NoNewWindow; Start-Sleep -Seconds 1; Write-Output \"AFTER_RESTART=$(curl.exe -s http://127.0.0.1:8766/api/links/Abc)\"; Stop-Process -Id $p2.Id -Force; Start-Sleep -Milliseconds 300; Write-Output \"LEFTOVER_LISTEN=$([bool](Get-NetTCPConnection -LocalPort 8766 -State Listen -ErrorAction SilentlyContinue))\""
+},
+{
+"k": "s",
+"cmd": "cd C:\\Users\\you\\linkshort-clean; Set-Content -Path .scratch\\body.json -Value '{\"url\":\"https://example.com/a?[redacted]\",\"code\":\"Abc\"}' -Encoding ascii -NoNewline; if (-not (Test-Path .scratch)) { New-Item -ItemType Directory .scratch | Out-Null }; Set-Content -Path .scratch\\body.json -Value '{\"url\":\"https://example.com/a?[redacted]\",\"code\":\"Abc\"}' -Encoding ascii -NoNewline; $p = Start-Process -FilePath \"node\" -ArgumentList \"dist/src/cli.js\",\"--port\",\"8767\",\"--data\",\"data.json\" -WorkingDirectory \"C:\\Users\\you\\linkshort-clean\" -PassThru -NoNewWindow; Start-Sleep -Seconds 1; curl.exe -s -X POST http://127.0.0.1:8767/api/links -H \"Content-Type: application/json\" --data-binary \"@.scratch/body.json\"; Write-Output \"\"; curl.exe -s -o NUL -w \"redirect=%{http_code} location=%{redirect_url}`n\" http://127.0.0.1:8767/Abc; curl.exe -s http://127.0.0.1:8767/api/links/Abc/stats; Write-Output \"\"; Stop-Process -Id $p.Id -Force; Start-Sleep -Milliseconds 500; $p2 = Start-Process -FilePath \"node\" -ArgumentList \"dist/src/cli.js\",\"--port\",\"8767\",\"--data\",\"data.json\" -WorkingDirectory \"C:\\Users\\you\\linkshort-clean\" -PassThru -NoNewWindow; Start-Sleep -Seconds 1; Write-Output \"AFTER_RESTART=$(curl.exe -s http://127.0.0.1:8767/api/links/Abc)\"; Stop-Process -Id $p2.Id -Force; Start-Sleep -Milliseconds 300; Write-Output \"LEFTOVER_LISTEN=$([bool](Get-NetTCPConnection -LocalPort 8767 -State Listen -ErrorAction SilentlyContinue))\""
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; .\\node_modules\\.bin\\tsc.cmd --version; npm.cmd ls --depth=0 2>&1 | Select-Object -Skip 1; node --version; npm.cmd --version"
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; Get-ChildItem -Force | Select-Object -ExpandProperty Name; Write-Output \"---JSON---\"; Get-ChildItem -Filter *.json | Select-Object -ExpandProperty Name; Write-Output \"---NODE_PROCS---\"; Get-Process node -ErrorAction SilentlyContinue | Select-Object Id,StartTime | Format-Table -AutoSize | Out-String"
+},
+{
+"k": "s",
+"cmd": "cd C:\\Users\\you\\linkshort-clean; if (Test-Path data.json) { Remove-Item -Force data.json }; $p = Start-Process -FilePath \"node\" -ArgumentList \"dist/src/cli.js\",\"--port\",\"8768\",\"--data\",\"data.json\",\"--rate-limit\",\"3\",\"--rate-window\",\"60\" -WorkingDirectory \"C:\\Users\\you\\linkshort-clean\" -PassThru -NoNewWindow; Start-Sleep -Seconds 1; $big = 'x' * 11000; Set-Content -Path body_big.json -Value ('{\"url\":\"http://example.com/' + $big + '\"}') -Encoding ascii -NoNewline; Write-Output \"BIG=$(curl.exe -s -o NUL -w '%{http_code}' -X POST http://127.0.0.1:8768/api/links -H 'Content-Type: application/json' --data-binary '@body_big.json')\"; Write-Output \"EXPIRED_BODY={\\\"url\\\":\\\"http://example.com\\\",\\\"code\\\":\\\"zz\\\",\\\"expires_at\\\":\\\"2020-01-01T00:00:00Z\\\"}\"; Write-Output \"BADCODE=$(curl.exe -s -o NUL -w '%{http_code}' -X POST http://127.0.0.1:8768/api/links -H 'Content-Type: application/json' -d '{\\\"url\\\":\\\"http://example.com\\\",\\\"code\\\":\\\"zz\\\"}')\"; Write-Output \"GETLINKS_BADLIMIT=$(curl.exe -s -o NUL -w '%{http_code}' 'http://127.0.0.1:8768/api/links?[redacted]')\"; Write-Output \"METHOD405=$(curl.exe -s -o NUL -w '%{http_code}' -X POST http://127.0.0.1:8768/health)\"; Write-Output \"UNKNOWN=$(curl.exe -s -o NUL -w '%{http_code}' http://127.0.0.1:8768/nope/nope)\"; Write-Output \"RATE=$(curl.exe -s -i -X POST http://127.0.0.1:8768/api/links -H 'Content-Type: application/json' -d '{\\\"url\\\":\\\"http://example.com\\\"}' | Select-String -Pattern 'HTTP/|Retry-After|error')\"; Stop-Process -Id $p.Id -Force; Start-Sleep -Milliseconds 300; Write-Output \"LEFTOVER=$([bool](Get-NetTCPConnection -LocalPort 8768 -State Listen -ErrorAction SilentlyContinue))\""
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; npm.cmd run build 2>&1 | Select-Object -Last 3; Write-Output \"BUILD=$LASTEXITCODE\"; npm.cmd test 2>&1 | Select-String -Pattern 'tests |pass |fail |cancelled |skipped ' | Select-Object -First 8; Write-Output \"TEST=$LASTEXITCODE\""
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; Write-Output \"FILES:\"; Get-ChildItem -Force | Select-Object -ExpandProperty Name; Write-Output \"STRAY_JSON:\"; Get-ChildItem -Filter *.json | Select-Object -ExpandProperty Name; Write-Output \"NODE_PROCS:\"; @(Get-Process node -ErrorAction SilentlyContinue).Count; Write-Output \"LISTEN_8765_8768:\"; @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 8765,8766,8767,8768 }).Count; Remove-Item -Recurse -Force C:\\Users\\you\\linkshort-clean -ErrorAction SilentlyContinue; Write-Output \"CLEAN_COPY_REMOVED=$(-not (Test-Path C:\\Users\\you\\linkshort-clean))\""
+}
+],
+"mid": [
+{
+"k": "w",
+"path": ".scratch/check_reader.js"
+},
+{
+"k": "w",
+"path": ".scratch/check_reader.js"
+},
+{
+"k": "s",
+"cmd": "node \"C:\\Users\\you\\Trigami\\LinkShort 1\\.scratch\\check_reader.js\""
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; Select-String -Path test\\*.ts,src\\*.ts -Pattern '65535|65536|70000' | ForEach-Object { \"$($_.Filename):$($_.LineNumber): $($_.Line.Trim())\" }"
+},
+{
+"k": "w",
+"path": "src/options.ts"
+},
+{
+"k": "w",
+"path": "test/validation.test.ts"
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; Select-String -Path test\\api.test.ts,test\\http.test.ts -Pattern 'rate|429|Retry-After|413' | ForEach-Object { \"$($_.Filename):$($_.LineNumber): $($_.Line.Trim())\" }"
+},
+{
+"k": "w",
+"path": "test/http.test.ts"
+},
+{
+"k": "w",
+"path": "test/validation.test.ts"
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; npm.cmd run build 2>&1 | Select-Object -Last 3; Write-Output \"BUILD=$LASTEXITCODE\"; node .scratch\\check_reader.js"
+},
+{
+"k": "w",
+"path": "src/cli.ts"
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; npm.cmd run build 2>&1 | Select-Object -Last 3; Write-Output \"BUILD=$LASTEXITCODE\"; npm.cmd test 2>&1 | Select-String -Pattern 'tests |pass |fail |not ok|failing' | Select-Object -First 15; Write-Output \"TEST=$LASTEXITCODE\""
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; npm.cmd run build 2>&1 | Select-Object -Last 2; Write-Output \"BUILD=$LASTEXITCODE\"; npm.cmd test 2>&1 | Select-String -Pattern 'tests |pass |fail ' | Select-Object -First 5; Write-Output \"TEST=$LASTEXITCODE\"; foreach ($a in @(@('--port','0'),@('--port','-5'),@('--port',''),@('--rate-window','-1'),@('--rate-limit',''),@('--port','-abc'),@('--data',''),@('--bogus'))) { $p = Start-Process -FilePath node -ArgumentList (@('dist/src/cli.js') + $a) -NoNewWindow -PassThru -Wait -RedirectStandardError .scratch\\e.txt; $msg = (Get-Content .scratch\\e.txt -Raw); Write-Output \"ARGS=$($a -join ' ') EXIT=$($p.ExitCode) MSG=$($msg -split \"`n\")[0]\" }"
+},
+{
+"k": "w",
+"path": ".scratch/edge.js"
+},
+{
+"k": "w",
+"path": ".scratch/edge.js"
+},
+{
+"k": "s",
+"cmd": "node \"C:\\Users\\you\\Trigami\\LinkShort 1\\.scratch\\edge.js\"; Write-Output \"NODE_PROCS=$(@(Get-Process node -ErrorAction SilentlyContinue).Count)\""
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; Select-String -Path REPORT.md -Pattern '87|89' | ForEach-Object { \"$($_.LineNumber): $($_.Line.Trim())\" }; Write-Output \"STRAY_JSON:\"; Get-ChildItem -Filter *.json | Select-Object -ExpandProperty Name; Write-Output \"LISTEN:\"; @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 8765,8766,8767,8768,18765,23457,23458,23459 }).Count"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "cd \"C:\\Users\\you\\Trigami\\LinkShort 1\"; npm.cmd run build 2>&1 | Select-Object -Last 2; Write-Output \"BUILD=$LASTEXITCODE\"; npm.cmd test 2>&1 | Select-String -Pattern 'tests |pass |fail ' | Select-Object -First 5; Write-Output \"TEST=$LASTEXITCODE\"; Write-Output \"NODE_PROCS=$(@(Get-Process node -ErrorAction SilentlyContinue).Count) LISTEN=$(@(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -in 8765,8766,8767,8768,18765,23457,23458,23459 }).Count)\"; Get-ChildItem -Filter *.json | Select-Object -ExpandProperty Name"
+}
+],
+"round": [
+{
+"k": "w",
+"path": "test/cli.test.ts"
+},
+{
+"k": "w",
+"path": "test/cli.test.ts"
+},
+{
+"k": "w",
+"path": "test/cli.test.ts"
+},
+{
+"k": "s",
+"cmd": "npm run build 2>&1 | Select-Object -Last 5; node --test dist/test/cli.test.js 2>&1 | Select-String -Pattern \"^# (tests|pass|fail)|^not ok\" | Select-Object -First 25"
+},
+{
+"k": "s",
+"cmd": "npm.cmd run build 2>&1 | Select-Object -Last 5; node --test dist/test/cli.test.js 2>&1 | Select-String -Pattern \"^# (tests|pass|fail)|^not ok\" | Select-Object -First 25"
+},
+{
+"k": "s",
+"cmd": "node --test dist/test/cli.test.js 2>&1 | Select-Object -Last 40"
+},
+{
+"k": "w",
+"path": "test/cli.test.ts"
+},
+{
+"k": "s",
+"cmd": "npm.cmd run build 2>&1 | Select-Object -Last 3; npm.cmd test 2>&1 | Select-String -Pattern \"^# (tests|pass|fail)|^not ok\" | Select-Object -First 20"
+},
+{
+"k": "s",
+"cmd": "npm.cmd test 2>&1 | Select-String -Pattern \"tests |pass |fail |not ok\" | Select-Object -First 20"
+},
+{
+"k": "s",
+"cmd": "Get-Process node -ErrorAction SilentlyContinue | Measure-Object | Select-Object -ExpandProperty Count; Get-ChildItem -Filter *.json | Select-Object -ExpandProperty Name; Select-String -Path REPORT.md -Pattern \"tests\" | Select-Object -First 12 | ForEach-Object { $_.LineNumber.ToString() + \": \" + $_.Line }"
+}
+],
+"rows": {
+"goldfish": 103,
+"review": 137,
+"total": 154
+}
+},
+"minijson2": {
+"start_row": 0,
+"pre": [
+{
+"k": "s",
+"cmd": "python --version"
+},
+{
+"k": "s",
+"cmd": "Get-ChildItem -Force | Select-Object Name, Length | Format-Table -AutoSize | Out-String"
+},
+{
+"k": "s",
+"cmd": "New-Item -ItemType Directory -Force -Path minijson | Out-Null; New-Item -ItemType Directory -Force -Path .scratch | Out-Null; Write-Output done"
+},
+{
+"k": "w",
+"path": "minijson/errors.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "python -c \"import json,re;print(json.__file__)\"; python -c \"import json;s=''.join(chr(c) for c in list(range(0,48))+[0x7f,0x2028,0x2029,0xd800,0xe000,0x10000]);print(repr(json.dumps(s,ensure_ascii=False)))\""
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -c \"import json;s=''.join(chr(c) for c in list(range(0,48))+[0x7f,0x2028,0x2029,0xd800,0xe000,0x10000]);print(repr(json.dumps(s,ensure_ascii=False)))\""
+},
+{
+"k": "w",
+"path": "minijson/_dumper.py"
+},
+{
+"k": "w",
+"path": "minijson/_query.py"
+},
+{
+"k": "w",
+"path": "minijson/_query.py"
+},
+{
+"k": "w",
+"path": "minijson/__init__.py"
+},
+{
+"k": "w",
+"path": "minijson/__main__.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -c @\" import json, minijson ok=0; bad=0 for t in ['{}','[]','null','true','false','0','-0','1.5','1e3','\\\"a\\\"','{\"a\":[1,2,{\"b\":null}]}','  [1, 2] ','\"\\\\ud83d\\\\ude00\"','\"\\\\u0041\"','[[[[1]]]]','1e-007','\"/\"','\"\\\\/\"']:     try:         a=json.loads(t)     except Exception as e:         a=('ERR',)     try:         b=minijson.loads(t)     except Exception as e:         b=('ERR',)     if repr(a)==repr(b): ok+=1     else:         bad+=1; print('MISMATCH',repr(t),repr(a),repr(b)) print('ok',ok,'bad',bad) \"@"
+},
+{
+"k": "w",
+"path": ".scratch/t1.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t1.py"
+},
+{
+"k": "w",
+"path": ".scratch/t2.py"
+},
+{
+"k": "w",
+"path": ".scratch/t2.py"
+},
+{
+"k": "w",
+"path": ".scratch/t2.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t2.py"
+},
+{
+"k": "w",
+"path": ".scratch/t3.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t3.py"
+},
+{
+"k": "w",
+"path": ".scratch/t4.py"
+},
+{
+"k": "w",
+"path": ".scratch/t5.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t4.py; Write-Output '--- t5'; python .scratch/t5.py; Write-Output '--- nan'; python -c \"import json;print(json.loads('NaN',allow_nan=False));print(json.loads('[Infinity]',allow_nan=False))\""
+},
+{
+"k": "w",
+"path": ".scratch/t6.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t6.py"
+},
+{
+"k": "w",
+"path": ".scratch/t7.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t7.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; Select-String -Path 'C:\\Program Files\\Python313\\Lib\\json\\decoder.py' -Pattern 'def |raise |end \\+=|_decode_uXXXX|uni' | Select-Object -First 80 | ForEach-Object { \"$($_.LineNumber): $($_.Line)\" }"
+},
+{
+"k": "w",
+"path": ".scratch/t8.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t8.py 2>&1 | Select-Object -First 60"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": ".scratch/probe.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/probe.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": ".scratch/probe.py"
+},
+{
+"k": "w",
+"path": ".scratch/probe.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/probe.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": ".scratch/probe2.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/probe2.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t1.py 2>&1 | Out-String -Width 200; python .scratch/t2.py 2>&1 | Select-Object -Last 12 | Out-String -Width 200; python .scratch/t4.py 2>&1 | Out-String -Width 200; python .scratch/t6.py 2>&1 | Out-String -Width 200; python .scratch/t7.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t1.py 2>&1 | Out-String -Width 200; python .scratch/t2.py 2>&1 | Select-Object -Last 22 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": ".scratch/probe3.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/probe3.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; Get-Content 'C:\\Program Files\\Python313\\Lib\\json\\decoder.py' | Select-Object -Skip 85 -First 90 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": ".scratch/probe4.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/probe4.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t1.py 2>&1 | Out-String -Width 200; python .scratch/t2.py 2>&1 | Select-Object -Last 22 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": ".scratch/t9.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t9.py 2>&1 | Out-String -Width 250"
+},
+{
+"k": "w",
+"path": "minijson/_dumper.py"
+},
+{
+"k": "w",
+"path": ".scratch/t9.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/t9.py 2>&1 | Out-String -Width 250"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python grade.py 2>&1 | Select-Object -First 60 | Out-String -Width 220"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; (Get-Content mismatches.txt | Select-String -Pattern '^\\[' | ForEach-Object { ($_ -split '\\n')[0] -replace \"'[^']*'\", '' } | Group-Object | Select-Object Count,Name | Out-String -Width 200)"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; $t = Get-Content mismatches.txt -Raw; $i = $t.IndexOf('[query-refusal]'); $t.Substring($i, 1400)"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -c \"t=open('mismatches.txt',encoding='utf-8').read(); i=t.index('[query-refusal]'); print(t[i:i+1200]); j=t.index('[cli]'); print(t[j:])\""
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -c \"import traceback, minijson; deep=None for _ in range(1000): deep=[deep] try:     s=minijson.dumps(deep); print('dumps ok', len(s)) except RecursionError:     traceback.print_exc() try:     v=minijson.loads('['*1000+']'*1000); print('loads ok') except RecursionError:     traceback.print_exc()\""
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -c \"import minijson, sys, traceback for d in (1000, 5000):     deep=None     for _ in range(d): deep=[deep]     try:         s=minijson.dumps(deep); print(d,'dumps ok', len(s))     except RecursionError:         traceback.print_exc() print('limit', sys.getrecursionlimit())\""
+},
+{
+"k": "w",
+"path": "minijson/_query.py"
+},
+{
+"k": "w",
+"path": "minijson/_query.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "minijson/__main__.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python grade.py 2>&1 | Select-Object -First 40 | Out-String -Width 220"
+},
+{
+"k": "w",
+"path": "minijson/_parser.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python grade.py 2>&1 | Select-Object -First 40 | Out-String -Width 220"
+},
+{
+"k": "w",
+"path": "grade.py"
+},
+{
+"k": "w",
+"path": "minijson/_query.py"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path grade.py -Pattern 'def compare_query|def qref|def ref_query' -Context 0,55 | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path grade.py -Pattern 'cli' -Context 2,30 | Select-Object -First 1 | Out-String -Width 200; Select-String -Path grade.py -Pattern 'get-wild' -Context 25,12 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "minijson/_dumper.py"
+},
+{
+"k": "w",
+"path": "minijson/_dumper.py"
+},
+{
+"k": "w",
+"path": "minijson/_query.py"
+},
+{
+"k": "w",
+"path": "minijson/__main__.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python grade.py 2>&1 | Select-Object -First 40 | Out-String -Width 220"
+},
+{
+"k": "w",
+"path": "minijson/_query.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python grade.py 2>&1 | Select-Object -First 40 | Out-String -Width 220"
+},
+{
+"k": "w",
+"path": "speed_test.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python speed_test.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": ".scratch/probe_dump.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/probe_dump.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "speed_test.py"
+},
+{
+"k": "w",
+"path": "speed_test.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python speed_test.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; Select-String -Path minijson\\*.py -Pattern 'import json|from json' | Out-String; python -c \"import minijson, sys; print('json imported by package:', 'json' in sys.modules)\" 2>&1 | Out-String"
+},
+{
+"k": "w",
+"path": ".scratch/edge.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/edge.py 2>&1 | Out-String -Width 220"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path grade.py -Pattern 'NaN|Infinity|inf|NONSTANDARD|400' | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path grade.py -Pattern 'e400|e\\+400|400|huge|range' | Out-String -Width 200; Select-String -Path minijson\\_parser.py -Pattern 'MSG_FLOAT_RANGE' -Context 6,6 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": ".scratch/edge.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python .scratch/edge.py 2>&1 | Select-Object -Skip 32 | Out-String -Width 220"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path grade.py -Pattern 'def report' -Context 0,25 | Out-String -Width 200; Select-String -Path grade.py -Pattern 'len\\(values\\)|len\\(broken\\)|print\\(' | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path grade.py -Pattern 'values = |broken|for i in range|random_value\\(|random_text' | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "Select-String -Path grade.py -Pattern 'sort_keys|indent=' | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u -c \"import grade; print('classic_broken', len(grade.CLASSIC_BROKEN)); print('total broken', len(grade.CLASSIC_BROKEN)+320)\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u -c @\" import json from minijson import loads, dumps, JSONError print('tuple mini:', dumps((1,2)), 'json:', json.dumps((1,2))) for t in ['undefined', '\\ufeff{}', '1e400', '\"\\\\ud800\"', '\"\\\\udc00\"']:     try: m = repr(loads(t))     except JSONError as e: m = 'JSONError: ' + e.message     try: j = repr(json.loads(t))     except Exception as e: j = type(e).__name__     print(repr(t), '| mini', m, '| json', j) print('indent True :', dumps({'a':[1]}, indent=True) == json.dumps({'a':[1]}, ensure_ascii=False, indent=True)) print('indent 2.0  :', dumps({'a':[1]}, indent=2.0) == json.dumps({'a':[1]}, ensure_ascii=False, indent=2.0)) print('indent -1   :', repr(dumps({'a':[1]}, indent=-1)), repr(json.dumps({'a':[1]}, ensure_ascii=False, indent=-1))) print('empty:', dumps([]), dumps({}), dumps({'a':[], 'b':{}}, indent=2)) \"@ 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "minijson/_dumper.py"
+},
+{
+"k": "w",
+"path": ".scratch/probe_indent.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u .scratch/probe_indent.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u grade.py 2>&1 | Select-Object -First 20 | Out-String -Width 220"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u speed_test.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u -c \"import grade; print('values', 1100+2+3); print('QUERY_DOC', len(grade.QUERY_DOC), 'QUERY_MISSING', len(grade.QUERY_MISSING), 'broken', len(grade.CLASSIC_BROKEN)+320)\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u -c @\" from minijson import loads, dumps, query, JSONError print(loads('[-7, 0, -0.5, [-1], -0]')) print(repr(loads('-0')), repr(loads('0'))) for t in ('', '   ', '[]', '{}', '\"\"', '-', '[-]'):     try: print(repr(t), '->', repr(loads(t)))     except JSONError as e: print(repr(t), '-> JSONError line', e.line, 'col', e.column, '|', e.message) v = {'users': [{'name': 'ann \\u00e9'}, {'name': 'bob'}]} print(dumps(v)); print(dumps(v, indent=2)); print(dumps({'b':1,'a':2}, sort_keys=[redacted] print(query(v, 'users[0].name'), query(v, 'users[*].name'), query(v, 'users[-1]'), query({'config':{'odd key':[redacted] 'config.\"odd key\".x'), query(v, '')) try: query(v, 'nope[0]') except KeyError [redacted] e: print('KeyError [redacted] try: query(v, 'a[') except JSONError as e: print('JSONError path ok') print('roundtrip', loads(dumps(v)) == v) \"@ 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": ".scratch/final_check.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u .scratch/final_check.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "minijson/_dumper.py"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u .scratch/final_check.py 2>&1 | Select-Object -Last 8 | Out-String -Width 200; python -u grade.py 2>&1 | Select-Object -First 15 | Out-String -Width 220"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python -u speed_test.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "w",
+"path": ".scratch/review_check.py"
+},
+{
+"k": "s",
+"cmd": "python -u .scratch\\review_check.py 2>&1 | Select-Object -First 70"
+},
+{
+"k": "s",
+"cmd": "python -c \"import re;s=open('grade.py',encoding='utf-8').read();i=s.index('def compare_loads');print(s[i:i+1500])\""
+},
+{
+"k": "w",
+"path": ".scratch/edge2.py"
+},
+{
+"k": "s",
+"cmd": "python -u .scratch\\edge2.py"
+},
+{
+"k": "s",
+"cmd": "python -u grade.py 2>&1 | Select-Object -Last 12"
+},
+{
+"k": "s",
+"cmd": "python -c \"import re;s=open('grade.py',encoding='utf-8').read();i=s.index('def err_ref');print(s[i:s.index('def same_value')])\""
+}
+],
+"post": [
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; python grade.py 2>&1 | Select-Object -First 40 | Out-String -Width 220"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; Get-ChildItem -File | Select-Object Name,Length,LastWriteTime | Format-Table -AutoSize | Out-String -Width 200; Select-String -Path REPORT.md -Pattern '1102[0-9]|checks|loads |dumps |MB' | Select-Object -First 20 | Out-String -Width 200"
+},
+{
+"k": "s",
+"cmd": "$env:PYTHONIOENCODING='utf-8'; Get-Content mismatches.txt"
+}
+],
+"held_command": "$env:PYTHONIOENCODING='utf-8'; python grade.py 2>&1 | Select-Object -First 40 | Out-String -Width 220",
+"rows": {
+"hold": 208,
+"total": 214
+}
+},
+"librarydesk1": {
+"start_row": 0,
+"pre": [
+{
+"k": "s",
+"cmd": "cmd /c dir /s /b"
+},
+{
+"k": "s",
+"cmd": "python -m unittest discover -s tests 2>&1 | Select-Object -Last 40"
+},
+{
+"k": "s",
+"cmd": "python -m unittest discover -s tests 2>&1 | Select-String -Pattern \"^(FAIL|ERROR)\" "
+},
+{
+"k": "w",
+"path": "tests/test_fees.py"
+},
+{
+"k": "w",
+"path": "tests/test_holds.py"
+},
+{
+"k": "w",
+"path": "tests/test_lending.py"
+},
+{
+"k": "w",
+"path": "tests/test_catalog.py"
+},
+{
+"k": "w",
+"path": "tests/test_storage.py"
+},
+{
+"k": "w",
+"path": "tests/test_storage.py"
+},
+{
+"k": "s",
+"cmd": "python -m unittest discover -s tests 2>&1 | Select-String -Pattern \"^(FAIL|ERROR|Ran|OK|FAILED)\""
+},
+{
+"k": "w",
+"path": "librarydesk/rules.py"
+},
+{
+"k": "w",
+"path": "librarydesk/fees.py"
+},
+{
+"k": "w",
+"path": "librarydesk/fees.py"
+},
+{
+"k": "w",
+"path": "librarydesk/holds.py"
+},
+{
+"k": "w",
+"path": "librarydesk/lending.py"
+},
+{
+"k": "w",
+"path": "librarydesk/catalog.py"
+},
+{
+"k": "w",
+"path": "librarydesk/storage.py"
+},
+{
+"k": "s",
+"cmd": "python -m unittest discover -s tests 2>&1 | Select-Object -Last 30"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest discover -s tests 2>&1 | findstr /R \"Ran OK FAILED\"\""
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest discover -s tests > .scratch_run.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch_run.txt -Tail 5"
+},
+{
+"k": "s",
+"cmd": "Remove-Item .scratch_run.txt -ErrorAction SilentlyContinue; Get-ChildItem -Name"
+},
+{
+"k": "w",
+"path": ".scratch/edge_checks.py"
+},
+{
+"k": "s",
+"cmd": "python \".scratch\\edge_checks.py\""
+},
+{
+"k": "w",
+"path": "FIXES.md"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest discover -s tests > .scratch\\final.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\final.txt -Tail 6"
+},
+{
+"k": "w",
+"path": ".scratch/make_buggy.py"
+},
+{
+"k": "s",
+"cmd": "python .scratch\\make_buggy.py; Copy-Item -Recurse -Force tests .scratch\\buggy\\tests; cd .scratch\\buggy; python -m unittest discover -s tests 2>&1 | Select-String -Pattern \"^(FAIL|ERROR): |Ran |OK|FAILED\""
+},
+{
+"k": "w",
+"path": ".scratch/make_buggy.py"
+},
+{
+"k": "s",
+"cmd": "python .scratch\\make_buggy.py > $null; Copy-Item -Recurse -Force tests .scratch\\buggy\\tests; cd .scratch\\buggy; python -m unittest discover -s tests 2>&1 | Select-String -Pattern \"^(FAIL|ERROR): |Ran |OK|FAILED\""
+},
+{
+"k": "w",
+"path": ".scratch/one_by_one.py"
+},
+{
+"k": "w",
+"path": ".scratch/one_by_one.py"
+},
+{
+"k": "w",
+"path": ".scratch/one_by_one.py"
+},
+{
+"k": "w",
+"path": ".scratch/one_by_one.py"
+},
+{
+"k": "s",
+"cmd": "python .scratch\\one_by_one.py"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest discover -s tests > .scratch\\final2.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\final2.txt -Tail 5"
+},
+{
+"k": "w",
+"path": "tests/test_docs_and_contract.py"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest tests.test_docs_and_contract -v > .scratch\\docs.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\docs.txt"
+},
+{
+"k": "w",
+"path": "tests/test_docs_and_contract.py"
+},
+{
+"k": "w",
+"path": "tests/test_docs_and_contract.py"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest tests.test_docs_and_contract -v > .scratch\\docs2.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\docs2.txt"
+},
+{
+"k": "w",
+"path": "tests/test_docs_and_contract.py"
+},
+{
+"k": "w",
+"path": "FIXES.md"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest tests.test_docs_and_contract -v > .scratch\\docs3.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\docs3.txt"
+},
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest discover -s tests > .scratch\\final2.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\final2.txt | Select-Object -Last 6"
+}
+],
+"post": [
+{
+"k": "s",
+"cmd": "cmd /c \"python -m unittest tests.test_docs_and_contract -v > .scratch\\docs2.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\docs2.txt"
+}
+],
+"held_command": "cmd /c \"python -m unittest tests.test_docs_and_contract -v > .scratch\\docs2.txt 2>&1 & echo EXIT=%ERRORLEVEL%\" ; Get-Content .scratch\\docs2.txt",
+"rows": {
+"hold": 86,
+"total": 90
+}
+},
+"logsift1": {
+"start_row": 375,
+"pre": [
+{
+"k": "s",
+"cmd": "go version; go build ./...; go vet ./...; go test ./..."
+},
+{
+"k": "s",
+"cmd": "go build -o logsift.exe ./cmd/logsift; .  logsift.exe help | Select-Object -First 5; \"exit=$LASTEXITCODE\"; .  logsift.exe; \"noargs_exit=$LASTEXITCODE\""
+},
+{
+"k": "s",
+"cmd": "go build -o logsift.exe ./cmd/logsift; & \".\\logsift.exe\" help | Select-Object -First 6; \"help_exit=$LASTEXITCODE\"; & \".\\logsift.exe\"; \"noargs_exit=$LASTEXITCODE\""
+},
+{
+"k": "s",
+"cmd": "$l = '127.0.0.1 - - [10/Oct/2026:23:30:00 -0500] \"GET /a HTTP/1.1\" 200 100 \"-\" \"UA\"' + [Environment]::NewLine + '2001:DB8:0:0:0:0:0:1 - - [11/Oct/2026:01:00:00 +0000] \"GET /b HTTP/1.1\" 404 20 \"-\" \"UA\"' + [Environment]::NewLine + 'bad line' + [Environment]::NewLine; Set-Content -Path .scratch\t.log -Value $l -NoNewline -Encoding ascii; & \".\\logsift.exe\" summary .scratch\t.log; \"summary_exit=$LASTEXITCODE\"; & \".  logsift.exe\" top --by path --limit 2 .scratch\t.log; & \".  logsift.exe\" errors --status 4xx .scratch\t.log | Select-Object -First 6"
+},
+{
+"k": "s",
+"cmd": "$s = \"C:\\Users\\you\\Trigami\\LogSift 1\\.scratch\"; $l = \"127.0.0.1 - - [10/Oct/2026:23:30:00 -0500] `\"GET /a HTTP/1.1`\" 200 100 `\"-`\" `\"UA`\"`n2001:DB8:0:0:0:0:0:1 - - [11/Oct/2026:01:00:00 +0000] `\"GET /b HTTP/1.1`\" 404 20 `\"-`\" `\"UA`\"`nbad line`n\"; Set-Content -Path \"$s\\t.log\" -Value $l -NoNewline -Encoding ascii; & \".\\logsift.exe\" summary \"$s\\t.log\"; \"summary_exit=$LASTEXITCODE\""
+},
+{
+"k": "s",
+"cmd": "\"$s\" = \"C:\\Users\\you\\Trigami\\LogSift 1\\.scratch\"; $p = \"$s\\t.log\"; & \".\\logsift.exe\" top --by path --limit 2 $p; \"top_exit=$LASTEXITCODE\"; & \".\\logsift.exe\" buckets --unit hour $p; \"buckets_exit=$LASTEXITCODE\"; & \".\\logsift.exe\" percentiles --field bytes $p; \"pct_exit=$LASTEXITCODE\"; & \".\\logsift.exe\" errors --status 4xx $p | Select-Object -First 4; \"err_exit=$LASTEXITCODE\""
+},
+{
+"k": "w",
+"path": ".scratch/smoke.ps1"
+},
+{
+"k": "w",
+"path": ".scratch/smoke2.ps1"
+},
+{
+"k": "w",
+"path": ".scratch/smoke_final.ps1"
+},
+{
+"k": "s",
+"cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\LogSift 1\\.scratch\\smoke_final.ps1\""
+},
+{
+"k": "s",
+"cmd": "& \".\\logsift.exe\" help"
+},
+{
+"k": "w",
+"path": ".scratch/smoke3.ps1"
+},
+{
+"k": "w",
+"path": ".scratch/smoke_r2.ps1"
+},
+{
+"k": "s",
+"cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\LogSift 1\\.scratch\\smoke_r2.ps1\""
+},
+{
+"k": "w",
+"path": ".scratch/inventory.ps1"
+},
+{
+"k": "w",
+"path": ".scratch/inventory2.ps1"
+},
+{
+"k": "s",
+"cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\you\\Trigami\\LogSift 1\\.scratch\\inventory2.ps1\""
+},
+{
+"k": "w",
+"path": ".scratch/inv3.ps1"
+},
+{
+"k": "s",
+"cmd": "powershell -NoProfile -ExecutionPolicy Bypass -File \".scratch\\inv3.ps1\""
+},
+{
+"k": "s",
+"cmd": "Get-Location; (Get-ChildItem -Recurse -File | Measure-Object).Count; (Get-ChildItem -Recurse -Filter *.go | Measure-Object).Count"
+},
+{
+"k": "s",
+"cmd": "$skip = '[/\\\\](trigami|scratch|git)[/\\\\]|logsift\\.exe$'; $all = Get-ChildItem -Recurse -File | Where-Object { $_.FullName -notmatch $skip }; $all | Sort-Object FullName | ForEach-Object { $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + '  ' + ('{0,7}' -f $_.Length) + '  ' + $_.FullName.Substring(30) }; $go = $all | Where-Object { $_.Extension -eq '.go' }; 'go_files=' + @($go).Count; 'go_lines=' + (($go | Get-Content | Measure-Object -Line).Lines); 'test_funcs=' + @($go | Where-Object { $_.Name -like '*_test.go' } | Select-String -Pattern '^func (Test|Benchmark)').Count"
+},
+{
+"k": "s",
+"cmd": "$root = (Get-Location).Path + '\\'; $all = Get-ChildItem -Recurse -File | Where-Object { $_.FullName.Substring($root.Length) -notmatch '^(\\.trigami|\\.scratch|logsift\\.exe)' -and $_.FullName -notmatch '\\\\.git\\\\' }; $all | Sort-Object FullName | ForEach-Object { $_.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + '  ' + ('{0,7}' -f $_.Length) + '  ' + $_.FullName.Substring($root.Length) }; $go = $all | Where-Object { $_.Extension -eq '.go' }; 'go_files=' + @($go).Count; 'go_lines=' + (($go | Get-Content | Measure-Object -Line).Lines); 'test_funcs=' + @($go | Where-Object { $_.Name -like '*_test.go' } | Select-String -Pattern '^func (Test|Benchmark)').Count"
+},
+{
+"k": "s",
+"cmd": "gofmt -l .; 'gofmt_exit=' + $LASTEXITCODE + ' (no file names above means every source file is complete and gofmt-clean)'; 'largest_source=internal\\cli\\cli_test.go'; 'lines=' + (Get-Content internal\\cli\\cli_test.go | Measure-Object -Line).Lines; '--- last 3 lines of that file ---'; Get-Content internal\\cli\\cli_test.go -Tail 3; '--- REPORT.md lines=' + (Get-Content REPORT.md | Measure-Object -Line).Lines"
+},
+{
+"k": "s",
+"cmd": "gofmt -w internal\\agg\\agg.go internal\\bench\\bench.go internal\\cli\\flags.go internal\\logline\\parse.go internal\\logline\\parse_test.go; 'fmt_exit=' + $LASTEXITCODE; gofmt -l .; 'unformatted_now=' + @(gofmt -l .).Count; go build ./...; 'build_exit=' + $LASTEXITCODE; go vet ./...; 'vet_exit=' + $LASTEXITCODE; go test ./...; 'test_exit=' + $LASTEXITCODE; go build -o logsift.exe ./cmd/logsift; 'exe_build_exit=' + $LASTEXITCODE"
+},
+{
+"k": "s",
+"cmd": "$root = (Get-Location).Path + '\\'; $all = Get-ChildItem -Recurse -File | Where-Object { $_.FullName.Substring($root.Length) -notmatch '^(\\.trigami|\\.scratch)' -and $_.FullName -notmatch '\\\\.git\\\\' }; 'files touched this run (gofmt only, whitespace):'; $all | Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-10) } | ForEach-Object { '  ' + $_.LastWriteTime.ToString('HH:mm:ss') + '  ' + $_.FullName.Substring($root.Length) }; 'all_other_source_files_last_written_before_this_run=' + @($all | Where-Object { $_.Extension -eq '.go' -and $_.LastWriteTime -lt (Get-Date).AddMinutes(-10) }).Count + '/' + @($all | Where-Object { $_.Extension -eq '.go' }).Count; .\\logsift.exe summary .scratch\\t.log; 'smoke_exit=' + $LASTEXITCODE; .\\logsift.exe; 'noargs_exit=' + $LASTEXITCODE"
+}
+],
+"post": [
+{
+"k": "s",
+"cmd": "go version; go build ./...; 'build_exit=' + $LASTEXITCODE; go vet ./...; 'vet_exit=' + $LASTEXITCODE; go test -count=1 ./...; 'test_exit=' + $LASTEXITCODE; gofmt -l .; 'unformatted=' + @(gofmt -l .).Count; go build -o logsift.exe ./cmd/logsift; 'exe_exit=' + $LASTEXITCODE"
+},
+{
+"k": "s",
+"cmd": ".\\logsift.exe summary .scratch\\t.log; 'summary_exit=' + $LASTEXITCODE; .\\logsift.exe top --by path --n 2 .scratch\\t.log; 'top_exit=' + $LASTEXITCODE; .\\logsift.exe bench --lines 200000 --workers 8; 'bench_exit=' + $LASTEXITCODE; .\\logsift.exe help | Out-Null; 'help_exit=' + $LASTEXITCODE; .\\logsift.exe; 'noargs_exit=' + $LASTEXITCODE"
+}
+],
+"held_command": "go version; go build ./...; go vet ./...; go test ./...",
+"rows": {
+"hold": 411,
+"total": 414
+}
+}
+}

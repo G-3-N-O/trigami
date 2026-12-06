@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Trigami: a local-first AI agent for Windows that asks first and proves its work</title>
+<meta name="description" content="Trigami runs your own model on your own PC. Safety is enforced in code, a step counts as done only with evidence, and long jobs run in checked milestones. Free for Windows.">
+<link rel="canonical" href="https://trigami.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trigami">
+<meta property="og:title" content="Trigami: a local-first AI agent for Windows that asks first and proves its work">
+<meta property="og:description" content="Trigami runs your own model on your own PC. Safety is enforced in code, a step counts as done only with evidence, and long jobs run in checked milestones. Free for Windows.">
+<meta property="og:image" content="https://trigami.dev/img/logo-mark-512.png">
+<meta name="theme-color" content="#f2f4fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080d1e" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="img/logo-mark-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="img/logo-mark-192.png">
+<link rel="apple-touch-icon" href="img/logo-mark-192.png">
+<link rel="preload" href="fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="img/logo-mark-64.png" width="30" height="30" alt="">Trigami</a>
+    <nav class="nav" aria-label="Main"><a href="features/">Features</a><a href="pricing/">Pricing</a><a href="download/">Download</a><a href="security/">Security</a></nav>
+    <a class="btn btn-primary btn-sm" href="download/">Download</a>
+  </div>
+</header>
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1><span>It asks before it acts.</span><span>It proves what it did.</span></h1>
+      <p class="lede">Trigami is an AI agent for Windows that runs on your own model. It builds Office files, handles Microsoft 365 mail and calendar, writes code and searches the web, under safety rules that live in the program, where no prompt can talk its way past them.</p>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="download/">Download for Windows</a>
+        <a class="btn btn-ghost" href="features/">See how it works</a>
+      </div>
+      <p class="facts">Free. Windows 10 and 11. No account needed.</p>
+    </div>
+    <div class="stage">
+      <div class="stage-in">
+      <div class="fold" aria-hidden="true"><svg viewBox="0 0 600 600" preserveAspectRatio="none">
+<defs>
+<linearGradient id="fa" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ef2e0"/><stop offset="1" stop-color="#12a8f0"/></linearGradient>
+<linearGradient id="fb" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#12a8f0"/><stop offset="1" stop-color="#1f3bff"/></linearGradient>
+<linearGradient id="fc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f3bff"/><stop offset="1" stop-color="#8a3dff"/></linearGradient>
+</defs>
+<path d="M430 0 L0 600 L380 400 Z" fill="url(#fa)"/>
+<path d="M0 600 L600 540 L380 400 Z" fill="url(#fb)"/>
+<path d="M430 0 L600 540 L380 400 Z" fill="url(#fc)"/>
+</svg></div>
+      <div class="run" id="run" role="group" aria-label="Illustration of a Trigami run">
+        <div class="run-bar"><img src="img/logo-mark-64.png" width="20" height="20" alt=""><strong>Trigami</strong><span class="pill">Local model on Ollama</span></div>
+        <div class="run-body">
+          <p class="ask" data-step>Build the Q3 sales workbook from orders.csv and email it to Dana.</p>
+          <ul class="steps">
+            <li data-step><span class="tick">&#10003;</span><span class="what">read_file orders.csv</span><span class="proof"><b>Evidence:</b> the file was read.</span></li>
+            <li data-step><span class="tick">&#10003;</span><span class="what">make_spreadsheet Q3-sales.xlsx</span><span class="proof"><b>Evidence:</b> the workbook exists and opens without a repair prompt.</span></li>
+            <li data-step><span class="tick">&#10003;</span><span class="what">check totals against orders.csv</span><span class="proof"><b>Evidence:</b> the check ran and the totals match.</span></li>
+            <li data-step data-result hidden><span class="tick">&#10003;</span><span class="what"></span><span class="proof"></span></li>
+          </ul>
+          <div class="card" data-step>
+            <h3>Send this email?</h3>
+            <dl>
+              <dt>To</dt><dd>dana@example.com</dd>
+              <dt>Subject</dt><dd>Q3 sales workbook</dd>
+              <dt>Attached</dt><dd>Q3-sales.xlsx</dd>
+            </dl>
+            <p class="rule"><b>Microsoft 365 sends always ask.</b> No mode, allow list or remembered answer can approve this one for you.</p>
+            <div class="card-actions">
+              <button type="button" class="allow">Allow</button>
+              <button type="button" class="deny">Deny</button>
+              <span class="clock" aria-live="off">No answer in 2:00 means deny</span>
+            </div>
+          </div>
+          <button type="button" class="again" hidden>Run it again</button>
+        </div>
+        <div class="audit">
+          <p>Audit log</p>
+          <ul>
+            <li>14:01:52  read_file        auto <span class="ok">allowed, in the project folder</span></li>
+            <li>14:02:03  make_spreadsheet auto <span class="ok">allowed, file write</span></li>
+            <li>14:02:09  shell            auto <span class="ok">allowed, sandboxed</span></li>
+          </ul>
+        </div>
+      </div>
+      </div>
+      <p class="stage-note">An illustration of a run, not a recording. The buttons work: try both.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band band-alt" id="claims">
+  <div class="wrap">
+    <h2>Six claims you can check for yourself</h2>
+    <p class="lede">Most agents ask a model to behave. Trigami does not rely on that. Each of these is how the program works, and the core is open source, so you can read it.</p>
+    <div class="ledger">
+      <div>
+        <h3>Safety is enforced in code</h3>
+        <p>Every action passes one permission gate. Harmless steps run by themselves; anything else shows an <strong>approval card</strong> that says exactly what will happen, and no answer in time means no. Some confirms are <strong>locked</strong>: a Microsoft 365 send, reply, invitation or Teams post asks you every time, and no mode, allow list or remembered answer can approve it.</p>
+      </div>
+      <div>
+        <h3>A step is done only with evidence</h3>
+        <p>A model saying "done" does not count. Trigami marks a step finished when it saw the proof: the command ran, the file changed, the tests passed. A model that claims success after a failed command is sent back to work. The end-of-run card lists what was <strong>verified</strong> and what was <strong>not verified</strong>.</p>
+      </div>
+      <div>
+        <h3>Long jobs run in checked milestones</h3>
+        <p>A big goal becomes a list of milestones. Each one must pass a check you can read, such as the project's tests, and is then <strong>saved to git</strong>. A failure goes back to the last good save and tries again.</p>
+      </div>
+      <div>
+        <h3>Local first</h3>
+        <p>Trigami runs <strong>your own model</strong> through Ollama or LM Studio, on your PC or another computer you own. Your files stay with you. A cloud model is something you may add, with a spending cap you set. It is never required.</p>
+      </div>
+      <div>
+        <h3>An audit log of everything</h3>
+        <p>Every action, every approval and every refusal is written to a log you can read. Refusals are reported, not hidden.</p>
+      </div>
+      <div>
+        <h3>A worker for Claude Code and Codex</h3>
+        <p>Let Claude Code, Claude Desktop or Codex hand routine work to your local model. The other tool decides what to do; Trigami does it under <strong>your</strong> safety settings and sends back a short report. It cannot change a setting or approve anything for you.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="milestones">
+  <div class="wrap">
+    <h2>How a model with a small memory finishes a big project</h2>
+    <p class="lede">One milestone at a time. Each must pass its check before it is saved, so a bad stretch costs one milestone, not the project.</p>
+    <ol class="track" aria-label="Example job with four milestones">
+      <li class="done"><h3>Data model</h3><p>Check: the tests pass.</p><span class="save">saved to git</span></li>
+      <li class="done"><h3>CSV import</h3><p>Check: the tests pass.</p><span class="save">saved to git</span></li>
+      <li class="done redo"><h3>Reports</h3><p>The check failed. Trigami went back to the last save, tried again, and the tests passed.</p><span class="save">saved to git</span></li>
+      <li class="now"><h3>Installer</h3><p>Working now. Not saved until its check passes.</p><span class="save wait">waiting for the check</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band band-alt" id="local">
+  <div class="wrap split">
+    <div>
+      <h2>Your model, your machine</h2>
+      <p>Trigami does not include a model and does not need a cloud account. Point it at Ollama or LM Studio and press <strong>Find a model for this PC</strong>: it reads your hardware on the spot and suggests models that fit.</p>
+      <p>Everyday work stays on your computer: reading files, building a workbook, running tests. When Trigami does reach out, to search the web or to act in Microsoft 365 as you, it is because you turned that on.</p>
+      <div class="btn-row"><a class="btn btn-ghost" href="privacy/">What stays local</a></div>
+    </div>
+    <div class="local" role="img" aria-label="Diagram: Trigami and your model both run on your PC. A cloud model is optional.">
+      <div class="pc">
+        <span>Your PC</span>
+        <div class="pair">
+          <div class="box">Trigami<small>rules, checks, audit log</small></div>
+          <span aria-hidden="true">&harr;</span>
+          <div class="box">Your model<small>Ollama or LM Studio</small></div>
+        </div>
+      </div>
+      <div class="cloud"><span>Optional: a cloud model you add yourself, with a spending cap you set.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="worker">
+  <div class="wrap split">
+    <div>
+      <h2>Keep the paid model for the hard parts</h2>
+      <p>If you already use Claude Code or Codex, connect Trigami once and hand it the routine jobs. The work runs on your local model, inside projects you set up, with step and time caps the assistant cannot change.</p>
+      <p>A step that would need your approval is refused and reported back, never approved for you.</p>
+    </div>
+    <div class="term" role="img" aria-label="Terminal: connecting Trigami to Claude Code">
+<pre><span class="c"># Connect once. Settings shows the exact line for your PC.</span>
+<span class="p">&gt;</span> claude mcp add --transport stdio --scope user trigami -- C:\path\to\trigami.exe serve-mcp --caller claude-code
+
+<span class="c"># Then, in Claude Code:</span>
+<span class="p">&gt;</span> Use the trigami worker to write tests for parser.py.</pre>
+    </div>
+  </div>
+</section>
+
+<section class="band band-alt" id="plans">
+  <div class="wrap">
+    <h2>Free is the full agent. Pro is $49, once.</h2>
+    <div class="plans">
+      <div class="plan plan-brief">
+        <h3>Free</h3>
+        <p class="sum">Everything on this page: the agent, the safety rules, Office tools, OneDrive and SharePoint, Microsoft 365 mail, calendar and Teams, web search, skills, and approvals on your phone through Telegram. Works on all your computers.</p>
+        <a class="btn btn-ghost" href="download/">Download for Windows</a>
+      </div>
+      <div class="plan plan-pro plan-brief">
+        <h3>Pro</h3>
+        <p class="sum">Adds your phone (the phone console), full browsing (click, fill in, submit, download), the admin helper, model catalog updates and PC sync, with QuantLink lessons coming. One payment, all future updates, up to 3 PCs.</p>
+        <a class="btn btn-primary" href="pricing/">See pricing</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="close">
+  <div class="wrap">
+    <div>
+      <h2>Try it on a folder you can afford to lose</h2>
+      <p>That is the honest way to judge an agent. Install it, pick a throwaway folder, give it a task and read the cards.</p>
+    </div>
+    <a class="btn btn-primary" href="download/">Download for Windows</a>
+  </div>
+</section>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="privacy/">Privacy</a>
+      <a href="terms/">Terms</a>
+      <a href="security/">Security</a>
+      <a href="https://github.com/G-3-N-O/trigami">Source on GitHub</a>
+    </nav>
+    <span>&copy; 2026 G3NO SYSTEMS, LLC</span>
+  </div>
+</footer>
+<script src="js/run.js" defer></script>
+</body>
+</html>

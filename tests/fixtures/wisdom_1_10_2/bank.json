@@ -1,0 +1,140 @@
+[
+ {
+  "id": "44fb79be3951",
+  "scope": "global",
+  "trigger": {
+   "keywords": [
+    "oldie"
+   ]
+  },
+  "wrong": "an old thing broke",
+  "works": "an old fix works",
+  "created": 1782720000.0,
+  "last_used": 1782720000.0,
+  "source": "retry",
+  "shown": 0,
+  "helped": 0,
+  "unhelped": 0,
+  "archived": true,
+  "status": "approved",
+  "approval": "e9c1f3b80ca7eaef461e594b624e033715ea89bf92ebf5d34450dab4256cfeb1"
+ },
+ {
+  "id": "3711b9ec9a12",
+  "scope": "global",
+  "trigger": {
+   "keywords": [
+    "oldie2"
+   ]
+  },
+  "wrong": "another old thing broke",
+  "works": "another old fix",
+  "created": 1782720000.0,
+  "last_used": 1782720000.0,
+  "source": "retry",
+  "shown": 0,
+  "helped": 0,
+  "unhelped": 0,
+  "archived": true,
+  "status": "pending"
+ },
+ {
+  "id": "5c66a09cc340",
+  "scope": "global",
+  "trigger": {
+   "tool": "remote_run",
+   "program": "robocopy",
+   "signature": "process cannot access the file because it is being used by another process",
+   "platform": "windows"
+  },
+  "wrong": "robocopy hit a locked file,  twice ",
+  "works": "pass /R:1 /W:1 so it gives up (café über)",
+  "created": 1800000000.0,
+  "last_used": 1800000000.0,
+  "source": "retry",
+  "shown": 2,
+  "helped": 1,
+  "unhelped": 0,
+  "archived": false,
+  "status": "approved",
+  "approval": "8933e8f70db6953332ed8d206b5ae9d8722adf5ede576d753ec7804efc5f1346"
+ },
+ {
+  "id": "fcd4158bb6f4",
+  "scope": "project:p1",
+  "trigger": {
+   "keywords": [
+    "install",
+    "setup"
+   ],
+   "tool": "shell"
+  },
+  "wrong": "the installer waited forever",
+  "works": "use its quiet flag",
+  "created": 1800000000.0,
+  "last_used": 1800000000.0,
+  "source": "retry",
+  "shown": 1,
+  "helped": 0,
+  "unhelped": 1,
+  "archived": false,
+  "status": "approved",
+  "approval": "4da96f0d0e1bcd99b601d04260dea37acb82bba3e65981113e04202a014deb95"
+ },
+ {
+  "id": "88ee1cc8749b",
+  "scope": "machine:box",
+  "trigger": {
+   "program": "msiexec"
+  },
+  "wrong": "msiexec asked a question",
+  "works": "pass the quiet switch",
+  "created": 1800000000.0,
+  "last_used": 1800000000.0,
+  "source": "retry",
+  "shown": 1,
+  "helped": 0,
+  "unhelped": 0,
+  "archived": false,
+  "status": "pending"
+ },
+ {
+  "id": "010a02cdd9e3",
+  "scope": "global",
+  "trigger": {
+   "keywords": [
+    "mine"
+   ]
+  },
+  "wrong": "I typed this one  (edited)",
+  "works": "and it is right now",
+  "created": 1800000000.0,
+  "last_used": 1800000000.0,
+  "source": "retry",
+  "shown": 0,
+  "helped": 0,
+  "unhelped": 0,
+  "archived": false,
+  "status": "approved",
+  "user_edited": true,
+  "approval": "b7fcf458faf5830503529169cd554f0d09560b18c35c8c8729816801e6e015d8"
+ },
+ {
+  "id": "5ed3486a7802",
+  "scope": "project:p1",
+  "trigger": {
+   "keywords": [
+    "legacy"
+   ]
+  },
+  "wrong": "a lesson from before approvals",
+  "works": "it has no status",
+  "created": 1800000000.0,
+  "last_used": 1800000000.0,
+  "source": "retry",
+  "shown": 0,
+  "helped": 0,
+  "unhelped": 0,
+  "archived": false
+ }
+]

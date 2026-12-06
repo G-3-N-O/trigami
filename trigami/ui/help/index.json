@@ -1,0 +1,142 @@
+[
+  {
+    "slug": "getting-started",
+    "title": "Getting started",
+    "order": 1
+  },
+  {
+    "slug": "models",
+    "title": "Models",
+    "order": 2
+  },
+  {
+    "slug": "rig",
+    "title": "Find a model, My rig and Rig Score",
+    "order": 3
+  },
+  {
+    "slug": "sharing",
+    "title": "Using a model on another computer",
+    "order": 4
+  },
+  {
+    "slug": "connections",
+    "title": "Tool servers (MCP)",
+    "order": 5
+  },
+  {
+    "slug": "mcp-tool-servers",
+    "title": "Tool servers: which to connect, and three examples",
+    "order": 5
+  },
+  {
+    "slug": "worker",
+    "title": "Use Trigami as a worker for Claude or Codex",
+    "order": 6
+  },
+  {
+    "slug": "extensions",
+    "title": "Extensions",
+    "order": 7
+  },
+  {
+    "slug": "license",
+    "title": "License and Pro",
+    "order": 7.5
+  },
+  {
+    "slug": "settings",
+    "title": "Settings at a glance",
+    "order": 8
+  },
+  {
+    "slug": "safety",
+    "title": "Safety",
+    "order": 9
+  },
+  {
+    "slug": "shortcuts",
+    "title": "Keyboard shortcuts",
+    "order": 10
+  },
+  {
+    "slug": "terminal",
+    "title": "The terminal view",
+    "order": 11
+  },
+  {
+    "slug": "troubleshooting",
+    "title": "Troubleshooting",
+    "order": 12
+  },
+  {
+    "slug": "eyes",
+    "title": "Eyes: a helper that watches your screen",
+    "order": 13
+  },
+  {
+    "slug": "phone",
+    "title": "Use Trigami from your phone",
+    "order": 14
+  },
+  {
+    "slug": "usage",
+    "title": "Savings and usage",
+    "order": 15
+  },
+  {
+    "slug": "memory",
+    "title": "Memory between chats",
+    "order": 16
+  },
+  {
+    "slug": "wisdom",
+    "title": "Wisdom: lessons that stop repeat mistakes",
+    "order": 21
+  },
+  {
+    "slug": "skills",
+    "title": "Skills: saved how-tos, and why scripts never run by themselves",
+    "order": 22
+  },
+  {
+    "slug": "jobs",
+    "title": "Long projects: jobs and milestones",
+    "order": 17
+  },
+  {
+    "slug": "notifications",
+    "title": "Notifications and the end-of-run card",
+    "order": 18
+  },
+  {
+    "slug": "pictures",
+    "title": "Pictures, models and the camera",
+    "order": 19
+  },
+  {
+    "slug": "browser-extension",
+    "title": "Browse in your own browser (the Trigami extension)",
+    "order": 20
+  },
+  {
+    "slug": "tripwire",
+    "title": "Changes made outside Trigami (the tripwire)",
+    "order": 22
+  },
+  {
+    "slug": "updates",
+    "title": "Updates",
+    "order": 23
+  },
+  {
+    "slug": "quantlink",
+    "title": "QuantLink: sharing what worked",
+    "order": 24
+  },
+  {
+    "slug": "pc-sync",
+    "title": "PC sync (Pro)",
+    "order": 25
+  }
+]

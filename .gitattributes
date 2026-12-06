@@ -1,0 +1,3 @@
+# Build 72: the built-in skills that ship with the program are checked against a hash recorded in code (line endings are normalized
+# for it, but LF in every checkout keeps the files identical everywhere).
+trigami/skillpacks/** text eol=lf

@@ -1,0 +1,37 @@
+name = "midnight-skin"
+version = "1.0.0"
+author = "Extension kit examples"
+description = "A deep blue color theme (a skin) for the window and the terminal. No code, only colors."
+api_version = 2
+permissions = ["theme"]
+
+[theme]
+label = "Midnight"
+
+[theme.dark]
+bg = "#0b1020"
+surface = "#111833"
+raised = "#18214a"
+sunken = "#080c19"
+line = "#2a376b"
+line_soft = "#1f2a56"
+text = "#e8ecfb"
+muted = "#a9b3d9"
+faint = "#8f9acb"
+accent = "#7aa2ff"
+accent_ink = "#a6c0ff"
+accent_soft = "#1b2a5c"
+
+[theme.light]
+bg = "#f2f5fd"
+surface = "#ffffff"
+raised = "#ffffff"
+sunken = "#e4eaf8"
+line = "#c9d3ee"
+line_soft = "#dde4f6"
+text = "#0e1530"
+muted = "#46527d"
+faint = "#52608c"
+accent = "#2750c8"
+accent_ink = "#1e3fa3"
+accent_soft = "#dfe7fb"

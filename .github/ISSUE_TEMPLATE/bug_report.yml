@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in Trigami does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please do not paste API keys, tokens, sign-in codes or private file
+        contents. For a security problem, do not open an issue: report it privately as SECURITY.md describes.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Trigami
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Trigami version and build
+      description: Settings shows it, or run `trigami --version`.
+      placeholder: Trigami 2.0.0 (build 102)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - Installer (signed build)
+        - From source (pip install)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 24H2
+  - type: input
+    id: model
+    attributes:
+      label: Model and engine
+      description: For example "Qwen3 14B on Ollama" or "LM Studio with model X".
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Settings > Advanced > "Save a problem report" makes a redacted report. Read it before you attach it.
+      render: text

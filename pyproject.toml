@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trigami"
+version = "2.0.0"
+description = "A lightweight, model-agnostic, safe-by-default agent harness."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.27", "cryptography>=42", "pypdfium2>=5,<6", "XlsxWriter>=3.2,<4", "python-docx>=1.1,<2", "python-pptx>=1,<2"]
+
+[project.optional-dependencies]
+# The native window for `trigami gui`. Without it the GUI opens in the default browser.
+gui = ["pywebview"]
+# The terminal view for `trigami tui`. Without it the command prints how to install it.
+tui = ["textual>=8.2"]
+# Model sharing between your computers (`trigami share`, `trigami pair`).
+share = ["cryptography>=42", "spake2>=0.9,<0.10", "zeroconf"]
+# Continue with ChatGPT (checks the ID token's signature).
+chatgpt = ["cryptography>=42"]
+# Only for the tests: network machines (a local SSH server on 127.0.0.1; the feature itself uses the system OpenSSH client) and
+# the chat-template tests (jinja2 renders the models' real templates).
+test = ["asyncssh>=2.14", "jinja2>=3.1", "openpyxl>=3.1"]
+
+[project.scripts]
+trigami = "trigami.cli:entry"
+
+[tool.setuptools.packages.find]
+# Automatic discovery (B5): every package under trigami/ ships, so a new subpackage can never be left out of a source install
+# again (trigami.clip and trigami.desktop were). "trigami.*", never "trigami*": the private Pro package (trigami_pro, kept in
+# private/ outside this tree) must never match. namespaces = false keeps data folders (static/, help/, skillpacks/) out of the
+# package list; they ship as package data below. tools/check_wheel.py checks the built wheel.
+where = ["."]
+include = ["trigami", "trigami.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+"trigami" = ["browser_ext/*", "browser_ext/icons/*", "skillpacks/**/*"]
+"trigami.setup" = ["catalog.json", "basalt_engine.json", "recommended.json"]
+"trigami.mcp" = ["*.json"]
+"trigami.rigscore" = ["*.json"]
+"trigami.extensions.builtin" = ["*/*.toml"]
+"trigami.licensing" = ["*.json"]
+"trigami.extensions" = ["sdk/*.txt"]
+"trigami.ui" = ["static/*", "static/fonts/*", "help/*.md", "help/*.json"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.pyc", "*.pyo", "__pycache__"]
+
+[tool.pytest.ini_options]
+# Only tests/ (bench/scoreboard/tasks holds task fixtures that look like tests). tools/run_tests.py runs unittest per module and
+# does not read this.
+testpaths = ["tests"]

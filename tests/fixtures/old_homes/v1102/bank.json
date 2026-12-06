@@ -1,0 +1,19 @@
+[
+ {
+  "id": "5b1321ee9788",
+  "scope": "global",
+  "trigger": {
+   "tool": "shell"
+  },
+  "wrong": "robocopy skipped my folders",
+  "works": "add /E",
+  "created": 1794744604.2382474,
+  "last_used": 1794744604.2382474,
+  "source": "learned",
+  "shown": 0,
+  "helped": 0,
+  "unhelped": 0,
+  "archived": false,
+  "status": "pending"
+ }
+]

@@ -1,0 +1,38 @@
+# Copy this whole folder to  <your Trigami data folder>/extensions/<your-name>/  and edit it.
+# The manifest is read WITHOUT running your code. Everything your extension does must be declared here;
+# the person sees what you ask for before turning it on, and Trigami refuses anything undeclared.
+
+name = "my-extension"            # lowercase letters, digits and hyphens
+version = "0.1.0"
+author = "Your Name"
+description = "One sentence about what it does."
+api_version = 2                  # the extension API this was written for (docs/EXTENSIONS.md)
+
+# What you ask for. Declare a feature below only together with its permission here.
+#   tools      add tools the model can call (each call asks the person first)
+#   hooks      watch the steps of a run; before_tool_call can add a stop or a question, never remove one
+#   panels     show a read-only information panel in Settings > Extensions
+#   theme      change the colors of the window and the terminal
+#   providers  offer a model endpoint the person can add with one click
+#   files / network   say that YOUR code reads/writes files or uses the network (the OS sandbox then allows it)
+permissions = ["tools", "hooks", "panels"]
+
+# The Python file with register(api). Default: main.py
+# entry = "main.py"
+
+hooks = ["before_tool_call"]
+
+[[tools]]
+name = "shout"
+description = "Return the given text in capital letters."
+
+[[panels]]
+id = "about"
+title = "About this extension"
+
+# [[providers]]
+# name = "my-server"
+# protocol = "openai"            # openai | ollama | anthropic
+# base_url = "https://example.com/v1"
+# model = "my-model"
+# description = "A hosted model."

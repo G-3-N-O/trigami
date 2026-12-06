@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Trigami",
+  "version": "2.0.0",
+  "version_name": "2.0.0 (build 105)",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4fbNOu3jUP1h54dcXvMlwDUtkxAINR7iWDbJJO7AKMEZKGKdoyLML0AJrOyHxpZYFJRgIf57AjJhCSvgAaTxKfedlDqxIbNxnVsFi+gAMR94ZPjWSC90/Tjyu7VzEGHHOHz6ccBWOGuNRcHJQGfRgdFygd5Lv8kxFc2rSLKJySf187aif1SEhNKfw1xPocXs8wUVAE5TjVm/IwXfNV15hXruP2IcT9i0QtqT64TNOSiBJgR82OGzkMwjL5jEfSNWVnfjuQlsLOY+oh8NSOafGQMHRQZPRZ9YSPkmQ6jomrGv9uRdkRJy8BIPkXjaqVJBhGC9nfGC2RS1EhZTNemxZQIDAQAB",
+  "description": "Lets your Trigami app browse in its own tab of this browser, only on sites you allow, only after you pair and switch it on.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "scripting",
+    "alarms",
+    "tabGroups"
+  ],
+  "optional_host_permissions": [
+    "*://*/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Trigami",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon32.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon32.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon64.png",
+    "128": "icons/icon128.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  }
+}

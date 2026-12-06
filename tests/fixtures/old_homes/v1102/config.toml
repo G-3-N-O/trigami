@@ -1,0 +1,25 @@
+profile = "safe"
+shell = "allowlist"
+web = "public"
+web_methods = "deny"
+local_network = "ask"
+browse_level = "off"
+browse_page_cap = 30
+browse_engine = "bing"
+mcp_default = "ask"
+escalation = false
+remote = false
+remote_allow_auto = false
+ask_on_folder_change = false
+sandbox = "on"
+sandbox_network = "block"
+private_mode = false
+job_checkins = false
+job_checkin_minutes = 0
+bot_bypass = false
+
+[auto_allow]
+shell = false
+read_file = false
+write_file = false
+fetch_url = false

@@ -1,0 +1,11 @@
+# WSL2 limits on DEVBOX (written by Claude 2026-10-27 for the Basalt engine).
+# Basalt keeps model experts in RAM, so WSL may use up to 56 of the 64 GB.
+# WSL only holds RAM while something inside it is running; `wsl --shutdown` frees it.
+[wsl2]
+memory=56GB
+swap=8GB
+
+# Give Linux's file cache back to Windows when it is idle (added 2026-10-27: a 131 GB download plus Basalt left
+# WSL holding 38 GB while Linux itself used 1 GB, and Windows dropped to 0.7 GB free).
+[experimental]
+autoMemoryReclaim=dropCache

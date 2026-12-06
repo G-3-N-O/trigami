@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Privacy | Trigami</title>
+<meta name="description" content="What stays on your computer, what the daily update check sends, what QuantLink sharing sends and how to turn it off, and what Stripe and the license server hold if you buy Pro.">
+<link rel="canonical" href="https://trigami.dev/privacy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trigami">
+<meta property="og:title" content="Privacy | Trigami">
+<meta property="og:description" content="What stays on your computer, what the daily update check sends, what QuantLink sharing sends and how to turn it off, and what Stripe and the license server hold if you buy Pro.">
+<meta property="og:image" content="https://trigami.dev/img/logo-mark-512.png">
+<meta name="theme-color" content="#f2f4fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080d1e" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="../img/logo-mark-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../img/logo-mark-192.png">
+<link rel="apple-touch-icon" href="../img/logo-mark-192.png">
+<link rel="preload" href="../fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../img/logo-mark-64.png" width="30" height="30" alt="">Trigami</a>
+    <nav class="nav" aria-label="Main"><a href="../features/">Features</a><a href="../pricing/">Pricing</a><a href="../download/">Download</a><a href="../security/">Security</a></nav>
+    <a class="btn btn-primary btn-sm" href="../download/">Download</a>
+  </div>
+</header>
+<main id="main">
+<section class="page-head"><div class="wrap">
+  <h1>Privacy</h1>
+  <p class="lede">Trigami is built to run on your computer with your own model. This page says what stays there, and lists every case where something leaves.</p>
+  <p class="small muted">Last updated December 4, 2026. Trigami is published by G3NO SYSTEMS, LLC.</p>
+</div></section>
+<section><div class="wrap prose">
+  <h2>What stays on your computer</h2>
+  <ul>
+    <li>Your project files, chats, settings, skills and the audit log.</li>
+    <li>Your prompts and the model's replies, when the model runs on your PC or on another computer you own.</li>
+    <li>The hardware check behind <strong>Find a model for this PC</strong>. It runs locally and sends nothing.</li>
+  </ul>
+  <p>Trigami has no account, no analytics and no usage reporting. We do not receive your files, your chats or a record of what you do in the app. The one exception is QuantLink lessons, described below, which you can switch off.</p>
+
+  <h2>The update check</h2>
+  <p>Once a day, Trigami asks trigami.dev for one small file that lists the newest version. The request carries the app's name and version and nothing else: nothing about you, your files or your computer. Like any web request, it arrives from your IP address. You can switch the check off under <strong>Settings &gt; About</strong>; Trigami then makes no request at all.</p>
+
+  <h2>Things that leave only because you turned them on</h2>
+  <ul>
+    <li><strong>Web search and browsing.</strong> Search terms go to the search service, and page requests go to the sites the assistant reads.</li>
+    <li><strong>Microsoft 365.</strong> When you connect mail, calendar, Teams, OneDrive or SharePoint, Trigami talks to Microsoft as you, with only the permissions each area needs. The sign-in token stays in Windows' secure store. Nothing passes through our servers.</li>
+    <li><strong>Telegram approvals.</strong> Approval questions travel through Telegram to your phone.</li>
+    <li><strong>A cloud model.</strong> If you add one, what you send to it goes to that provider under its terms.</li>
+    <li><strong>Other notifications.</strong> Web push and email notices carry a short title, never code or file text.</li>
+  </ul>
+
+  <h2>QuantLink: sharing lessons (on by default, collect-only for now)</h2>
+  <p>Trigami learns small lessons from the work it does, such as "this command needs this flag." QuantLink is a shared library of such lessons that will come to Pro. Sharing helps build it. <strong>Sharing is on by default</strong>, except in the EU/EEA, the UK and Switzerland, where it starts off and Trigami asks for a clear yes. The installer shows a checkbox for it, already ticked outside those regions. If you did not see the installer page (a source install, or an upgrade that ran silently), Trigami shows a one-time notice on first start, and nothing is sent until you have seen that notice or the installer page.</p>
+  <p><strong>What is sent:</strong> only lessons from coding and file tasks that Trigami itself judged worthwhile (they helped at least once, or came from a run whose check passed). Before sending, Trigami scrubs each lesson: email addresses, IP addresses, computer and user names, folder and project paths, web addresses with a query, and anything that looks like a key or password are replaced or the lesson is dropped. Each lesson carries the software and version it is about and the model family.</p>
+  <p><strong>What is never sent:</strong> your files, chats, names, passwords or keys; your skills, code or memory facts; and nothing from a run that read mail, Teams, SharePoint, OneDrive, web pages or downloaded documents.</p>
+  <p><strong>Who it is tied to:</strong> a random install ID made on your PC. It is not your email address, license key or machine ID, and we cannot tell who you are from it. Like any web request, a submission arrives from your IP address; we keep only a one-way hash of it for rate limiting.</p>
+  <p><strong>What we do with it:</strong> shared lessons are stored as pending. A person reviews them, and nothing is published automatically. In this release, Trigami only sends; the download side is not part of this release.</p>
+  <p><strong>Control:</strong> turn sharing off any time in <strong>Settings &gt; Wisdom and memory &gt; QuantLink</strong>. <strong>Delete what I sent</strong> in the same place removes everything your install has shared from the review queue, so it never goes into a library pack. You can also ask us to delete it: <a href="mailto:support@trigami.dev">support@trigami.dev</a>.</p>
+
+  <h2>PC sync (Pro)</h2>
+  <p>If you turn on PC sync, Trigami copies your skills, lessons, memory facts and a short list of settings between your PCs through a folder you pick, such as OneDrive, Dropbox or a network share. The copies travel through that folder's own service under its terms. We run no server for it and receive nothing.</p>
+
+  <h2>If you buy Pro</h2>
+  <ul>
+    <li><strong>Stripe handles payment.</strong> Your card details go to Stripe. We never see or store them.</li>
+    <li><strong>The license server stores three things:</strong> your email address, your license key and the number of machines the key is used on. That is what it needs to send your key and to honor the 3 PC limit.</li>
+  </ul>
+  <p>We do not sell personal information or share it for advertising.</p>
+
+  <h2>This website</h2>
+  <p>This site has no cookies, no trackers, no analytics and no scripts from other companies. Its fonts are served from this site. It is hosted on GitHub Pages, and GitHub, like any web host, sees the IP addresses of visitors.</p>
+
+  <h2>Questions and requests</h2>
+  <p>To ask what the license server holds about you, to have it removed, or to have your shared QuantLink lessons deleted, write to us.</p>
+  <p class="note">Questions or requests about your data: <a href="mailto:support@trigami.dev">support@trigami.dev</a>.</p>
+</div></section>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="../privacy/">Privacy</a>
+      <a href="../terms/">Terms</a>
+      <a href="../security/">Security</a>
+      <a href="https://github.com/G-3-N-O/trigami">Source on GitHub</a>
+    </nav>
+    <span>&copy; 2026 G3NO SYSTEMS, LLC</span>
+  </div>
+</footer>
+
+</body>
+</html>

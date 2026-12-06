@@ -1,0 +1,23 @@
+{
+ "classes_version": "classes-1",
+ "note": "One seeded reference entry per rig, grouped by memory budget (total video memory plus RAM the engine can use). Every entry is labeled measured or estimate. These are bundled reference points, not a leaderboard; nothing is uploaded or downloaded.",
+ "tiers": [
+  {"id": "le8", "label": "Up to 8 GB", "max_gb": 8},
+  {"id": "9-16", "label": "9 to 16 GB", "max_gb": 16},
+  {"id": "17-32", "label": "17 to 32 GB", "max_gb": 32},
+  {"id": "33-64", "label": "33 to 64 GB", "max_gb": 64},
+  {"id": "65-128", "label": "65 to 128 GB", "max_gb": 128},
+  {"id": "129-512", "label": "129 to 512 GB", "max_gb": 512},
+  {"id": "gt512", "label": "Over 512 GB", "max_gb": null},
+  {"id": "cloud", "label": "Cloud", "max_gb": null, "hosted": true}
+ ],
+ "entries": [
+  {"id": "laptop-8gb", "title": "Laptop, 8 GB graphics card", "rig": "Qwen3.5-9B on a laptop with an 8 GB graphics card and 16 GB RAM", "memory_gb": 24, "class": "17-32", "brain": 30, "speed": 70, "rig_score": 400, "basis": "estimate"},
+  {"id": "reference-4090", "title": "Reference rig: one 24 GB card", "rig": "Qwen3.6-27B Q4_K_M, llama.cpp, one RTX 4090 24 GB, 64 GB RAM, thinking off, 32k context", "memory_gb": 88, "class": "65-128", "brain": 59, "speed": 100, "rig_score": 1000, "basis": "estimate"},
+  {"id": "dual-16gb-basalt", "title": "Two 16 GB cards with Basalt", "rig": "Qwen3.8 Flash-Next IQ3_S on Basalt, 2x RTX 5060 Ti 16 GB, 64 GB RAM, 64k context, Medium reasoning", "memory_gb": 96, "class": "65-128", "brain": 41.0, "speed": 151, "rig_score": 760, "basis": "measured"},
+  {"id": "quad-24gb", "title": "Four 24 GB cards, 256 GB RAM", "rig": "Qwen3-Coder-Next on 4x 24 GB cards with 256 GB RAM", "memory_gb": 352, "class": "129-512", "brain": 72, "speed": 180, "rig_score": 1450, "basis": "estimate"},
+  {"id": "mac-studio-512", "title": "Mac Studio, 512 GB", "rig": "DeepSeek V4-Flash on a Mac Studio with 512 GB unified memory", "memory_gb": 512, "class": "129-512", "brain": 85, "speed": 60, "rig_score": 1300, "basis": "estimate"},
+  {"id": "server-8gpu", "title": "8-GPU server", "rig": "DeepSeek V4-Flash FP8 on an 8-GPU server", "memory_gb": 1664, "class": "gt512", "brain": 88, "speed": 400, "rig_score": 1950, "basis": "estimate"},
+  {"id": "cloud-frontier", "title": "Cloud frontier model", "rig": "A frontier hosted model through its API", "memory_gb": null, "class": "cloud", "brain": 95, "speed": 150, "rig_score": 2200, "basis": "estimate"}
+ ]
+}

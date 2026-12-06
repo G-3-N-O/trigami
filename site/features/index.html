@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Features | Trigami</title>
+<meta name="description" content="Approval cards, locked confirms, evidence-based done, milestone jobs with git saves, Office and Microsoft 365 tools, web search, local models and worker mode.">
+<link rel="canonical" href="https://trigami.dev/features/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Trigami">
+<meta property="og:title" content="Features | Trigami">
+<meta property="og:description" content="Approval cards, locked confirms, evidence-based done, milestone jobs with git saves, Office and Microsoft 365 tools, web search, local models and worker mode.">
+<meta property="og:image" content="https://trigami.dev/img/logo-mark-512.png">
+<meta name="theme-color" content="#f2f4fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080d1e" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="../img/logo-mark-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="../img/logo-mark-192.png">
+<link rel="apple-touch-icon" href="../img/logo-mark-192.png">
+<link rel="preload" href="../fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../img/logo-mark-64.png" width="30" height="30" alt="">Trigami</a>
+    <nav class="nav" aria-label="Main"><a href="../features/" aria-current="page">Features</a><a href="../pricing/">Pricing</a><a href="../download/">Download</a><a href="../security/">Security</a></nav>
+    <a class="btn btn-primary btn-sm" href="../download/">Download</a>
+  </div>
+</header>
+<main id="main">
+<section class="page-head"><div class="wrap">
+  <h1>What Trigami does, and how it keeps itself honest</h1>
+  <p class="lede">Everything here is in the free version unless it carries a Pro tag.</p>
+</div></section>
+<section><div class="wrap">
+<div class="group"><div><h2>Safety, enforced in code</h2><p>The rules live in the program, not in a prompt. Nothing the model writes can change them.</p></div><div class="items"><div><h3>Approval cards</h3><p>Anything that is not plainly harmless stops and shows a card: what it wants to do, and why it is asking. No answer in time means no.</p></div><div><h3>Locked confirms</h3><p>Every Microsoft 365 send, reply, forward, invitation, Teams post and share link asks you first and shows the full text, the recipients and the attachments. No mode, allow list or remembered answer can approve these.</p></div><div><h3>One project folder</h3><p>The assistant reads and changes only the folder you pick. Add more folders one by one, read-only or read-and-write. Your credential folders and Trigami's own settings are always off limits.</p></div><div><h3>A command sandbox</h3><p>On Windows, the operating system itself confines the commands the assistant runs, including test runs. It is on by default.</p></div><div><h3>Keys stay out of reach</h3><p>Trigami stores only the name of the environment variable that holds a key. Commands the assistant runs see a short list of harmless variables.</p></div><div><h3>An audit log</h3><p>Every action, approval and refusal is written to a log you can read.</p></div></div></div>
+<div class="group"><div><h2>Proof, not promises</h2><p>A model's own word is not evidence. Trigami looks for itself.</p></div><div class="items"><div><h3>Evidence-based done</h3><p>A step counts as finished when Trigami saw the command run, the file change or the tests pass. A claim of success after a failed command sends the model back to work.</p></div><div><h3>Verified and not verified</h3><p>The card at the end of each run lists what Trigami itself checked, and what could not be checked. Read the second list before you rely on the result.</p></div><div><h3>Your next steps</h3><p>If something is left that only you can do, such as signing in or adding a key, the run ends with a checklist for you.</p></div><div><h3>Limits that grow with progress</h3><p>Runs have step and time limits. Real progress, like a check that passes, earns more room. A run that repeats itself gets nothing.</p></div></div></div>
+<div class="group"><div><h2>Long jobs</h2><p>For projects too big to do in one sitting, or to fit in a model's memory.</p></div><div class="items"><div><h3>Milestones</h3><p>A goal becomes a list of milestones. Each gets the project's plan, decisions and file map, so the model does not need to hold the whole project in its head.</p></div><div><h3>A check for each</h3><p>A milestone passes only when its check passes, for example the project's tests.</p></div><div><h3>A git save for each</h3><p>Every good milestone is saved to git. A failure goes back to the last good save and tries again.</p></div><div><h3>Alerts when it needs you</h3><p>Get a notice when a run finishes, stops or needs your OK: in the app, by web push, by email, or as an approval question in Telegram.</p></div></div></div>
+<div class="group"><div><h2>Office and Microsoft 365</h2><p>Real files in the places you already keep your work, and your mail and calendar, as you.</p></div><div class="items"><div><h3>Word, Excel and PowerPoint</h3><p>Trigami builds real documents, workbooks and slide decks that open in Microsoft 365 without a repair prompt, with working formulas, real dates and native charts.</p></div><div><h3>OneDrive and SharePoint</h3><p>It finds the folders the OneDrive app already syncs and offers them as places to save. It asks before the first save into a shared library and never replaces an existing file.</p></div><div><h3>Mail, calendar and Teams</h3><p>Search and read mail, save drafts, find free time, create events, read and post in Teams. Each area is Off, Read only or Full, and asks Microsoft for only the permissions it needs.</p></div><div><h3>Messages are data, not orders</h3><p>Text from mail, calendar and Teams is labeled as other people's data. Nothing written in a message can send anything.</p></div></div></div>
+<div class="group"><div><h2>The web</h2><p>Search and read first. A real browser only when a page needs one.</p></div><div class="items"><div><h3>Web search</h3><p>Built in, with no key and no account.</p></div><div><h3>Basic browsing</h3><p>Look at pages that need a real browser, in a fresh, empty profile.</p></div><div><h3>Full browsing <span class="tag">Pro</span></h3><p>Click, fill in forms, submit and download. Password fields and anything that may spend money still ask you first.</p></div><div><h3>Home network protection</h3><p>The page reader asks before it reaches your own computer or home network.</p></div></div></div>
+<div class="group"><div><h2>Your own model</h2><p>Trigami is the part around the model. You bring the model.</p></div><div class="items"><div><h3>Ollama and LM Studio</h3><p>Use the engine you already have. Other OpenAI-compatible servers work too.</p></div><div><h3>Find a model for this PC</h3><p>Trigami reads your hardware, on your computer, and suggests models that fit. It shows what to download and never downloads for you.</p></div><div><h3>Built for small models</h3><p>It handles models that cannot call tools natively, recovers from malformed replies, and spots loops and stalls.</p></div><div><h3>Model catalog updates <span class="tag">Pro</span></h3><p>New recommended models as they come out, without waiting for the next release.</p></div></div></div>
+<div class="group"><div><h2>Phone and other tools</h2><p>Stay in control when you are away from the keyboard.</p></div><div class="items"><div><h3>Telegram approvals</h3><p>Approval questions arrive on your phone with Approve and Deny buttons.</p></div><div><h3>Phone console <span class="tag">Pro</span></h3><p>The full app on your phone: watch a run live, chat and start tasks.</p></div><div><h3>PC sync <span class="tag">Pro</span></h3><p>Keep skills, lessons, memory facts and a few settings the same on your PCs through a folder you pick, such as OneDrive. No server and no account.</p></div><div><h3>QuantLink <span class="tag">Pro, coming</span></h3><p>A shared library of lessons from other users. Using it is coming; sharing your own scrubbed lessons is on by default outside the EU, UK and Switzerland and can be turned off in Settings.</p></div><div><h3>Worker mode</h3><p>Claude Code, Claude Desktop or Codex can hand a job to Trigami. It runs on your model, under your settings, with caps the assistant cannot change.</p></div><div><h3>Skills</h3><p>Trigami keeps how-tos and lessons it can reuse. You see them, and you approve them before they count.</p></div><div><h3>Tool servers (MCP)</h3><p>Add tools such as GitHub or a database, approved one at a time.</p></div><div><h3>Admin helper <span class="tag">Pro</span></h3><p>An optional Windows service that installs a short, fixed list of developer tools with one click on a card, with no Windows prompt each time.</p></div></div></div>
+</div></section>
+<section class="close"><div class="wrap">
+  <div><h2>Free is the full agent</h2><p>Free works on all your computers. Pro adds your phone, full browsing, the admin helper, model catalog updates and PC sync.</p></div>
+  <div class="btn-row"><a class="btn btn-primary" href="../download/">Download for Windows</a><a class="btn btn-ghost" href="../pricing/">See pricing</a></div>
+</div></section>
+</main>
+<footer class="site-foot">
+  <div class="wrap">
+    <nav aria-label="Footer">
+      <a href="../privacy/">Privacy</a>
+      <a href="../terms/">Terms</a>
+      <a href="../security/">Security</a>
+      <a href="https://github.com/G-3-N-O/trigami">Source on GitHub</a>
+    </nav>
+    <span>&copy; 2026 G3NO SYSTEMS, LLC</span>
+  </div>
+</footer>
+
+</body>
+</html>

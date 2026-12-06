@@ -1,0 +1,674 @@
+{
+ "catalog_version": 1,
+ "updated": "2026-10-27",
+ "notes": [
+  "File sizes marked estimate are rounded from memory of the publishers' pages: check the real size before you download.",
+  "Speeds are estimates from memory bandwidth, except lines that say Measured."
+ ],
+ "engines": [
+  {
+   "id": "ollama",
+   "name": "Ollama",
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "level": "beginner",
+   "registry": {
+    "protocol": "ollama",
+    "base_url": "http://127.0.0.1:11434",
+    "engine": "ollama",
+    "tool_mode": "auto"
+   },
+   "pros": "One installer, one command to fetch a model, runs in the background.",
+   "cons": "Fewer tuning options, and big mixture models are slower than in the specialist engines.",
+   "best_for": "Your first local model on any computer.",
+   "source": {
+    "name": "Ollama (the project's own site)",
+    "url": ""
+   },
+   "license": "See the project's page"
+  },
+  {
+   "id": "lmstudio",
+   "name": "LM Studio",
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "level": "beginner",
+   "registry": {
+    "protocol": "openai",
+    "base_url": "http://127.0.0.1:1234/v1",
+    "engine": "lmstudio",
+    "tool_mode": "text"
+   },
+   "pros": "A normal app window: search, download and try models without a command line.",
+   "cons": "You start its local server yourself, and the app must stay open.",
+   "best_for": "People who prefer clicking to typing commands.",
+   "source": {
+    "name": "LM Studio (the vendor's own site)",
+    "url": ""
+   },
+   "license": "See the vendor's page"
+  },
+  {
+   "id": "llamacpp",
+   "name": "llama.cpp server",
+   "platforms": [
+    "windows",
+    "linux",
+    "mac"
+   ],
+   "level": "advanced",
+   "registry": {
+    "protocol": "openai",
+    "base_url": "http://127.0.0.1:8080/v1",
+    "engine": "llamacpp",
+    "tool_mode": "text"
+   },
+   "pros": "Runs almost anything: NVIDIA, AMD, Apple and plain CPUs, and splits a model across GPUs and RAM.",
+   "cons": "You choose the model file and the flags yourself.",
+   "best_for": "Anyone who wants control, or has an AMD card or no GPU.",
+   "source": {
+    "name": "llama.cpp (ggml-org on GitHub)",
+    "url": ""
+   },
+   "license": "MIT, per the project"
+  },
+  {
+   "id": "basalt",
+   "name": "Basalt",
+   "platforms": [
+    "linux",
+    "windows"
+   ],
+   "level": "advanced",
+   "needs": {
+    "gpu": "nvidia",
+    "min_compute_cap": 12.0,
+    "wsl_on_windows": true
+   },
+   "registry": {
+    "protocol": "openai",
+    "base_url": "http://127.0.0.1:8090/v1",
+    "engine": "auto",
+    "tool_mode": "text",
+    "reasoning": "budget_tokens"
+   },
+   "pros": "Built for NVIDIA Blackwell cards: keeps big mixture models' experts in RAM and the rest on the GPUs, so a huge model runs at a usable speed.",
+   "cons": "Needs an RTX 50-series card (compute 12.0) and Linux, or Windows through WSL2, plus lots of RAM.",
+   "best_for": "One or two RTX 50-series GPUs with 64 GB or more of RAM.",
+   "source": {
+    "name": "Basalt (jesdga, on Hugging Face)",
+    "url": "https://huggingface.co/jesdga/Qwen3.8-Flash-Next-Basalt"
+   },
+   "license": "See the model page"
+  },
+  {
+   "id": "mlx",
+   "name": "MLX",
+   "platforms": [
+    "mac"
+   ],
+   "level": "advanced",
+   "needs": {
+    "apple_silicon": true
+   },
+   "registry": {
+    "protocol": "openai",
+    "base_url": "http://127.0.0.1:8080/v1",
+    "engine": "none",
+    "tool_mode": "text"
+   },
+   "pros": "Made for Apple silicon, so it uses the Mac's shared memory well.",
+   "cons": "Macs only, and models must be in MLX format.",
+   "best_for": "A Mac with an M-series chip and 16 GB or more.",
+   "source": {
+    "name": "MLX (Apple's open-source project)",
+    "url": ""
+   },
+   "license": "See the project's page"
+  },
+  {
+   "id": "vllm",
+   "name": "vLLM",
+   "platforms": [
+    "linux"
+   ],
+   "level": "expert",
+   "needs": {
+    "gpu": "nvidia",
+    "min_gpus": 2
+   },
+   "registry": {
+    "protocol": "openai",
+    "base_url": "http://127.0.0.1:8000/v1",
+    "engine": "vllm",
+    "tool_mode": "text"
+   },
+   "pros": "Very fast for several GPUs working together, and good at many requests at once.",
+   "cons": "Linux only, wants the whole model in GPU memory, and is fiddly to set up.",
+   "best_for": "A Linux box with several big GPUs.",
+   "source": {
+    "name": "vLLM (the project's own site)",
+    "url": ""
+   },
+   "license": "See the project's page"
+  }
+ ],
+ "models": [
+  {
+   "id": "qwen3.8-flash-next-basalt",
+   "name": "Qwen3.8 Flash-Next (Basalt packs)",
+   "family": "Qwen3.8",
+   "params": "mixture of experts, very large",
+   "moe": true,
+   "active_fraction": 0.0056,
+   "context_max": 262144,
+   "tiers": [
+    "multi-gpu"
+   ],
+   "engines": [
+    "basalt"
+   ],
+   "tool_mode": "text",
+   "reasoning": "budget_tokens",
+   "pros": "A frontier-class thinking model that runs on a desktop with two mid-range RTX 50 cards and 64 GB of RAM.",
+   "cons": "Huge downloads (70 to 131 GB) and it needs the Basalt engine, Linux or WSL2 and a Blackwell card.",
+   "best_for": "RTX 50-series owners with 64 GB or more of RAM who want the strongest model they can run at home.",
+   "license": "See the model page before you download",
+   "source": {
+    "name": "jesdga on Hugging Face",
+    "url": "https://huggingface.co/jesdga/Qwen3.8-Flash-Next-Basalt"
+   },
+   "notes": [
+    "Quality is the share of tokens where the pack picks the same top choice as the Q8 reference.",
+    "Measured on 2x RTX 5060 Ti 16 GB + 64 GB RAM: IQ3_S decodes 70-85 tokens per second with two GPUs and about 45 with one.",
+    "NVFP4 does not fit that machine: it needs about 55 GB of resident experts plus 12 GB of headroom.",
+    "The graphics-memory need, the context cost and the share of the model that works on each word are estimates for these packs, tuned so the speed estimate matches the measured IQ3_S figure."
+   ],
+   "quants": [
+    {
+     "id": "IQ3_S",
+     "label": "IQ3_S",
+     "rule": "basalt_experts",
+     "file_bytes": 86900000000,
+     "experts_bytes": 50251117363,
+     "min_vram_bytes": 12884901888,
+     "headroom_bytes": 12884901888,
+     "kv_bytes_per_token": 20480,
+     "kv_free_tokens": 32768,
+     "quality": {
+      "same_top1_vs_q8": 87.25
+     },
+     "pros": "The sweet spot: close to Q8 and it fits 64 GB of RAM.",
+     "cons": "Still an 87 GB download.",
+     "best_for": "64 GB of RAM and one or two 16 GB cards.",
+     "download": {
+      "kind": "hf_files",
+      "pattern": "IQ3_S"
+     },
+     "measured": [
+      {
+       "rig": "2x RTX 5060 Ti 16 GB + 64 GB RAM",
+       "gpus": 2,
+       "gpu_match": "RTX 5060 Ti",
+       "ram_gib": 64,
+       "tps_low": 70,
+       "tps_high": 85,
+       "text": "Measured: 70-85 tokens per second with two GPUs on 2x RTX 5060 Ti 16 GB and 64 GB RAM."
+      },
+      {
+       "rig": "2x RTX 5060 Ti 16 GB + 64 GB RAM",
+       "gpus": 1,
+       "gpu_match": "RTX 5060 Ti",
+       "ram_gib": 64,
+       "tps_low": 40,
+       "tps_high": 50,
+       "text": "Measured: about 45 tokens per second with one of the two GPUs."
+      }
+     ],
+     "note": "Measured 70-85 tokens per second with two RTX 5060 Ti 16 GB cards and about 45 with one."
+    },
+    {
+     "id": "IQ3_XXS",
+     "label": "IQ3_XXS",
+     "rule": "basalt_experts",
+     "file_bytes": 79900000000,
+     "experts_bytes": 42949672960,
+     "min_vram_bytes": 12884901888,
+     "headroom_bytes": 12884901888,
+     "kv_bytes_per_token": 20480,
+     "kv_free_tokens": 32768,
+     "quality": {
+      "same_top1_vs_q8": 83.96
+     },
+     "pros": "A little smaller, with some room to spare on 64 GB.",
+     "cons": "Slightly lower quality than IQ3_S.",
+     "best_for": "64 GB of RAM when you want more headroom for other programs.",
+     "download": {
+      "kind": "hf_files",
+      "pattern": "IQ3_XXS"
+     }
+    },
+    {
+     "id": "Q2_0",
+     "label": "Q2_0",
+     "rule": "basalt_experts",
+     "file_bytes": 69700000000,
+     "experts_bytes": 33930241638,
+     "min_vram_bytes": 12884901888,
+     "headroom_bytes": 12884901888,
+     "kv_bytes_per_token": 20480,
+     "kv_free_tokens": 32768,
+     "quality": {
+      "same_top1_vs_q8": 78.21
+     },
+     "pros": "The smallest pack: fits in less RAM.",
+     "cons": "The lowest quality of the five; expect more slips on hard tasks.",
+     "best_for": "48 GB of RAM, or testing before a bigger download.",
+     "download": {
+      "kind": "hf_files",
+      "pattern": "Q2_0"
+     }
+    },
+    {
+     "id": "NVFP4",
+     "label": "NVFP4",
+     "rule": "basalt_experts",
+     "file_bytes": 131000000000,
+     "experts_bytes": 67967857459,
+     "min_vram_bytes": 12884901888,
+     "headroom_bytes": 12884901888,
+     "kv_bytes_per_token": 20480,
+     "kv_free_tokens": 32768,
+     "quality": {
+      "same_top1_vs_q8": 91.46
+     },
+     "pros": "High quality, tuned for Blackwell's native 4-bit format.",
+     "cons": "131 GB download and it needs well over 64 GB of RAM.",
+     "best_for": "96 GB or more of RAM with RTX 50-series cards.",
+     "download": {
+      "kind": "hf_files",
+      "pattern": "NVFP4"
+     },
+     "note": "On 64 GB of RAM this pack does not fit: about 55 GB of resident experts plus 12 GB of headroom is more than the machine has."
+    },
+    {
+     "id": "UD-Q4_K_XL",
+     "label": "UD-Q4_K_XL",
+     "rule": "basalt_experts",
+     "file_bytes": 114600000000,
+     "experts_bytes": 76987288780,
+     "min_vram_bytes": 12884901888,
+     "headroom_bytes": 12884901888,
+     "kv_bytes_per_token": 20480,
+     "kv_free_tokens": 32768,
+     "quality": {
+      "same_top1_vs_q8": 92.16
+     },
+     "pros": "The highest quality of the five.",
+     "cons": "115 GB download and about 72 GiB of experts to hold in RAM.",
+     "best_for": "96 GB or more of RAM when quality matters most.",
+     "download": {
+      "kind": "hf_files",
+      "pattern": "UD-Q4_K_XL"
+     }
+    }
+   ]
+  },
+  {
+   "id": "qwen3-4b",
+   "name": "Qwen3 4B",
+   "family": "Qwen3",
+   "params": "4 billion",
+   "moe": false,
+   "active_fraction": 1.0,
+   "context_max": 40960,
+   "tiers": [
+    "cpu",
+    "laptop",
+    "8gb"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "text",
+   "reasoning": "none",
+   "pros": "Small and quick, runs on a laptop or even with no graphics card.",
+   "cons": "Weak on long, multi-step coding tasks.",
+   "best_for": "No GPU, or a laptop with 8 GB of memory.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "Q4_K_M",
+     "label": "Q4_K_M (4-bit)",
+     "rule": "generic",
+     "file_bytes": 2500000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 147456,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "qwen3:4b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "qwen3-8b",
+   "name": "Qwen3 8B",
+   "family": "Qwen3",
+   "params": "8 billion",
+   "moe": false,
+   "active_fraction": 1.0,
+   "context_max": 40960,
+   "tiers": [
+    "8gb",
+    "12gb",
+    "16gb"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "text",
+   "reasoning": "none",
+   "pros": "Good all-rounder that fits in 8 GB of video memory with room for a long chat.",
+   "cons": "Makes more mistakes than the larger models on hard tasks.",
+   "best_for": "An 8 to 12 GB graphics card.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "Q4_K_M",
+     "label": "Q4_K_M (4-bit)",
+     "rule": "generic",
+     "file_bytes": 5000000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 147456,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "qwen3:8b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "qwen3-14b",
+   "name": "Qwen3 14B",
+   "family": "Qwen3",
+   "params": "14 billion",
+   "moe": false,
+   "active_fraction": 1.0,
+   "context_max": 40960,
+   "tiers": [
+    "12gb",
+    "16gb"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "text",
+   "reasoning": "none",
+   "pros": "A clear step up in care and accuracy from the 8B.",
+   "cons": "Wants 12 GB or more of video memory for a useful context length.",
+   "best_for": "A 16 GB graphics card.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "Q4_K_M",
+     "label": "Q4_K_M (4-bit)",
+     "rule": "generic",
+     "file_bytes": 9000000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 163840,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "qwen3:14b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "gpt-oss-20b",
+   "name": "gpt-oss 20B",
+   "family": "gpt-oss",
+   "params": "21 billion, 3.6 billion active",
+   "moe": true,
+   "active_fraction": 0.17,
+   "context_max": 131072,
+   "tiers": [
+    "16gb"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "native",
+   "reasoning": "effort",
+   "pros": "Fast for its size because only part of it works on each word, and it handles tools well.",
+   "cons": "About 12 GB just for the weights.",
+   "best_for": "A 16 GB graphics card.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "MXFP4",
+     "label": "MXFP4 (as published)",
+     "rule": "generic",
+     "file_bytes": 12000000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 49152,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "gpt-oss:20b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "qwen3-30b-a3b",
+   "name": "Qwen3 30B-A3B",
+   "family": "Qwen3",
+   "params": "30 billion, 3 billion active",
+   "moe": true,
+   "active_fraction": 0.11,
+   "context_max": 40960,
+   "tiers": [
+    "24gb",
+    "offload"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "text",
+   "reasoning": "none",
+   "pros": "Quality of a big model at the speed of a small one, and it spills into RAM gracefully.",
+   "cons": "About 19 GB to store and hold.",
+   "best_for": "A 24 GB card, or a 16 GB card with 32 GB of RAM.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "Q4_K_M",
+     "label": "Q4_K_M (4-bit)",
+     "rule": "generic",
+     "file_bytes": 18600000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 98304,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "qwen3:30b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "qwen3-coder-30b-a3b",
+   "name": "Qwen3-Coder 30B-A3B",
+   "family": "Qwen3-Coder",
+   "params": "30 billion, 3 billion active",
+   "moe": true,
+   "active_fraction": 0.11,
+   "context_max": 262144,
+   "tiers": [
+    "24gb",
+    "offload"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "text",
+   "reasoning": "none",
+   "pros": "Tuned for code and tool use, with a long context window.",
+   "cons": "Weaker than a general model on non-coding questions.",
+   "best_for": "Coding tasks on a 24 GB card.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "Q4_K_M",
+     "label": "Q4_K_M (4-bit)",
+     "rule": "generic",
+     "file_bytes": 18600000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 98304,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "qwen3-coder:30b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "qwen3-32b",
+   "name": "Qwen3 32B",
+   "family": "Qwen3",
+   "params": "32 billion",
+   "moe": false,
+   "active_fraction": 1.0,
+   "context_max": 40960,
+   "tiers": [
+    "24gb"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "text",
+   "reasoning": "none",
+   "pros": "The strongest dense model that fits a 24 GB card.",
+   "cons": "Slower than the 30B-A3B, and long contexts squeeze a 24 GB card.",
+   "best_for": "A 24 GB card when you want the most care per answer.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "Q4_K_M",
+     "label": "Q4_K_M (4-bit)",
+     "rule": "generic",
+     "file_bytes": 19800000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 262144,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "qwen3:32b"
+     }
+    }
+   ]
+  },
+  {
+   "id": "gpt-oss-120b",
+   "name": "gpt-oss 120B",
+   "family": "gpt-oss",
+   "params": "117 billion, 5.1 billion active",
+   "moe": true,
+   "active_fraction": 0.044,
+   "context_max": 131072,
+   "tiers": [
+    "offload",
+    "multi-gpu"
+   ],
+   "engines": [
+    "ollama",
+    "lmstudio",
+    "llamacpp"
+   ],
+   "tool_mode": "native",
+   "reasoning": "effort",
+   "pros": "Big-model quality at a speed a desktop can bear, because few parts work at once.",
+   "cons": "About 63 GB: it needs 64 GB or more of RAM besides the GPU.",
+   "best_for": "A 24 GB card with 64 GB or more of RAM.",
+   "license": "Apache-2.0",
+   "source": {
+    "name": "Published by its makers; find it by name in Ollama or LM Studio",
+    "url": ""
+   },
+   "notes": [],
+   "quants": [
+    {
+     "id": "MXFP4",
+     "label": "MXFP4 (as published)",
+     "rule": "generic",
+     "file_bytes": 63000000000,
+     "size_estimate": true,
+     "kv_bytes_per_token": 73728,
+     "download": {
+      "kind": "ollama_pull",
+      "tag": "gpt-oss:120b"
+     }
+    }
+   ]
+  }
+ ],
+ "measured_notes": [
+  {
+   "id": "rig-basalt",
+   "text": "On 2x RTX 5060 Ti 16 GB + 64 GB RAM, Basalt IQ3_S decodes 70-85 tokens per second with two GPUs and about 45 with one. NVFP4 does not fit there: it needs about 55 GB of resident experts plus 12 GB of headroom."
+  }
+ ]
+}

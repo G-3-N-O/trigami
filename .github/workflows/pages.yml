@@ -1,0 +1,57 @@
+name: Website
+
+# Publishes site/ (trigami.dev, see site/CNAME) to GitHub Pages for G-3-N-O/trigami.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+  release:
+    types: [published]   # a new installer goes to /download/ without a site change
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy site/ to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # site/ deploys as is, so site/update/latest.json is served at /update/latest.json (the address installed apps ask).
+      # Installed 1.x apps accept only https://trigami.dev/download/Trigami-Setup-<version>.exe, so the installer of the
+      # latest release is copied into site/download/ for the upload. No release yet: the site deploys without it.
+      # The installer is about 80 MB: inside GitHub Pages' 1 GB site and 100 MB file limits.
+      - name: Add the latest release's installer to download/
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          if gh release view --repo G-3-N-O/trigami >/dev/null 2>&1; then
+            mkdir -p site/download
+            gh release download --repo G-3-N-O/trigami --pattern 'Trigami-*-setup.exe' --pattern 'Trigami-Setup-*.exe' \
+              --dir site/download --clobber
+          else
+            echo "No release yet; deploying the site without download/."
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

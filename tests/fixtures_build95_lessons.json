@@ -1,0 +1,51 @@
+{
+ "logsift_24_25": [
+  {
+   "wrong": "Rewriting a Go source file with the edit tool left a helper function deleted while its caller stayed, and used strings.ContainsByte which does not exist, so the build broke on undefined symbols.",
+   "works": "After a big edit to a Go file, compile right away and fix undefined symbols by re-adding the helper; for byte-in-string checks use strings.IndexByte(s, c) >= 0."
+  },
+  {
+   "wrong": "A big edit to a Go file deleted a helper function while its caller stayed, and used strings.ContainsByte, which does not exist.",
+   "works": "Compile right after each big Go edit and re-add deleted helpers; test a byte in a string with strings.IndexByte(s, c) >= 0."
+  }
+ ],
+ "logsift_390_394": [
+  {
+   "wrong": "Writing PowerShell one-liners with relative paths containing backslashes and spaces, and chaining several commands with semicolons — the paths and dot-slash prefixes got split apart and the run died on parser errors.",
+   "works": "Put multi-step PowerShell checks in a .ps1 file under the scratch folder with absolute quoted paths, then run it with powershell -File; keep each command's exit code printed next to its label so failures are obvious.",
+   "tags": "powershell,shell,testing,cli"
+  },
+  {
+   "wrong": "PowerShell one-liners with relative backslash paths and dot-slash prefixes chained by semicolons: paths got split and the run died on parser errors.",
+   "works": "Write multi-step PowerShell checks as a .ps1 in the scratch folder with absolute quoted paths, run it with powershell -File, printing each command's exit code.",
+   "tags": "powershell,shell,testing,cli"
+  },
+  {
+   "wrong": "PowerShell one-liners with relative backslash paths and dot-slash prefixes chained by semicolons: paths got split, parser errors.",
+   "works": "Write multi-step PowerShell checks as a .ps1 in the scratch folder with absolute quoted paths, run with powershell -File, printing each exit code.",
+   "tags": "powershell,shell,testing,cli"
+  },
+  {
+   "wrong": "Chained PowerShell one-liners with relative backslash paths and dot-slash prefixes: the paths got split apart and the line died on parser errors.",
+   "works": "Put multi-step checks in a script file inside the scratch folder, use absolute quoted paths, run that script as one unit, and print each command's exit code.",
+   "tags": "powershell,shell,testing,cli"
+  }
+ ],
+ "minijson2_190_193": [
+  {
+   "wrong": "Trusting a pure-Python JSON writer that 'looks right': repr(float('nan')) is 'nan' not 'NaN', so NaN slipped through as invalid JSON text; and json's C scanner reports errors at the opening quote / the backslash / the closing bracket, so line:column was off by one in several messages.",
+   "works": "Compare against the json module character by character and by (lineno, colno) on a table of ~80 malformed inputs and odd indent values (True, -1, 0.5, '2'), plus a 5 MB text diffed for both loads and dumps before timing; a frame-stack parser must pop a container only when its own closer is read and hand the finished text to the parent frame.",
+   "tags": "json,parser,dumper,error-positions"
+  },
+  {
+   "wrong": "Trusting a hand-written JSON writer: repr(float('nan')) is 'nan', so NaN leaked out as invalid JSON; and error line/column was off by one because json points at the opening quote, the backslash, or the closer.",
+   "works": "Diff output against the json module char by char, and compare (lineno,colno) over ~80 malformed texts plus odd indent values (True, -1, 0.5, '2'), before believing it works.",
+   "tags": "json,parser,dumper,error-positions"
+  },
+  {
+   "wrong": "Trusting a hand-written JSON writer: repr(float('nan')) is 'nan', so NaN leaked out as invalid text; error line/column was off by one because json points at the opening quote, backslash, or closer.",
+   "works": "Diff output vs the json module char by char, and compare (lineno,colno) on ~80 malformed texts, before believing it works.",
+   "tags": "json,parser,dumper"
+  }
+ ]
+}

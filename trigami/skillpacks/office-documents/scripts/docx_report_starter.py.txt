@@ -1,0 +1,39 @@
+# Fallback template (use make_document first): a clean Word report with python-docx. Copy to the project as make_report.py, edit, run it yourself.
+# Install once for this user:  python -m pip install --user python-docx
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches, Pt
+
+OUT = "report.docx"  # never the user's original file name
+doc = Document()
+
+sec = doc.sections[0]
+sec.left_margin = sec.right_margin = Inches(1)
+
+normal = doc.styles["Normal"]  # set the base font once, here
+normal.font.name = "Calibri"
+normal.font.size = Pt(11)
+
+title = doc.add_heading("Report title", level=0)
+title.alignment = WD_ALIGN_PARAGRAPH.LEFT
+doc.add_paragraph("One sentence that says what this report covers.")
+
+doc.add_heading("Summary", level=1)
+for line in ("First finding", "Second finding"):
+    doc.add_paragraph(line, style="List Bullet")
+
+doc.add_heading("Table", level=1)
+rows = [("Item", "Count"), ("Apples", "12"), ("Pears", "7")]
+table = doc.add_table(rows=len(rows), cols=2)
+table.style = "Table Grid"
+for r, row in enumerate(rows):
+    for c, text in enumerate(row):
+        cell = table.cell(r, c)
+        cell.text = text
+        if r == 0:
+            for run in cell.paragraphs[0].runs:
+                run.bold = True
+
+# An image:  doc.add_picture("chart.png", width=Inches(5.5))
+doc.save(OUT)
+print("saved", OUT)

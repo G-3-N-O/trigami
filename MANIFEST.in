@@ -1,0 +1,13 @@
+# Source distribution contents (the wheel takes its files from pyproject.toml package discovery and package-data).
+include LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md THIRD_PARTY_NOTICES.md DESIGN.md pyproject.toml
+recursive-include trigami *
+# Never in a public sdist: the private Pro package, private notes, the licensing back end, the scoreboard bench.
+prune private
+prune supabase
+prune bench
+prune docs
+prune tests
+prune packaging
+prune dist
+prune build
+global-exclude *.py[cod] *.bak

@@ -1,0 +1,10 @@
+name = "text-stats"
+version = "1.0.0"
+author = "Extension kit examples"
+description = "A small example tool: counts lines, words and characters and lists the most common words. It touches no files and no network."
+api_version = 2
+permissions = ["tools"]
+
+[[tools]]
+name = "stats"
+description = "Count the lines, words and characters of a piece of text and list its most common words."

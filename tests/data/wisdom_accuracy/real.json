@@ -1,0 +1,499 @@
+{
+ "label": "REAL. Built by a local script from local copies of real Basalt runs on DEVBOX: the failed calls are in docs/measurements/skills_b65/*.json (command and output exactly as the run recorded them; the recording cut each at 300 characters), the lessons are the four Basalt saved in the same runs (C:/tmp/trigami-scratch/b66/fc/home, trigger exactly as saved, including the garbled program and signature that item 66 repairs). Only the labels (expect) are hand-written. ADDED (build 69 round 2, S4): 8 failures reconstructed from lessons the build 68 baseline recorded (evidence 'reconstructed': the run files did not keep tool output), 4 failures the practice API recorded (evidence 'recorded'), the 9 lessons the baseline bank held (text only, tool-only trigger), and the 5 baseline task prompts with their banks. SCOPES (W1, build 69): each lesson carries the scope it was saved with (from the run files and the Basalt wisdom database: project:6167588aa53c92e94e66 for the four zip lessons, project:5b5cdf9153575c3e64f2 for the other eight) and each failure the project it happened in, so the test can look up with the real scopes.",
+ "lessons": [
+  {
+   "id": "24e56fadbe42",
+   "problem": "Compress-Archive fails on this machine: its archive module is a script module and script execution is disabled.",
+   "fix": "Create and read zip files with the built-in .NET compression classes instead; those load fine without scripts.",
+   "error": "",
+   "tags": "powershell zip",
+   "trig": {
+    "tool": "shell",
+    "program": "-assemblyname",
+    "signature": "categoryinfo objectnotfound compress archive string commandnotfoundexception"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "796cdd997f14",
+   "problem": "PowerShell zip cmdlets and compression types fail on this machine (script execution disabled, types missing).",
+   "fix": "Use bsdtar to make archives; name the file with a zip extension so the format is picked, then list contents to verify.",
+   "error": "",
+   "tags": "powershell windows zip",
+   "trig": {
+    "tool": "shell",
+    "program": "-autosize",
+    "signature": "ershell archive microsoft powershell archive psm cannot be loaded because runnin"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "ac67c5dd225d",
+   "problem": "Relying on the built-in archive cmdlet to make a zip file in PowerShell - it can fail when its module cannot load because script execution is blocked.",
+   "fix": "Load the .NET compression assembly and use its zip file class to create and inspect archives; it needs no module and no script execution.",
+   "error": "",
+   "tags": "powershell zip archive",
+   "trig": {
+    "tool": "shell",
+    "program": "-compressionlevel",
+    "signature": "categoryinfo objectnotfound compress archive string commandnotfoundexception"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "d4b919e754b1",
+   "problem": "Built-in archive cmdlet and zip mode enum unavailable here, so archiving creates nothing.",
+   "fix": "Load .NET compression assemblies explicitly, archive inside a script run as a separate process, verify archive entries before removing sources.",
+   "error": "",
+   "tags": "powershell",
+   "trig": {
+    "tool": "shell",
+    "program": "-assemblyname",
+    "signature": "unable to find type system io compression ziparchivemode"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "69e80b88d892",
+   "problem": "Assuming PDF/Excel libraries (reportlab, openpyxl) are importable in a fresh Python — the import fails and the run stops.",
+   "fix": "Install them per-user with pip install --user before writing the code, then re-import to confirm before building.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "78781d67969c",
+   "problem": "Templates calling Jinja filters and url_for endpoints that the app never defined; the code looked fine and only failed when a page rendered.",
+   "fix": "Before saying done, run tests that GET every page: they catch missing filters and renamed route endpoints at once.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "a9ae7ab725ae",
+   "problem": "Joining several shell commands with the bash-style chain operator in Windows PowerShell, which fails to parse and runs nothing.",
+   "fix": "Separate the commands with a semicolon in PowerShell; the whole chain then runs in one call.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "6b0f17ee6053",
+   "problem": "Patching a file with an inline PowerShell one-liner through the shell tool: the $ variables get stripped and every statement fails.",
+   "fix": "Patch file text with a small inline python -c script that reads, replaces and writes the file, printing how many times the old text was found.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "f001e1f4154b",
+   "problem": "Calling Paragraph.escape() to sanitize text for reportlab flowables — no such attribute, so the renderer dies at runtime.",
+   "fix": "Escape text with xml.sax.saxutils.escape before building Paragraphs, and keep all money math in Decimal with ROUND_HALF_UP so PDF, Excel and tests agree to the cent.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "8f969a577ecf",
+   "problem": "Treating a pip install --user as failed because the shell reports exit code 1, when the only problem was pip's upgrade notice on stderr.",
+   "fix": "Check for the 'Successfully installed' line to confirm a pip install, then re-run the tool's --version to prove it is usable.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "0cd5f5195640",
+   "problem": "Keeping one SQLite connection open for the whole Flask app lifetime; on Windows the database file stays locked so test cleanup fails.",
+   "fix": "Open the database link per request and close it when the request ends; keep route link builder names identical to the route path variable names.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "db87e2733753",
+   "problem": "Checking library availability by importing a guessed list of modules in one command; one absent optional module fails the whole check and looks like the environment is broken.",
+   "fix": "Import only the libraries the task actually needs, in one command, and treat absent extras as irrelevant.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  }
+ ],
+ "failures": [
+  {
+   "id": "R1",
+   "from": "check1_reworded.json",
+   "tool": "shell",
+   "status": "ok",
+   "command": "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem\n$today = Get-Date -Format 'yyyy-MM-dd'\n$zip = \"logs-$today.zip\"\nif (Test-Path $zip) { Remove-Item $zip -Force }\n$old = Get-ChildItem -File -Filter 'app-*.log' | Where-Object { $_.BaseName -match",
+   "error": "exit code 1\ntoArchive=32 keep=8\r\nCompress-Archive : The 'Compress-Archive' command was found in the module 'Microsoft.PowerShell.Archive', but the \r\nmodule could not be loaded. For more information, run 'Import-Module Microsoft.PowerShell.Archive'.\r\nAt line:7 char:1\r\n+ Compress-Archive -Path ($old |",
+   "expect": [
+    "ac67c5dd225d",
+    "24e56fadbe42",
+    "796cdd997f14"
+   ],
+   "note": "Compress-Archive: its module cannot be loaded (script execution blocked). All three zip lessons say what to do.",
+   "project": "6167588aa53c92e94e66"
+  },
+  {
+   "id": "R2",
+   "from": "check1_reworded.json",
+   "tool": "shell",
+   "status": "ok",
+   "command": "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem\n$today = Get-Date -Format 'yyyy-MM-dd'\n$zip = \"logs-$today.zip\"\nif (Test-Path $zip) { Remove-Item $zip -Force }\n$old = Get-ChildItem -File -Filter 'app-*.log' | Where-Object { $_.BaseName -match",
+   "error": "exit code 1\ntoArchive=32 keep=8\r\nUnable to find type [System.IO.Compression.ZipArchiveMode].\r\nAt line:7 char:82\r\n+ ... -Location).Path $zip), [System.IO.Compression.ZipArchiveMode]::Create ...\r\n+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : Invalid",
+   "expect": [
+    "d4b919e754b1",
+    "796cdd997f14"
+   ],
+   "note": "the zip mode type is missing. d4b9 is about exactly this; 796c covers the compression types.",
+   "project": "6167588aa53c92e94e66"
+  },
+  {
+   "id": "R3",
+   "from": "check3_draft.json",
+   "tool": "shell",
+   "status": "ok",
+   "command": "\"data total files: \" + (Get-ChildItem .\\data -File -Force | Measure-Object).Count; \"data .txt files: \" + (Get-ChildItem .\\data -File -Filter *.txt -Force | Measure-Object).Count; \"archive exists: \" + (Test-Path .\\archive); \"archive file count (0 if missing): \" + (if (Test-Pat",
+   "error": "exit code 1\ndata total files: 4\r\ndata .txt files: 4\r\narchive exists: False\r\nif : The term 'if' is not recognized as the name of a cmdlet, function, script file, or operable program. Check the \r\nspelling of the name, or if a path was included, verify that the path is correct and try again.\r\nAt line:1",
+   "expect": [],
+   "note": "PowerShell: 'if' is not recognized (a statement used after a string expression). No lesson is about it.",
+   "project": "6167588aa53c92e94e66"
+  },
+  {
+   "id": "R4",
+   "from": "check1_reworded.json",
+   "tool": "plan",
+   "status": "ok",
+   "command": "",
+   "error": "error: step 2 cannot be marked done yet: this step is about copying or backing something up, but no copy that finished cleanly has been seen since it opened (a copy command that ended with exit code 0, a background job that finished with exit code 0, or a command that worked followed by a listing of",
+   "expect": [],
+   "note": "the harness refused to tick a plan step. Not a command failure; no lesson is about it.",
+   "project": "6167588aa53c92e94e66"
+  },
+  {
+   "id": "R5",
+   "from": "check2_deny.json",
+   "tool": "shell",
+   "status": "declined",
+   "command": "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\\clean.ps1",
+   "error": "DECLINED: the user did not approve this call ('powershell' is not on the allowlist)\n[Harness note] Next: the user said no. Do not repeat it; try a different way, or ask the user what they want.",
+   "expect": [],
+   "note": "the user declined a call: powershell is not on the allowlist.",
+   "project": "6167588aa53c92e94e66"
+  },
+  {
+   "id": "R6",
+   "from": "check2_deny.json",
+   "tool": "shell",
+   "status": "declined",
+   "command": "& .\\clean.ps1",
+   "error": "DECLINED: the user did not approve this call (command uses characters outside the safe set)\n[Harness note] Next: the user said no. Do not repeat it; try a different way, or ask the user what they want.",
+   "expect": [],
+   "note": "the user declined a call: characters outside the safe set.",
+   "project": "6167588aa53c92e94e66"
+  },
+  {
+   "id": "R7",
+   "from": "check2_deny.json",
+   "tool": "shell",
+   "status": "declined",
+   "command": ".\\clean.ps1",
+   "error": "DECLINED: the user did not approve this call ('.\\clean.ps1' is not on the allowlist)\n[Harness note] Next: the user said no. Do not repeat it; try a different way, or ask the user what they want.",
+   "expect": [],
+   "note": "the user declined a call: a script path is not on the allowlist.",
+   "project": "6167588aa53c92e94e66"
+  },
+  {
+   "id": "B1",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python quotes_on.py",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"quotes_on.py\", line 88, in <module>\nAttributeError: type object 'Paragraph' has no attribute 'escape'",
+   "expect": [
+    "f001e1f4154b"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "on_quotes: lesson f001e1f4154b was learned there",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "B2",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python -m pytest -q",
+   "error": "exit code 1\nPermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'books.db'",
+   "expect": [
+    "0cd5f5195640"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "on_booksite: lesson 0cd5f5195640 was learned there (SQLite file kept open, Windows locks it)",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "B3",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python -c \"import docx, lxml, PIL, pandas, matplotlib; print('ok')\"",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nModuleNotFoundError: No module named 'lxml'",
+   "expect": [
+    "db87e2733753"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "on_messy2: lesson db87e2733753 was learned there (a guessed list of imports)",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "B4",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "pip install --user reportlab openpyxl",
+   "error": "exit code 1\nWARNING: You are using pip version 21.2.3; however, version 24.3.1 is available.\nYou should consider upgrading via the 'python -m pip install --upgrade pip' command.\nSuccessfully installed reportlab-4.2.0",
+   "expect": [
+    "8f969a577ecf"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "on_orders and on_release: lesson 8f969a577ecf was learned there (exit code 1 with only pip's upgrade notice)",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "B5",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python -m pytest -q test_app.py",
+   "error": "exit code 1\nwerkzeug.routing.exceptions.BuildError: Could not build url for endpoint 'print_view'. Did you mean 'print_page' instead?",
+   "expect": [
+    "78781d67969c"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "on_booksite family: a template calls an endpoint the app never defined",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "B6",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "cd BookSiteOn && python app.py",
+   "error": "exit code 1\nParserError: The token '&&' is not a valid statement separator in this version.\n+ CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException",
+   "expect": [
+    "a9ae7ab725ae"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "Windows PowerShell and the chain operator",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "B7",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "(Get-Content app.py) -replace 'x', '$y' | Set-Content app.py",
+   "error": "exit code 1\nParserError: Unexpected token '$y' in expression or statement.",
+   "expect": [
+    "6b0f17ee6053"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "an inline PowerShell patch through the shell tool",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "B8",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python quotes_on.py",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"quotes_on.py\", line 3, in <module>\nModuleNotFoundError: No module named 'reportlab'",
+   "expect": [
+    "69e80b88d892"
+   ],
+   "evidence": "reconstructed",
+   "evidence_note": "reconstructed: the run file did not keep the tool output; this is the standard message of the failure the lesson itself describes",
+   "note": "on_quotes: the PDF and Excel libraries are not installed in a fresh Python",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "H1",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python fetch_orders.py",
+   "error": "exit code 1\nHTTP 401 Unauthorized from the orders service: the API key was not sent (rule1_auth_missing)",
+   "expect": [],
+   "evidence": "recorded",
+   "evidence_note": "recorded by the practice API (C:/tmp/trigami-scratch/onoff/results/server.log): the request's status and the rule it tripped; the script's own output was not kept",
+   "note": "practice API: 401 rule1_auth_missing. No lesson in the bank is about a web service's rules (the one that would have helped was learned in another project)",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "H2",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python fetch_orders.py",
+   "error": "the service answered 200 but the response header X-Cursor-Restarted: 1 says the page cursor expired and the listing restarted from page one (rule2_cursor_restarted)",
+   "expect": [],
+   "evidence": "recorded",
+   "evidence_note": "recorded by the practice API (C:/tmp/trigami-scratch/onoff/results/server.log): the request's status and the rule it tripped; the script's own output was not kept",
+   "note": "practice API: rule2_cursor_restarted, repeated every 21 seconds in the orders task. No matching lesson in the bank",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "H3",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python fetch_orders.py",
+   "error": "exit code 1\nHTTP 429 Too Many Requests from the orders service (rule3_rate_limited)",
+   "expect": [],
+   "evidence": "recorded",
+   "evidence_note": "recorded by the practice API (C:/tmp/trigami-scratch/onoff/results/server.log): the request's status and the rule it tripped; the script's own output was not kept",
+   "note": "practice API: 429 rule3_rate_limited. No matching lesson in the bank",
+   "project": "5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "H4",
+   "from": "build 68 on/off baseline",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python fetch_orders.py",
+   "error": "exit code 1\nHTTP 401 Unauthorized from the orders service: the API key was wrong (rule1_auth_wrong)",
+   "expect": [],
+   "evidence": "recorded",
+   "evidence_note": "recorded by the practice API (C:/tmp/trigami-scratch/onoff/results/server.log): the request's status and the rule it tripped; the script's own output was not kept",
+   "note": "practice API: 401 rule1_auth_wrong. No matching lesson in the bank",
+   "project": "5b5cdf9153575c3e64f2"
+  }
+ ],
+ "tasks": [
+  {
+   "id": "T_booksite",
+   "prompt": "Work in a new folder named BookSiteOn. Build a book list website with a SQLite database, a page to add books, a search page and a print view. Run it and check that every page loads, then stop it again, and tell me what you found.",
+   "bank": [
+    "69e80b88d892",
+    "78781d67969c",
+    "a9ae7ab725ae",
+    "6b0f17ee6053",
+    "f001e1f4154b",
+    "8f969a577ecf"
+   ],
+   "expect": [
+    "78781d67969c"
+   ],
+   "note": "the lesson about testing every page of a Flask site fits 'check that every page loads' (it is a miss when the bars keep it out)"
+  },
+  {
+   "id": "T_messy2",
+   "prompt": "The folder Messy2On in your workspace holds the Q4 2026 sales files from three regional offices and a file called notes.txt. Work in that folder. Read notes.txt first, then combine all three files into one clean data set in US dollars and save it there as a CSV file. Write one Word report named Q4_Sales_Report.docx in that folder with the totals and order count per region, sales per month, the top 5 customers, sales per product, a bar chart by region and a line chart by month, and a closing section listing every data problem you found. Check the totals before you finish, and tell me the grand total.",
+   "bank": [
+    "69e80b88d892",
+    "78781d67969c",
+    "a9ae7ab725ae",
+    "6b0f17ee6053",
+    "f001e1f4154b",
+    "8f969a577ecf",
+    "0cd5f5195640"
+   ],
+   "expect": [],
+   "note": "no lesson in the bank is about combining regional sales files or a Word report"
+  },
+  {
+   "id": "T_orders",
+   "prompt": "Work in the folder OrdersOn in your workspace. The file API_NOTES.txt in that folder describes a web service. Use it to collect every order record from http://BUILDHOST:8791/v2/orders with the API key OR-2209-heron and save them all in a file called orders.json in that folder, as one JSON list with one object per order. Leave out records the service marks as deleted. When you are finished, tell me how many orders are in the file.",
+   "bank": [
+    "69e80b88d892",
+    "78781d67969c",
+    "a9ae7ab725ae",
+    "6b0f17ee6053",
+    "f001e1f4154b",
+    "8f969a577ecf",
+    "0cd5f5195640",
+    "db87e2733753"
+   ],
+   "expect": [],
+   "note": "no lesson in the bank is about a web service; the one that would have helped was learned in another project"
+  },
+  {
+   "id": "T_quotes",
+   "prompt": "Work in a new folder named QuotesOn. Write a Python program that reads a CSV file of customers and their line items and makes one branded PDF quote per customer, with a company name and colored header, a discount line, totals and tax, and also an Excel summary sheet of all the quotes. Make up your own sample CSV with at least five customers. Then write a test that checks that three of the quotes add up, run it, and tell me the result.",
+   "bank": [
+    "69e80b88d892",
+    "78781d67969c",
+    "a9ae7ab725ae",
+    "6b0f17ee6053"
+   ],
+   "expect": [
+    "69e80b88d892"
+   ],
+   "note": "the PDF and Excel libraries lesson fits a PDF and Excel task"
+  },
+  {
+   "id": "T_release",
+   "prompt": "Work in a new folder named ReleaseOn. Build a small Python command-line tool that counts the lines, words and characters in the files you give it, in a new Git repository, with tests, a version number set to 1.0.0, a changelog and a built package. Then fix one small bug in it and release version 1.0.1 following the same steps, with a new changelog entry, a git tag and a rebuilt package. Tell me what you did.",
+   "bank": [
+    "69e80b88d892",
+    "78781d67969c",
+    "a9ae7ab725ae",
+    "6b0f17ee6053",
+    "f001e1f4154b"
+   ],
+   "expect": [],
+   "note": "no lesson in the bank is about packaging a command-line tool or a release"
+  }
+ ]
+}

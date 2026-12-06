@@ -1,0 +1,37 @@
+name = "aurora"
+version = "1.0.0"
+author = "Trigami"
+description = "A green-and-teal color theme for the window and the terminal. No code, only colors."
+api_version = 1
+permissions = ["theme"]
+
+[theme]
+label = "Aurora"
+
+[theme.dark]
+bg = "#0a1512"
+surface = "#0f1f1a"
+raised = "#152a23"
+sunken = "#07100d"
+line = "#24443a"
+line_soft = "#1a342c"
+text = "#e6f5ee"
+muted = "#a3c2b6"
+faint = "#86a698"
+accent = "#4fe3b0"
+accent_ink = "#7defc6"
+accent_soft = "#143a2d"
+
+[theme.light]
+bg = "#f1f8f5"
+surface = "#ffffff"
+raised = "#ffffff"
+sunken = "#e2efe9"
+line = "#c5dcd2"
+line_soft = "#dbebe4"
+text = "#0b1f18"
+muted = "#3f5e52"
+faint = "#4a6a5d"
+accent = "#0b7a58"
+accent_ink = "#0a6648"
+accent_soft = "#dcf3ea"

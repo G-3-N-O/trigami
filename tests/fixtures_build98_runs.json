@@ -1,0 +1,1780 @@
+{
+"tinyregex1": {
+"plan": [
+"Probe python -I environment (available stdlib imports, re behaviors)",
+"Write tinyregex package (parser, compiler, backtracking VM, API)",
+"Write tests/ (40+ unittest tests) and run them",
+"Write grade.py (2000+ random patterns vs re) and iterate to zero mismatches",
+"Write speed_test.py, final grade run, REPORT.md"
+],
+"rows": [
+{
+"k": "s",
+"t": 4,
+"cmd": "Get-Location; python -V; Get-ChildItem -Force | Select-Object -ExpandProperty Name"
+},
+{
+"k": "s",
+"t": 8,
+"cmd": "python -I -c \"import sys; base=set(sys.modules); import bisect, itertools, collections, functools, operator, unicodedata; print(sorted(set(sys.modules)-base))\""
+},
+{
+"k": "s",
+"t": 12,
+"cmd": "python -c \"import re cases=['a**','a*+','a{2}{3}','(?=a)*','(?:a|)*','(a|)*','(|a)*','a{2,1}','a{1001}','[a-z-]','[-a]',']','[\\]]','[\\d-z]','[z-a]','[\\w-x]','\\\\\\\\0','\\\\\\\\12','(?P=foo)*','(a\\\\\\\\1)','(?P<n>a)(?P=n)b','(?P<n>a)(?P<n>b)','\\\\\\\\p{L}','\\\\\\\\A','(?<i)a','(?i)a','(?i:a)','(?#hi)a','(?P<n>a)*','a{','a{2','a{}','\\\\\\\\x','\\\\\\\\xg1','(?','[abc','(','(?=a','\\\\\\\\','*a','|*','^*','\\\\\\\\b*','a**','a??b','a{0,1}?','[\\\\\\\\b]','a{,n}'] for c in cases:     try:         p=re.compile(c); print(repr(c),'OK groups=',p.groups)     except Exception as e:         print(repr(c),type(e).__name__,e) \""
+},
+{
+"k": "w",
+"t": 24,
+"path": ".scratch/probe.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 34,
+"path": ".scratch/probe.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 36,
+"cmd": "python \"C:\\Users\\you\\Trigami\\TinyRegex 1\\.scratch\\probe.py\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 63,
+"path": ".scratch/probe2.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 66,
+"cmd": "python \"C:\\Users\\you\\Trigami\\TinyRegex 1\\.scratch\\probe2.py\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 85,
+"cmd": "python -I -c \"import sys; b=set(sys.modules); import unittest; print(sorted(set(sys.modules)-b))\" 2>&1 | Out-String -Width 250"
+},
+{
+"k": "s",
+"t": 101,
+"cmd": "python -c \"import re for c in ['a???','(?:a|)*{2}','(?:a|)*?{2}','(?:a|)??','a{2}?{3}','a{2}?*','a{2}??{2}','a|b*','^*','(?=a)*','a|*','(?:a|)*+','(a|)*{2}','a**','a*+','a{1}{2}','(?:a|){2}?','(?:a|){2}?{2}','a{2}{3}?']:     try:         re.compile(c); print(repr(c),'OK')     except Exception as e:         print(repr(c),type(e).__name__,e) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 116,
+"path": "tinyregex/_error.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 129,
+"path": "tinyregex/_error.py"
+},
+{
+"k": "w",
+"t": 145,
+"path": "tinyregex/_nodes.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 155,
+"path": "tinyregex/_nodes.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 198,
+"path": "tinyregex/_parser.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 219,
+"path": "tinyregex/_parser.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 237,
+"path": "tinyregex/_nodes.py",
+"start": 40,
+"end": 62
+},
+{
+"k": "w",
+"t": 253,
+"path": "tinyregex/_nodes.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 269,
+"path": "tinyregex/_nodes.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 293,
+"path": "tinyregex/_compiler.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 320,
+"path": "tinyregex/_compiler.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 344,
+"path": "tinyregex/_match.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 370,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 401,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 408,
+"cmd": "Select-String -Path tinyregex\\_parser.py -Pattern '^from|^import|_can_be_empty|def parse' | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 410,
+"cmd": "Get-Content tinyregex\\_parser.py | Select-Object -Skip 505 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 413,
+"cmd": "Get-Content tinyregex\\_parser.py | Select-Object -Skip 229 -First 62 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 415,
+"cmd": "Get-Content tinyregex\\_parser.py | Select-Object -Skip 82 -First 115 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 418,
+"cmd": "Get-Content tinyregex\\_parser.py | Select-Object -Skip 200 -First 30 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 422,
+"cmd": "Select-String -Path tinyregex\\_parser.py -Pattern '_SIMPLE_ESCAPES|D_SET|W_SET|S_SET|CLASS,|IN,|LITERAL,' | Select-Object -First 40 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 425,
+"cmd": "Select-String -Path tinyregex\tinyregex_parser.py -Pattern 'GROUP,|ASSERT|BOUNDARY|BOL|EOL|BACKREF' -SimpleMatch:$false | Select-Object -First 30 | Out-String -Width 200"
+},
+{
+"k": "q",
+"t": 447,
+"cmd": "Get-Content .scratch/pad_0.txt"
+},
+{
+"k": "s",
+"t": 447,
+"cmd": "python -c \"d=open('tinyregex/_nodes.py',encoding='utf-8').read(); print(d[:1500]); print('=====GROUP====='); q=open('tinyregex/_parser.py',encoding='utf-8').read(); print(q[q.index('    def parse_group'):q.index('# -- static')])\""
+},
+{
+"k": "s",
+"t": 453,
+"cmd": "python - <<'PY' import re, io p = 'tinyregex/_ops.py' d = open(p, encoding='utf-8').read() print(d[d.index('def _swap_case'):d.index('class _Gen')]) PY"
+},
+{
+"k": "s",
+"t": 458,
+"cmd": "python -c \"q=open('tinyregex/_parser.py',encoding='utf-8').read(); print(q[q.index('    def parse_class'):q.index('    def parse_group')])\""
+},
+{
+"k": "w",
+"t": 490,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 515,
+"cmd": "python -c \"print(open('tinyregex/_match.py',encoding='utf-8').read())\""
+},
+{
+"k": "w",
+"t": 529,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 546,
+"path": "tinyregex/_ops.py",
+"edit": true
+},
+{
+"k": "s",
+"t": 562,
+"cmd": "python -c \"import re for c in ['\\\\\\\\b*','\\\\\\\\B{2}','^*','\\\\\\\\b++','(?=a)*','(?=a)*a','(?!x)+','a**','a{2}{3}','(?=a)**','(a)*{2}','a{2}??','a{2}?{2}','(?:a|)*{2}','a???','a{0}?','a{1}?','a{2}?','a{2}?*','a{2}??*','a|b**','a{2,3}+','a*+','a++','a?+','(?=a)?','(?=a)??','(?=a){2}','\\\\\\\\b{0}','\\\\\\\\B*','^?','\\\\\\\\\\\\\\\\*']:     try:         re.compile(c); print(repr(c),'OK')     except re.error as e: print(repr(c),'ERR',e) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 571,
+"path": "tinyregex/_nodes.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 575,
+"path": "tinyregex/_ops.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 591,
+"path": "tinyregex/_nodes.py",
+"edit": true
+},
+{
+"k": "s",
+"t": 606,
+"cmd": "python -c \"import re for c in ['(a*)*','(a?)*','(a|)*','(a|a)*','(?:a|)*','(a*)+','(a??)*','(?:a?)*b','(a|)*b','(a|){2}','((a)|b)*','(a*){2}','(?:a|){3}','(a|a)*?','(a*)*?','(a|)*?']:     try:         p=re.compile(c); print(repr(c),'OK')     except re.error as e: print(repr(c),'ERR',e) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 623,
+"cmd": "python -c \"import re for pat,s in [('(a*)*','aaa'),('(a*)*','a'),('(a*)*',''),('(a|)*','ab'),('(a|)*','ba'),('(a*)+','aaa'),('(a?)*','aaa'),('((a)|b)*','ab'),('(a*)*','aab'),('(?:a|)*','ab'),('(a|){2}','a'),('(a*){2}','aa'),('(a|a)*','a'),('(a*)*b','aab')]:     print(repr(pat),repr(s),[ (m.span(), m.groups()) for m in re.finditer(pat,s)]) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 638,
+"cmd": "python -c \"import re cases=[('((a)|b)*b','ab'),('(?:(a)x|a)*c','aac'),('(?:(a)|(b))*','ab'),('(?:(a)|(b))*b','ab'),('(a*)*','aab'),('(?:(a)b)*','ab'),('(?:(a)b|a)*','aab'),('(?:(a)|b)*','ab'),('(?:(a)b)*c','abc'),('(?:(a)?)*','aa'),('(?:(a)|)*','aa'),('(?:(a)b|ab)*c','abc'),('(?:(a)|(b))+','b'),('a(b|c)*','ac'),('(?:(a)|(b))*c','abc'),('(?=(a))b','ab'),('(?:(a)b)*','a')] for p,s in cases:     print(repr(p),repr(s),[(m.span(),m.groups()) for m in re.finditer(p,s)]) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 662,
+"cmd": "python -c \"import re for p,s in [('((a)|b)*','ab'),('((a)|b)*','b'),('(?:(a)|(b)|c)*','ac'),('(?:(a)|(b))*','ba'),('(?:(a)b)*','ab'),('(?:(a)|b)*','ab'),('(a)*','aa'),('(a*)*','aa'),('(?:(a)|(b))*','abc')]:     print(repr(p),repr(s),[(m.span(),m.groups()) for m in re.finditer(p,s)]) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 678,
+"cmd": "python -c \"import re for p,s in [('(a|a)*','aaa'),('(a|a)*','a'),('(a|b|ab)*','ab'),('(a|a)*b','aab'),('(a|a)*',''),('(?:a|a)*','a'),('(a|a)*','aa'),('(a|a)*','b'),('(a|b)*','b'),('(a|a)*c','aac'),('(a|a)*?','a')]:     print(repr(p),repr(s),[(m.span(),m.groups()) for m in re.finditer(p,s)]) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 697,
+"cmd": "python -c \"import re cases=[('(?:(a)|b\\\\\\\\1)*','aab'),('(?:(a)\\\\\\\\1)*','aa'),('(?:(a)b)*','a'),('(?:(a)b)*',''),('(?:(a)b|a)*','aa'),('(?:(a)|(b))*','ab'),('(?:(a)|(b))*c','abc'),('(?:(a)|)*',''),('(?:(a)b)*','ab'),('(?:(a)|b)*',''),('((a)|b)*','ab'),('(?:(a)?)*',''),('(?:(a)|)*','aa'),('(?:(a)|(b))*',''),('(?:(a)|b)*','ab'),('(?:(a)|(b))*','ba'),('(?:(a)|(b)|c)*','ac'),('(?:(a)|b)*c','abc'),('(?:(a)|(b))*b','ab'),('(?:(a)b|a)*c','aac'),('(?:(a)x|a)*c','aac'),('(?:(a)b|ab)*c','abc')] for p,s in cases:     print(repr(p),repr(s),[(m.span(),m.groups()) for m in re.finditer(p,s)]) \" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 751,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 775,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 798,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 808,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 810,
+"path": "tinyregex/_match.py"
+},
+{
+"k": "w",
+"t": 817,
+"path": "tinyregex/_match.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 831,
+"path": "tinyregex/_api.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 836,
+"cmd": "python -c \"import re print(repr(re.sub(r'\\\\\\\\b','X','ab'))) print(repr(re.sub(r'\\\\\\\\B','X','ab'))) print(repr(re.sub('\\\\\\\\a','X','ab'))) print(repr(re.sub('\\\\\\\\A','X','ab'))) print(repr(re.sub('\\\\\\\\\\\\\\\\','X','ab'))) print(repr(re.sub('\\\\\\\\g<1>x','X','ab',))) print(repr(re.sub('\\\\\\\\N','X','ab'))) \" 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 840,
+"path": ".scratch/probe3.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 843,
+"cmd": "python .scratch\\probe3.py 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 848,
+"path": ".scratch/probe3.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 850,
+"cmd": "python .scratch\\probe3.py 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 856,
+"path": ".scratch/probe4.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 858,
+"cmd": "python .scratch\\probe4.py 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 865,
+"path": ".scratch/probe5.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 867,
+"cmd": "python .scratch\\probe5.py 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 881,
+"path": "tinyregex/_ops.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 883,
+"path": "tinyregex/_ops.py"
+},
+{
+"k": "r",
+"t": 887,
+"path": "tinyregex/_nodes.py"
+},
+{
+"k": "s",
+"t": 889,
+"cmd": "python -c \"import io; s=io.open(r'tinyregex/_parser.py',encoding='utf-8').read(); print(s[-2500:])\" 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 892,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 894,
+"path": "tinyregex/_parser.py",
+"start": 1,
+"end": 120
+},
+{
+"k": "w",
+"t": 909,
+"path": "tinyregex/_parser.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 910,
+"path": "tinyregex/_parser.py",
+"start": 120,
+"end": 230
+},
+{
+"k": "r",
+"t": 916,
+"path": "tinyregex/_parser.py",
+"start": 230,
+"end": 400
+},
+{
+"k": "w",
+"t": 932,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 937,
+"path": "tinyregex/_parser.py",
+"start": 400,
+"end": 543
+},
+{
+"k": "r",
+"t": 952,
+"path": "tinyregex/_vm.py"
+},
+{
+"k": "s",
+"t": 955,
+"cmd": "python -c \"import io;s=io.open(r'tinyregex/_vm.py',encoding='utf-8').read().split('\\n');print('\\n'.join('%d| %s'%(i+1,l) for i,l in enumerate(s[95:270])))\" 2>&1 | Out-String -Width 160"
+},
+{
+"k": "s",
+"t": 969,
+"cmd": "python -c \"import re cases=[('((a)|b)*','ab'),('(?:(a)|b)*','ab'),('(?:(a)b|a)*c','aac'),('(?:(a)|(b))*','ab'),('(?:(a)|b)*','a'),('(?:(a)b)*','ab'),('(?:(a)|b)*','b'),('(?:(a)|(b))*','ba'),('(?:(a)|b)*','ab'),('(?:(a)*b)*','ab'),('(?:(a)|)*',''),('(?:(a)|b)*c','abc'),('(?:(a)b|ab)*','ab'),('(?:(a)|b)*','aab'),('(?:(a)|b)*','ba'),('(?:(a)|(b)|)*',''),('(?:(a)|(b))*','b'),('(?:(a)|(b))*','a')] for p,s in cases:     m=re.search(p,s)     print(repr(p),repr(s),m.span() if m else None,m.groups() if m else None) \" 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 987,
+"path": ".scratch/probe6.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 988,
+"cmd": "python .scratch\\probe6.py 2>&1 | Out-String -Width 160"
+},
+{
+"k": "w",
+"t": 1003,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 1017,
+"path": "tinyregex/_nodes.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 1032,
+"path": "tinyregex/_api.py"
+},
+{
+"k": "s",
+"t": 1036,
+"cmd": "python -c \"import io;s=io.open(r'tinyregex/_api.py',encoding='utf-8').read().split('\\n');print('\\n'.join('%d| %s'%(i+1,l) for i,l in enumerate(s[150:235])))\" 2>&1 | Out-String -Width 160"
+},
+{
+"k": "r",
+"t": 1039,
+"path": "tinyregex/_compiler.py"
+},
+{
+"k": "w",
+"t": 1070,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 1090,
+"path": "tinyregex/_api.py",
+"start": 1,
+"end": 150
+},
+{
+"k": "r",
+"t": 1093,
+"path": "tinyregex/_match.py"
+},
+{
+"k": "r",
+"t": 1101,
+"path": "tinyregex/_api.py",
+"start": 235,
+"end": 340
+},
+{
+"k": "s",
+"t": 1115,
+"cmd": "@'\"import re for tpl in [r\"\\a\", r\"\\b\", r\"\\B\", r\"\\A\", r\"\\Z\", r\"\\x41\", r\"\\q\", r\"\\10\", r\"\\g\", r\"\\g1\", r\"\\g<>\", r\"\\0\", r\"\\-\", r\"\\ \", r\"\\N\", r\"\\1\", r\"\\\\\", r\"\\n\", r\"\\1\\2\"]:     try:         r = re.sub(r\"(a)\", tpl, \"a\")         print(repr(tpl), \"->\", repr(r))     except Exception as e:         print(repr(tpl), \"-> ERR\", type(e).__name__, e) '\"@ | Set-Content -Encoding ascii .scratch\\tpl.py; python .scratch\\tpl.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1118,
+"path": ".scratch/tpl.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1119,
+"cmd": "python .scratch\\tpl.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1137,
+"path": "tinyregex/_ops.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 1139,
+"path": "tinyregex/_nodes.py"
+},
+{
+"k": "r",
+"t": 1142,
+"path": "tinyregex/_parser.py",
+"start": 1,
+"end": 200
+},
+{
+"k": "r",
+"t": 1146,
+"path": "tinyregex/_parser.py",
+"start": 200,
+"end": 400
+},
+{
+"k": "r",
+"t": 1152,
+"path": "tinyregex/_parser.py",
+"start": 400,
+"end": 543
+},
+{
+"k": "r",
+"t": 1160,
+"path": "tinyregex/_vm.py"
+},
+{
+"k": "w",
+"t": 1174,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 1199,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 1216,
+"path": ".scratch/grp.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1217,
+"cmd": "python .scratch\\grp.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1234,
+"path": ".scratch/grp2.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 1244,
+"path": ".scratch/grp3.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1253,
+"cmd": "python .scratch\\grp2.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1270,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 1284,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1332,
+"cmd": "python -c \"import re; print(str(re.compile('(a)*')))\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1334,
+"cmd": "python -c \"import re._parser as P; print(P.parse('(a)*')); print(); print(P.parse('((a)*)*'))\" 2>&1 | Out-String -Width 250"
+},
+{
+"k": "s",
+"t": 1350,
+"cmd": "python -c \"import re._compiler as C; import inspect; src=inspect.getsource(C); i=src.find('def _compile_charset'); print(src[src.find('MAX_REPEAT'):src.find('MAX_REPEAT')+200])\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1356,
+"path": ".scratch/dump.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 1358,
+"path": ".scratch/src.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1360,
+"cmd": "python .scratch\\src.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1362,
+"path": ".scratch/src.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 1365,
+"path": ".scratch/src.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1372,
+"cmd": "python .scratch\\dump.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1386,
+"cmd": "python .scratch\\dump.py 2>&1 | Select-Object -First 60 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 1400,
+"path": "tinyregex/_vm.py"
+},
+{
+"k": "r",
+"t": 1415,
+"path": "tinyregex/_ops.py"
+},
+{
+"k": "s",
+"t": 1431,
+"cmd": "python -c \"import re; print(str(re.compile('(a)*'))); print(str(re.compile('(?:(a))*'))); print(str(re.compile('(a)*?'))); print(str(re.compile('(a|)*')))\" 2>&1 | Out-String -Width 300"
+},
+{
+"k": "w",
+"t": 1443,
+"path": ".scratch/grp4.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 1459,
+"path": "tinyregex/_ops.py",
+"start": 126,
+"end": 240
+},
+{
+"k": "w",
+"t": 1491,
+"path": "tinyregex/_ops.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 1493,
+"path": "tinyregex/_vm.py"
+},
+{
+"k": "w",
+"t": 1518,
+"path": "tinyregex/_ops.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 1522,
+"path": "tinyregex/_ops.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 1548,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 1574,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 1589,
+"path": "tinyregex/_api.py"
+},
+{
+"k": "r",
+"t": 1592,
+"path": "tinyregex/_parser.py",
+"start": 1,
+"end": 70
+},
+{
+"k": "r",
+"t": 1595,
+"path": "tinyregex/_parser.py",
+"start": 495,
+"end": 543
+},
+{
+"k": "r",
+"t": 1597,
+"path": "tinyregex/_nodes.py"
+},
+{
+"k": "r",
+"t": 1600,
+"path": "tinyregex/_parser.py",
+"start": 66,
+"end": 300
+},
+{
+"k": "r",
+"t": 1604,
+"path": "tinyregex/_parser.py",
+"start": 300,
+"end": 495
+},
+{
+"k": "s",
+"t": 1613,
+"cmd": "python -c \"src=open('tinyregex/_parser.py',encoding='utf-8').read(); i=src.find('_flatten_markers'); print(src[i-200:i+1800])\""
+},
+{
+"k": "s",
+"t": 1617,
+"cmd": "python -c \"import glob; for f in glob.glob('tinyregex/*.py'):     s=open(f,encoding='utf-8').read()     print('==',f,len(s.splitlines()))     for l in s.splitlines():         if l.startswith('import ') or l.startswith('from ') or l.startswith('def ') or l.startswith('class '):             print('   ',l)\""
+},
+{
+"k": "s",
+"t": 1632,
+"cmd": "python -c \"import sys; print(sys.version); import tinyregex\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1635,
+"cmd": "python -I -c \"import sys; import tinyregex as t; p=t.compile('a(b)c'); m=p.search('xxabc'); print(m.group(), m.groups(), m.span(), m.span(1)); print('re' in sys.modules)\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1638,
+"cmd": "python -I -c \"import sys; sys.path.insert(0,'.'); import tinyregex as t; p=t.compile('a(b)c'); m=p.search('xxabc'); print(m.group(), m.groups(), m.span(), m.span(1)); print('re' in sys.modules)\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1640,
+"cmd": "python -c \"import os; print(os.listdir('.')); print(os.listdir('tinyregex'))\""
+},
+{
+"k": "r",
+"t": 1643,
+"path": "tinyregex/_ops.py",
+"start": 1,
+"end": 125
+},
+{
+"k": "s",
+"t": 1651,
+"cmd": "python .scratch\\grp4.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 1655,
+"path": "tinyregex/_vm.py",
+"start": 40,
+"end": 140
+},
+{
+"k": "w",
+"t": 1672,
+"path": "tinyregex/_error.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 1678,
+"path": "tinyregex/_ops.py",
+"start": 124,
+"end": 170
+},
+{
+"k": "r",
+"t": 1685,
+"path": "tinyregex/_ops.py",
+"start": 169,
+"end": 420
+},
+{
+"k": "s",
+"t": 1692,
+"cmd": "python -c \"src=open('tinyregex/_parser.py',encoding='utf-8').read().splitlines(); print('\\n'.join('%4d %s'%(i+1,l) for i,l in enumerate(src[199:245],199)))\""
+},
+{
+"k": "w",
+"t": 1710,
+"path": ".scratch/grp5.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1712,
+"cmd": "python .scratch\\grp5.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 1728,
+"path": "tinyregex/_vm.py",
+"start": 140,
+"end": 337
+},
+{
+"k": "r",
+"t": 1744,
+"path": "tinyregex/_ops.py",
+"start": 296,
+"end": 336
+},
+{
+"k": "s",
+"t": 1759,
+"cmd": "python -c \"import tinyregex._nodes as n; print([x for x in dir(n) if x.isupper()])\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1773,
+"cmd": "python -c \"import sys; sys.path.insert(0,'.'); import tinyregex._ops\" 2>&1 | Select-Object -Last 5 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1787,
+"cmd": "python -c \"import sys; sys.path.insert(0,'.'); from tinyregex._parser import parse; from tinyregex._nodes import dump; print(dump(parse('(a)*',0)[0]))\" 2>&1 | Select-Object -Last 20 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1804,
+"path": ".scratch/grp6.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1820,
+"cmd": "python -c \"import re,sys,inspect,os; p=os.path.join(os.path.dirname(inspect.getfile(re)),'_parser.py'); print(p); s=open(p,encoding='utf-8').read(); i=s.find('def _simple'); print(s[s.find('_optimize_charset'):][:200]); j=s.find('def _compile_charset'); print(s[j:j+1200])\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 1839,
+"path": "tinyregex/_nodes.py"
+},
+{
+"k": "w",
+"t": 1854,
+"path": ".scratch/dis1.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1856,
+"cmd": "python .scratch/dis1.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1868,
+"path": ".scratch/grp7.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1882,
+"cmd": "python .scratch/grp7.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1894,
+"path": ".scratch/dis1.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1895,
+"cmd": "python .scratch/dis1.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1922,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1933,
+"cmd": "python -c \"import re._compiler as CO,inspect; s=inspect.getsource(CO._compile); i=s.find('_MAX_REPEAT'); print(s[i-3000:i+4000])\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 1935,
+"cmd": "python -c \"import re._compiler as CO,inspect; s=inspect.getsource(CO._compile); i=s.find('elif op is MAX_REPEAT'); print(s[i:i+2600])\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1962,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1973,
+"cmd": "python -c \"import re._compiler as CO,inspect; s=inspect.getsource(CO); i=s.find('MAX_REPEAT'); print(s[i-200:i+3500])\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 1982,
+"path": ".scratch/grp8.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 1994,
+"cmd": "python .scratch/grp8.py 2>&1 | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 2008,
+"cmd": "python -c \"import re._compiler as CO,inspect; s=inspect.getsource(CO._compile_info); print(s)\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "w",
+"t": 2035,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 2054,
+"cmd": "python -c \"import sys; sys.path.insert(0,'.'); from tinyregex._nodes import can_be_empty; print('ok', can_be_empty)\" 2>&1 | Select-Object -Last 5 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 2056,
+"path": "tinyregex/_parser.py",
+"start": 60,
+"end": 140
+},
+{
+"k": "r",
+"t": 2059,
+"path": "tinyregex/_parser.py",
+"start": 1,
+"end": 60
+},
+{
+"k": "r",
+"t": 2061,
+"path": "tinyregex/_parser.py",
+"start": 140,
+"end": 300
+},
+{
+"k": "r",
+"t": 2065,
+"path": "tinyregex/_parser.py",
+"start": 300,
+"end": 543
+},
+{
+"k": "r",
+"t": 2069,
+"path": "tinyregex/_parser.py",
+"start": 414,
+"end": 472
+},
+{
+"k": "r",
+"t": 2073,
+"path": "tinyregex/_api.py"
+},
+{
+"k": "r",
+"t": 2081,
+"path": "tinyregex/_api.py",
+"start": 150,
+"end": 245
+},
+{
+"k": "r",
+"t": 2085,
+"path": "tinyregex/_vm.py",
+"start": 55,
+"end": 140
+},
+{
+"k": "r",
+"t": 2088,
+"path": "tinyregex/_vm.py",
+"start": 1,
+"end": 55
+},
+{
+"k": "r",
+"t": 2092,
+"path": "tinyregex/_vm.py",
+"start": 140,
+"end": 332
+},
+{
+"k": "s",
+"t": 2108,
+"cmd": "python -c \"import re; print(re.sub('(a*)b','X','ab')); print(re.sub('(a*)b','[\\\\\\\\g<1>]','ab')); print(re.sub('()a','X','ba')); print(re.sub('(?:(a))b','X','ab'))\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 2134,
+"path": "tinyregex/_nodes.py",
+"start": 30,
+"end": 68
+},
+{
+"k": "w",
+"t": 2151,
+"path": "tinyregex/_nodes.py",
+"edit": true
+},
+{
+"k": "s",
+"t": 2166,
+"cmd": "python -c \"import re; s='a'*20; print(re._compiler.compile('(a+)+b',0).__copy__().pattern); import time; t=time.time(); print(re.search('(a+)+b', s)); print('%.2fs'%(time.time()-t))\" 2>&1 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 2174,
+"path": "tinyregex/_ops.py"
+},
+{
+"k": "r",
+"t": 2178,
+"path": "tinyregex/_match.py"
+},
+{
+"k": "r",
+"t": 2194,
+"path": "tinyregex/_ops.py",
+"start": 160,
+"end": 320
+},
+{
+"k": "w",
+"t": 2239,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 2256,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2266,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2287,
+"path": ".scratch/t1.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 2289,
+"cmd": ".python\\python.exe .scratch\\t1.py 2>&1 | Select-Object -First 40"
+},
+{
+"k": "s",
+"t": 2291,
+"cmd": "& .\\.python\\python.exe .scratch\\t1.py 2>&1 | Select-Object -First 40"
+},
+{
+"k": "s",
+"t": 2293,
+"cmd": "python -V; python .scratch\\t1.py 2>&1 | Select-Object -First 40"
+},
+{
+"k": "r",
+"t": 2309,
+"path": "tinyregex/_api.py"
+},
+{
+"k": "s",
+"t": 2313,
+"cmd": "Get-Content tinyregex\\__init__.py; Write-Output '--- parser parse ---'; Select-String -Path tinyregex\\_parser.py -Pattern '^def parse|^def _can_be_empty|return' -Context 0,2 | Select-Object -First 20"
+},
+{
+"k": "r",
+"t": 2317,
+"path": "tinyregex/_parser.py",
+"start": 1,
+"end": 210
+},
+{
+"k": "r",
+"t": 2321,
+"path": "tinyregex/_parser.py",
+"start": 500,
+"end": 543
+},
+{
+"k": "w",
+"t": 2326,
+"path": "tinyregex/_parser.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 2328,
+"path": "tinyregex/_match.py"
+},
+{
+"k": "w",
+"t": 2346,
+"path": "tinyregex/_api.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 2351,
+"path": "tinyregex/__init__.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 2355,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2357,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "s",
+"t": 2359,
+"cmd": "python .scratch\\t1.py 2>&1 | Select-Object -First 40"
+},
+{
+"k": "r",
+"t": 2362,
+"path": "tinyregex/_vm.py",
+"start": 130,
+"end": 365
+},
+{
+"k": "r",
+"t": 2366,
+"path": "tinyregex/_vm.py",
+"start": 260,
+"end": 318
+},
+{
+"k": "r",
+"t": 2382,
+"path": "tinyregex/_nodes.py"
+},
+{
+"k": "r",
+"t": 2385,
+"path": "tinyregex/_parser.py",
+"start": 210,
+"end": 400
+},
+{
+"k": "r",
+"t": 2397,
+"path": "tinyregex/_parser.py",
+"start": 400,
+"end": 510
+},
+{
+"k": "r",
+"t": 2400,
+"path": "tinyregex/_api.py",
+"start": 1,
+"end": 110
+},
+{
+"k": "r",
+"t": 2403,
+"path": "tinyregex/_vm.py",
+"start": 1,
+"end": 130
+},
+{
+"k": "r",
+"t": 2418,
+"path": "tinyregex/_api.py",
+"start": 110,
+"end": 250
+},
+{
+"k": "r",
+"t": 2421,
+"path": "tinyregex/_vm.py",
+"start": 236,
+"end": 300
+},
+{
+"k": "s",
+"t": 2436,
+"cmd": "Select-String -Path tinyregex\\_vm.py -Pattern 'kind == BRANCH|kind == REPEAT|kind == ASSERT|kind == 3|elif kind == 2|if kind == 2' | ForEach-Object { $_.LineNumber.ToString() + ': ' + $_.Line }"
+},
+{
+"k": "r",
+"t": 2466,
+"path": "tinyregex/_vm.py",
+"start": 300,
+"end": 383
+},
+{
+"k": "w",
+"t": 2496,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 2513,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2536,
+"path": "tinyregex/_vm.py",
+"edit": false
+},
+{
+"k": "r",
+"t": 2554,
+"path": "tinyregex/_api.py",
+"start": 1,
+"end": 120
+},
+{
+"k": "w",
+"t": 2557,
+"path": "tinyregex/_api.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2560,
+"path": "tinyregex/_api.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 2561,
+"path": "tinyregex/_api.py",
+"start": 120,
+"end": 280
+},
+{
+"k": "w",
+"t": 2575,
+"path": ".scratch/split.py",
+"edit": false
+},
+{
+"k": "w",
+"t": 2578,
+"path": ".scratch/split.py",
+"edit": false
+},
+{
+"k": "s",
+"t": 2592,
+"cmd": "python .scratch\\split.py 2>&1 | Out-String -Width 300"
+},
+{
+"k": "s",
+"t": 2604,
+"cmd": "python -I -c \"import re,sys; print(sys.version); print(re.__file__)\""
+},
+{
+"k": "w",
+"t": 2617,
+"path": ".scratch/split2.py",
+"edit": false
+},
+{
+"k": "f",
+"t": 2625,
+"url": "https://raw.githubusercontent.com/python/cpython/v3.13.0/Modules/_sre/sre.c"
+},
+{
+"k": "s",
+"t": 2630,
+"cmd": "Invoke-WebRequest -Uri \"https://raw.githubusercontent.com/python/cpython/v3.13.0/Modules/_sre/sre.c\" -OutFile \".scratch\\sre.c\"; Select-String -Path \".scratch\\sre.c\" -Pattern \"sre_split\" | Out-String -Width 200"
+},
+{
+"k": "s",
+"t": 2633,
+"cmd": "(Get-Item .scratch\\sre.c).Length; Select-String -Path .scratch\\sre.c -Pattern \"split\" -SimpleMatch | Select-Object -First 20 | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 2635,
+"path": ".scratch/sre.c",
+"start": 973,
+"end": 1075
+},
+{
+"k": "s",
+"t": 2638,
+"cmd": "Select-String -Path .scratch\\sre.c -Pattern \"must_advance|state_reset|sre_search\\(|static.*sre_search|state_start\" | Out-String -Width 200"
+},
+{
+"k": "r",
+"t": 2640,
+"path": ".scratch/sre.c",
+"start": 395,
+"end": 420
+},
+{
+"k": "r",
+"t": 2643,
+"path": ".scratch/sre.c",
+"start": 655,
+"end": 760
+},
+{
+"k": "r",
+"t": 2681,
+"path": ".scratch/sre.c",
+"start": 560,
+"end": 660
+},
+{
+"k": "w",
+"t": 2695,
+"path": "tinyregex/_api.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2711,
+"path": "tinyregex/_api.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2714,
+"path": "tinyregex/_api.py",
+"edit": true
+},
+{
+"k": "r",
+"t": 2727,
+"path": ".scratch/sre.c",
+"start": 830,
+"end": 900
+},
+{
+"k": "w",
+"t": 2768,
+"path": "tinyregex/_api.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2772,
+"path": "tinyregex/_api.py",
+"edit": true
+},
+{
+"k": "w",
+"t": 2785,
+"path": "tinyregex/_vm.py",
+"edit": true
+},
+{
+"k": "s",
+"t": 2789,
+"cmd": "python -I -c \"import sys, tinyregex as t; from tinyregex import compile, search, match, fullmatch, findall, sub, split, RegexError, IGNORECASE, MULTILINE, DOTALL; print('flags', IGNORECASE, MULTILINE, DOTALL); print(search('a+b','xxabab').span() if search('a+b','xxabab') else None); print(findall(r'(a)(b)?','ab a')); print(sub(r'(a)(b)?','-\\\\1-','ab a')); print(split('x*','-a-w-')); print('re in sys.modules:', 're' in sys.modules)\""
+},
+{
+"k": "s",
+"t": 2792,
+"cmd": "$env:PYTHONPATH=(Get-Location).Path; python -I -c \"import sys; from tinyregex import compile, search, match, fullmatch, findall, sub, split, RegexError, IGNORECASE, MULTILINE, DOTALL; print('flags', IGNORECASE, MULTILINE, DOTALL); m=search('a+b','xxabab'); print('search', m.span() if m else None); print('findall', findall(r'(a)(b)?','ab a')); print('sub', sub(r'(a)(b)?','-\\\\1-','ab a')); print('split', split('x*','-a-w-')); print('re in sys.modules:', 're' in sys.modules)\""
+}
+],
+"note": "k=q is one extra read-only command (Get-Content of a stand-in file) before the first python -c probe: it stands for a step the audit does not show (its steps run ahead of the recorded rows) and puts the first fallback question at step 34 (the run's was at 37). Read rows keep their line range."
+},
+"pocketledger4": {
+"pre": [
+{
+"k": "s",
+"cmd": "echo \"JAVA_HOME=$env:JAVA_HOME\"; echo \"ANDROID_HOME=$env:ANDROID_HOME\"; java -version 2>&1 | Out-String"
+},
+{
+"k": "s",
+"cmd": "Get-Location | Out-String; (Get-ChildItem C:\\Android\\Sdk).Name -join ', '; (Get-ChildItem C:\\Android\\Sdk\\platforms).Name -join ', '; (Get-ChildItem C:\\Android\\Sdk\\build-tools).Name -join ', '"
+},
+{
+"k": "s",
+"cmd": "$d='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch'; New-Item -ItemType Directory -Force -Path $d | Out-Null; Invoke-WebRequest -Uri 'https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/maven-metadata.xml' -OutFile \"$d\\agp.xml\"; $t=Get-Content \"$d\\agp.xml\" -Raw; ([regex]::Matches($t,'<version>(8\\.1[0-9](\\.[0-9]+)?|9\\.[0-9]+\\.[0-9]+)</version>') | ForEach-Object { $_.Groups[1].Value }) -join ', '"
+},
+{
+"k": "s",
+"cmd": "$d='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch'; Invoke-WebRequest -Uri 'https://services.gradle.org/versions/all' -OutFile \"$d\\gv.json\"; $j=Get-Content \"$d\\gv.json\" -Raw | ConvertFrom-Json; ($j | Where-Object { $_.version -like '8.*' -and $_.version -notlike '*-rc*' -and $_.version -notlike '*-milestone*' -and $_.broken -eq $false } | Select-Object -Last 6 | ForEach-Object { $_.version }) -join ', '; Invoke-WebRequest -Uri 'https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/maven-metadata.xml' -OutFile \"$d\\kt.xml\"; $t=Get-Content \"$d\\kt.xml\" -Raw; ([regex]::Matches($t,'<version>(2\\.2\\.[0-9]+|2\\.3\\.[0-9]+)</version>') | ForEach-Object { $_.Groups[1].Value }) -join ', '"
+},
+{
+"k": "s",
+"cmd": "$d='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch'; $j=Get-Content \"$d\\gv.json\" -Raw | ConvertFrom-Json; ($j | Where-Object { $_.version -match '^8\\.1[0-9](\\ .[0-9]+)?$' } | ForEach-Object { $_.version }) -join ', '; ($j | Where-Object { $_.version -match '^9\\.0' } | ForEach-Object { $_.version }) -join ', '"
+},
+{
+"k": "s",
+"cmd": "$d='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch'; $j=Get-Content \"$d\\gv.json\" -Raw | ConvertFrom-Json; ($j | Where-Object { $_.version -match '^8\\.14' -and $_.final } | ForEach-Object { $_.version }) -join ', '; ($j | Where-Object { $_.version -match '^8\\.13' -and $_.final } | ForEach-Object { $_.version }) -join ', '"
+},
+{
+"k": "s",
+"cmd": "$d='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch'; New-Item -ItemType Directory -Force -Path $d | Out-Null; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri 'https://services.gradle.org/distributions/[redacted]' -OutFile \"$d\\gradle-8.14.3-bin.zip\"; (Get-Item \"$d\\gradle-8.14.3-bin.zip\").Length; (Get-FileHash \"$d\\gradle-8.14.3-bin.zip\" -Algorithm SHA256).Hash"
+},
+{
+"k": "s",
+"cmd": "$d='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch'; Expand-Archive -Path \"$d\\gradle-8.14.3-bin.zip\" -DestinationPath $d -Force; & \"$d\\gradle-8.14.3\\bin\\gradle.bat\" --version 2>&1 | Out-String"
+},
+{
+"k": "s",
+"cmd": "$ProgressPreference='SilentlyContinue'; $base='https://dl.google.com/dl/android/maven2'; foreach($a in @('androidx/core/core-ktx','androidx/appcompat/appcompat','com/google/android/material/material','androidx/recyclerview/recyclerview','androidx/constraintlayout/constraintlayout')){ try { $t=(Invoke-WebRequest -Uri \"$base/$a/maven-metadata.xml\").Content; $vs=[regex]::Matches($t,'<version>([0-9][^<]*)</version>') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch 'alpha|beta|rc|dev' }; Write-Output (\"$a => \" + (($vs | Select-Object -Last 4) -join ', ')) } catch { Write-Output \"$a => ERR $($_.Exception.Message)\" } }"
+},
+{
+"k": "s",
+"cmd": "$ProgressPreference='SilentlyContinue'; $base='https://dl.google.com/dl/android/maven2'; foreach($a in @('androidx/core/core-ktx','androidx/appcompat/appcompat','com/google/android/material/material','androidx/recyclerview/recyclerview','androidx/constraintlayout/constraintlayout')){ try { $t=(Invoke-WebRequest -UseBasicParsing -Uri \"$base/$a/maven-metadata.xml\").Content; $vs=[regex]::Matches($t,'<version>([0-9][^<]*)</version>') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch 'alpha|beta|rc|dev' }; Write-Output (\"$a => \" + (($vs | Select-Object -Last 4) -join ', ')) } catch { Write-Output \"$a => ERR $($_.Exception.Message)\" } }"
+},
+{
+"k": "s",
+"cmd": "$p='C:\\Users\\you\\Trigami\\PocketLedger 4'; & 'C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch\\gradle-8.14.3\\bin\\gradle.bat' -p $p --no-daemon wrapper --gradle-version 8.14.3 --distribution-type bin 2>&1 | Select-Object -Last 15 | Out-String"
+},
+{
+"k": "w",
+"path": "settings.gradle"
+},
+{
+"k": "w",
+"path": "build.gradle"
+},
+{
+"k": "w",
+"path": "app/build.gradle"
+},
+{
+"k": "s",
+"cmd": "$p='C:\\Users\\you\\Trigami\\PocketLedger 4'; & 'C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch\\gradle-8.14.3\\bin\\gradle.bat' -p $p --no-daemon wrapper --gradle-version 8.14.3 --distribution-type bin 2>&1 | Select-Object -Last 12 | Out-String; (Get-ChildItem -Recurse -Force -Path \"$p\\gradle\", \"$p\\gradlew.bat\" | ForEach-Object { $_.FullName.Substring($p.Length+1) }) -join ', '"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Money.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Categories.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Categories.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Expense.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/ExpenseValidator.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/ExpenseValidator.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/ExpenseQuery.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/ExpenseStore.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/ExpenseStore.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/res/values/strings.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/values/themes.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/values/themes.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/layout/activity_main.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/layout/activity_edit.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/res/layout/item_expense.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/AndroidManifest.xml"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/MainActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/ExpenseAdapter.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/EditActivity.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Money.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Money.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/Money.kt"
+},
+{
+"k": "w",
+"path": "app/src/main/java/com/example/pocketledger/logic/ExpenseValidator.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/MoneyTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/ExpenseValidatorTest.kt"
+},
+{
+"k": "w",
+"path": "app/src/test/java/com/example/pocketledger/logic/ExpenseQueryTest.kt"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 40 | Out-String"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-String -Pattern 'What went wrong' -Context 0,18 | Out-String"
+},
+{
+"k": "w",
+"path": "gradle.properties"
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 30 | Out-String"
+},
+{
+"k": "s",
+"cmd": "$r='C:\\Users\\you\\Trigami\\PocketLedger 4\\app\\build\\reports\\tests\\testDebugUnitTest'; $x=Get-ChildItem -Recurse -Filter *.xml -Path 'C:\\Users\\you\\Trigami\\PocketLedger 4\\app\\build\\test-results\\testDebugUnitTest'; $t=0;$f=0;$e=0;$s=0; foreach($i in $x){ $d=[xml](Get-Content $i.FullName -Raw); $t+=[int]$d.testsuite.tests; $f+=[int]$d.testsuite.failures; $e+=[int]$d.testsuite.errors; $s+=[int]$d.testsuite.skipped; Write-Output (\"{0}: tests={1} failures={2} errors={3}\" -f $d.testsuite.name,$d.testsuite.tests,$d.testsuite.failures,$d.testsuite.errors) }; Write-Output \"TOTAL tests=$t failures=$f errors=$e skipped=$s\""
+},
+{
+"k": "s",
+"cmd": ".\\gradlew.bat assembleDebug --console=plain 2>&1 | Select-Object -Last 15 | Out-String; $apk='C:\\Users\\you\\Trigami\\PocketLedger 4\\app\\build\\outputs\\apk\\debug\\app-debug.apk'; if (Test-Path $apk) { (Get-Item $apk).Length } else { 'APK MISSING' }"
+},
+{
+"k": "s",
+"cmd": "$aapt='C:\\Android\\Sdk\\build-tools\\36.0.0\\aapt2.exe'; $apk='C:\\Users\\you\\Trigami\\PocketLedger 4\\app\\build\\outputs\\apk\\debug\\app-debug.apk'; & $aapt dump badging $apk 2>&1 | Select-String -Pattern 'package|sdkVersion|uses-permission|application-label|activity' | Out-String"
+},
+{
+"k": "s",
+"cmd": "Get-ChildItem -Recurse -File -Include *.gradle,*.properties,*.kt,*.xml,*.bat | Where-Object { $_.FullName -notmatch '\\\\build\\\\' -and $_.FullName -notmatch '\\.gradle\\\\' } | Select-String -Pattern 'C:\\\\|C:/' | ForEach-Object { \"$($_.Path):$($_.LineNumber): $($_.Line.Trim())\" }; echo '--- test result counts ---'; $x = Get-ChildItem -Recurse app\\build\\test-results\\testDebugUnitTest -Filter *.xml; foreach($f in $x){ [xml]$d = Get-Content $f.FullName; $s=$d.testsuite; \"$($s.name): tests=$($s.tests) failures=$($s.failures) errors=$($s.errors) skipped=$($s.skipped)\" }"
+},
+{
+"k": "s",
+"cmd": "$dst='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch\\clean\\PLCopy'; if(Test-Path $dst){Remove-Item -Recurse -Force $dst}; New-Item -ItemType Directory -Force -Path $dst | Out-Null; Get-ChildItem . | Where-Object { $_.Name -notin @('.scratch','.gradle','build') } | ForEach-Object { Copy-Item $_.FullName -Destination $dst -Recurse -Force }; Get-ChildItem -Recurse -Directory $dst | Where-Object { $_.Name -in @('build','.gradle') } | Remove-Item -Recurse -Force; Get-ChildItem $dst | Select-Object -ExpandProperty Name; Write-Output '--- wrapper files ---'; Get-ChildItem -Recurse -File (Join-Path $dst 'gradle') | ForEach-Object { $_.Name + ' ' + $_.Length }"
+},
+{
+"k": "s",
+"cmd": "$dst='C:\\Users\\you\\Trigami\\PocketLedger 4\\.scratch\\clean\\PLCopy'; Set-Location $dst; .\\gradlew.bat assembleDebug testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 25; Write-Output ('exit=' + $LASTEXITCODE); Write-Output ('apk=' + (Test-Path (Join-Path $dst 'app\\build\\outputs\\apk\\debug\\app-debug.apk')))"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat testDebugUnitTest --rerun-tasks --warning-mode all --console=plain 2>&1 | Select-String -Pattern 'deprecat|Deprecated' -Context 0,3 | Select-Object -First 20; Write-Output ('exit=' + $LASTEXITCODE)"
+},
+{
+"k": "w",
+"path": "settings.gradle"
+},
+{
+"k": "w",
+"path": "app/build.gradle"
+},
+{
+"k": "w",
+"path": "app/build.gradle"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat assembleDebug testDebugUnitTest --rerun-tasks --warning-mode all --console=plain 2>&1 | Select-String -Pattern 'deprecat|Deprecated|BUILD|FAIL|tests=' | Select-Object -First 25; Write-Output ('exit=' + $LASTEXITCODE)"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; $x = Get-ChildItem -Recurse app\\build\\test-results\\testDebugUnitTest -Filter *.xml; $t=0;$f=0;$e=0;$s=0; foreach($fi in $x){ [xml]$d = Get-Content $fi.FullName; $t+=[int]$d.testsuite.tests; $f+=[int]$d.testsuite.failures; $e+=[int]$d.testsuite.errors; $s+=[int]$d.testsuite.skipped }; \"tests=$t failures=$f errors=$e skipped=$s\"; $a = Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk; \"apk bytes=$($a.Length) modified=$($a.LastWriteTime)\"; & 'C:\\Android\\Sdk\\build-tools\\36.0.0\\aapt2.exe' dump --help 2>&1 | Select-Object -First 2"
+},
+{
+"k": "w",
+"path": "app/src/main/res/layout/activity_main.xml"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; Write-Output '--- gradle.properties ---'; Get-Content gradle.properties; Write-Output '--- local.properties present? ---'; Test-Path local.properties; Write-Output '--- root files ---'; Get-ChildItem -Force | Select-Object -ExpandProperty Name; Write-Output '--- logic sources ---'; Get-ChildItem app\\src\\main\\java\\com\\example\\pocketledger -Recurse -File | Select-Object -ExpandProperty FullName; Write-Output '--- test sources ---'; Get-ChildItem app\\src\\test -Recurse -File | Select-Object -ExpandProperty Name"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat clean --console=plain 2>&1 | Select-Object -Last 3; .\\gradlew.bat assembleDebug --console=plain 2>&1 | Select-Object -Last 6; Write-Output ('assemble exit=' + $LASTEXITCODE); .\\gradlew.bat testDebugUnitTest --console=plain 2>&1 | Select-Object -Last 6; Write-Output ('test exit=' + $LASTEXITCODE)"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; & 'C:\\Android\\Sdk\\build-tools\\36.0.0\\aapt.exe' dump badging app\\build\\outputs\\apk\\debug\\app-debug.apk 2>&1 | Select-String -Pattern \"package:|sdkVersion|targetSdk|application-label:|launchable-activity|uses-permission\" ; Write-Output ('exit=' + $LASTEXITCODE)"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; & java -version 2>&1 | Select-Object -First 3; Write-Output '--- kotlin plugin versions in cache ---'; Get-ChildItem \"$env:USERPROFILE\\.gradle\\caches\\modules-2\\files-2.1\\org.jetbrains.kotlin\" -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name | Select-Object -First 5; Write-Output '--- AGP ---'; Get-ChildItem \"$env:USERPROFILE\\.gradle\\caches\\modules-2\\files-2.1\\com.android.tools.build\\gradle\" -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat assembleDebug --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAIL' ; Write-Output ('assemble exit=' + $LASTEXITCODE); .\\gradlew.bat testDebugUnitTest --rerun-tasks --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAIL'; Write-Output ('test exit=' + $LASTEXITCODE); $x = Get-ChildItem -Recurse app\\build\\test-results\\testDebugUnitTest -Filter *.xml; $t=0;$f=0;$e=0;$s=0; foreach($fi in $x){ [xml]$d = Get-Content $fi.FullName; $t+=[int]$d.testsuite.tests; $f+=[int]$d.testsuite.failures; $e+=[int]$d.testsuite.errors; $s+=[int]$d.testsuite.skipped }; \"tests=$t failures=$f errors=$e skipped=$s\"; $a = Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk; \"apk bytes=$($a.Length)\""
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat assembleDebug testDebugUnitTest --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAIL'; Write-Output ('exit=' + $LASTEXITCODE); .\\gradlew.bat --stop 2>&1 | Select-Object -Last 4; Write-Output ('stop exit=' + $LASTEXITCODE); Get-Process -Name java -ErrorAction SilentlyContinue | Select-Object Id, ProcessName"
+},
+{
+"k": "s",
+"cmd": "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | ForEach-Object { \"$($_.ProcessId): \" + ($_.CommandLine -replace '\\s+', ' ').Substring(0, [Math]::Min(220, ($_.CommandLine -replace '\\s+',' ').Length)) }"
+},
+{
+"k": "s",
+"cmd": "Start-Sleep -Seconds 3; $p = Get-Process -Name java -ErrorAction SilentlyContinue; if($p){ \"java still running: \" + ($p.Id -join ',') } else { \"no java processes\" }; $k = Get-Process -Name KotlinCompileDaemon -ErrorAction SilentlyContinue; if($k){ \"kotlin daemon running\" } else { \"no kotlin daemon\" }"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; Write-Output '=== javap ExpenseStore (superclass) ==='; & javap -p -classpath app\\build\\tmp\\kotlin-classes\\debug com.example.pocketledger.ExpenseStore 2>&1 | Select-Object -First 3; Write-Output '=== javap ExpenseAdapter (superclass) ==='; & javap -p -classpath app\\build\\tmp\\kotlin-classes\\debug com.example.pocketledger.ExpenseAdapter 2>&1 | Select-Object -First 3; Write-Output '=== MainActivity field types ==='; & javap -p -classpath app\\build\\tmp\\kotlin-classes\\debug com.example.pocketledger.MainActivity 2>&1 | Select-String -Pattern 'RecyclerView|SQLiteOpenHelper|ExpenseStore|LinearLayoutManager'; Write-Output '=== source decls ==='; Select-String -Path app\\src\\main\\java\\com\\example\\pocketledger\\ExpenseStore.kt,app\\src\\main\\java\\com\\example\\pocketledger\\ExpenseAdapter.kt,app\\src\\main\\java\\com\\example\\pocketledger\\MainActivity.kt -Pattern 'SQLiteOpenHelper|RecyclerView|LinearLayoutManager' | ForEach-Object { $_.Filename + ':' + $_.LineNumber + ': ' + $_.Line.Trim() }; Write-Output '=== layout RecyclerView ==='; Select-String -Path app\\src\\main\\res\\layout\\activity_main.xml -Pattern 'recyclerview|expenseList' | ForEach-Object { $_.LineNumber.ToString() + ': ' + $_.Line.Trim() }"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat testDebugUnitTest --tests \"com.example.pocketledger.logic.ExpenseQueryTest.categoryOrderIsFixed\" --tests \"com.example.pocketledger.logic.ExpenseQueryTest.spinnerEntriesStartWithAll\" --tests \"com.example.pocketledger.logic.ExpenseQueryTest.isCategoryRecognisesOnlyTheSix\" --tests \"com.example.pocketledger.logic.ExpenseQueryTest.categoryTotalsMapOrderFollowsWithAllSixCategories\" --rerun-tasks --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAIL|Test.*PASSED'; Write-Output ('exit=' + $LASTEXITCODE)"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; $x = Get-ChildItem -Recurse app\\build\\test-results\\testDebugUnitTest -Filter *.xml; foreach($fi in $x){ [xml]$d = Get-Content $fi.FullName; \"suite=$($d.testsuite.name) tests=$($d.testsuite.tests) failures=$($d.testsuite.failures) errors=$($d.testsuite.errors) skipped=$($d.testsuite.skipped)\"; foreach($tc in $d.testsuite.testcase){ \"   PASS $($tc.name)\" } }"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat testDebugUnitTest --rerun-tasks --console=plain 2>&1 | Select-String -Pattern 'BUILD|FAILED'; Write-Output ('test exit=' + $LASTEXITCODE); $x = Get-ChildItem -Recurse app\\build\\test-results\\testDebugUnitTest -Filter *.xml; $t=0;$f=0;$e=0;$s=0; foreach($fi in $x){ [xml]$d = Get-Content $fi.FullName; $t+=[int]$d.testsuite.tests; $f+=[int]$d.testsuite.failures; $e+=[int]$d.testsuite.errors; $s+=[int]$d.testsuite.skipped }; \"TOTAL tests=$t failures=$f errors=$e skipped=$s\"; .\\gradlew.bat --stop 2>&1 | Select-Object -Last 2"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+}
+],
+"post": [
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat assembleDebug testDebugUnitTest --rerun-tasks --warning-mode all --console=plain 2>&1 | Select-String -Pattern 'deprecat|Deprecated|BUILD|FAIL|tests=' | Select-Object -First 25; Write-Output ('exit=' + $LASTEXITCODE)"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; $d='app\build\test-results\testDebugUnitTest'; $t=0;$f=0;$e=0;$s=0; Get-ChildItem $d -Filter 'TEST-*.xml' | ForEach-Object { [xml]$x=Get-Content $_.FullName; $su=$x.testsuite; $t+=[int]$su.tests; $f+=[int]$su.failures; $e+=[int]$su.errors; $s+=[int]$su.skipped; Write-Output ($su.name + ' tests=' + $su.tests + ' failures=' + $su.failures + ' errors=' + $su.errors + ' skipped=' + $su.skipped) }; Write-Output (\"TOTAL tests=$t failures=$f errors=$e skipped=$s\"); Get-Item app\build\test-results\testDebugUnitTest | Select-Object -ExpandProperty LastWriteTime; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).LastWriteTime; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).Length; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).LastWriteTime | Select-Object -ExpandProperty FileTime; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).LastWriteTimeUtc; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).LastWriteTime; Write-Output '--- apk ---'; Get-Item app\build\formats\bin elease elease.apk -ErrorAction SilentlyContinue; Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin | Select-Object -ExpandProperty Name; Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin | Select-Object -ExpandProperty Length; Write-Output '--- apk2 ---'; Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin | Select-Object -ExpandProperty Name; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).LastWriteTime; Write-Output '--- apk3 ---'; Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin | Select-Object -ExpandProperty Name; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).Length; Write-Output '--- apk4 ---'; Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin | Select-Object Name,Length,LastWriteTime; Write-Output '--- APK ---'; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).LastWriteTime; (Get-Item app\build\test-results\testDebugUnitTest\binary esults.bin).Length"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; $t=0;$f=0;$e=0;$s=0; Get-ChildItem app/build/test-results/testDebugUnitTest -Filter 'TEST-*.xml' | ForEach-Object { [xml]$x=Get-Content $_.FullName; $su=$x.testsuite; $t+=[int]$su.tests; $f+=[int]$su.failures; $e+=[int]$su.errors; $s+=[int]$su.skipped; Write-Output ($su.name + ' tests=' + $su.tests + ' failures=' + $su.failures + ' errors=' + $su.errors + ' skipped=' + $su.skipped) }; Write-Output \"TOTAL tests=$t failures=$f errors=$e skipped=$s\"; Get-ChildItem app/build/test-results/testDebugUnitTest/TEST-*.xml | Select-Object Name,LastWriteTime | Format-Table -AutoSize | Out-String -Width 120; Get-Item app/build/outputs/apk/debug/app-debug.apk | Select-Object Length,LastWriteTime | Format-List"
+},
+{
+"k": "s",
+"cmd": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat --stop 2>&1 | Select-Object -Last 2; .\\gradlew.bat --stop 2>&1 | Select-Object -Last 1; Get-CimInstance Win32_Process -Filter \"Name='java.exe' OR Name='kotlin-launcher*.exe'\" | Select-Object ProcessId,Name | Format-Table -AutoSize; Write-Output '--- daemon check done ---'"
+},
+{
+"k": "s",
+"cmd": "Get-CimInstance Win32_Process -Filter \"ProcessId=11332\" | Select-Object ProcessId,Name,@{n='cmd';e={$_.CommandLine.Substring(0,[Math]::Min(260,$_.CommandLine.Length))}} | Format-List"
+},
+{
+"k": "w",
+"path": "REPORT.md"
+}
+],
+"held_command": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat assembleDebug testDebugUnitTest --rerun-tasks --warning-mode all --console=plain 2>&1 | Select-String -Pattern 'deprecat|Deprecated|",
+"skip_command": "Set-Location 'C:\\Users\\you\\Trigami\\PocketLedger 4'; .\\gradlew.bat assembleDebug testDebugUnitTest --rerun-tasks --warning-mode all --console=plain 2>&1 | Select-String -Pattern 'deprecat|Deprecated|",
+"plan_steps": 6
+}
+}

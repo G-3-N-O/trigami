@@ -1,0 +1,742 @@
+{
+  "version": 1,
+  "comment": "Third-party files that ship unsigned, pinned by exact path and SHA-256. A changed file fails the build. Regenerate with `python packaging/signature_audit.py --generate-allowlist` when a bundled tool's pin changes, and review the diff.",
+  "pinned": {
+    "mingit": {
+      "version": "2.56.0.4",
+      "sha256": "e3bf78351fe777fba47ddee5950082f8a98bb0f02604fdc7ba3ee2cb68ffa877"
+    },
+    "ripgrep": {
+      "version": "15.2.0",
+      "sha256": "71b2fef860abe467217a538ff31de02f5258807c0129f771846f87bd029aafc5"
+    }
+  },
+  "entries": [
+    {
+      "path": "tools/mingit/ucrt64/bin/blocked-file-util.exe",
+      "sha256": "6571b704559168974e845c6677b2f6974c41770e657b7d8e67931395d70a5982",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/brotli.exe",
+      "sha256": "d617d36fb7ff465d0a70ca301feb21b2c02a336140edbef89d6da154643a35df",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/docx-strip-pii.exe",
+      "sha256": "8c5baae2d1030018844341ad1ca26619d6ccef425000db6faa68a6a9c5fa29a0",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/docx2txt.exe",
+      "sha256": "0a7ecd6a21b3ad1798e557861f1143977c586b872c55ea894685d3c6d94627ab",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/git-askpass.exe",
+      "sha256": "b8c5202c86d67907737b4ff261b8323f56e919802981ea3068072bde361bc417",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/git-askyesno.exe",
+      "sha256": "02579d76d62a236b2c02e0cc0bf59d123bbc57fb9ceee56dfccdeaaba7b096f1",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/git-credential-helper-selector.exe",
+      "sha256": "56d2b197be634d2d605ff90575a1d274b4e777994ca194c6ecf78affd0841aaa",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libbrotlicommon.dll",
+      "sha256": "7b0047dc16dd92a7932124dfd5a6e698d342f533a15d37d61f710def66091436",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libbrotlidec.dll",
+      "sha256": "c4c987a01597ddf969d93023f933f999a20f285588b0decb4deeb780c9e9cdf8",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libbrotlienc.dll",
+      "sha256": "03f9a82d293caf5b4065a9641dd5309e27aefc5c8111eeec25f906e47ec6c934",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libcrypto-3-x64.dll",
+      "sha256": "f8839fd7d5b5e7b1763c88705538c5762a2f97df17f37092e37de3c663f30b1e",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libcurl-4.dll",
+      "sha256": "3e4d1b80a3479ca518a5d7f2e4fecc00f5ec22932ac22fb6d23d6eb20ef8885a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libcurl-openssl-4.dll",
+      "sha256": "cfa84b0c99d1a1f4af465cf143072d9ec496e1a00fcd463078fbbbf6996f6bd1",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libexpat-1.dll",
+      "sha256": "8a10cf7e89524b621d5f74bd4aedc659c47c7ce397d489f323a1065ba695027a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libiconv-2.dll",
+      "sha256": "94ec68fb8d342b6c91b6b48a8d95092819cdcd006a7166e0b68062f946afd08a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libidn2-0.dll",
+      "sha256": "a054a6bb69aaf4666157f968740412e9697085cbc1e48a78f8dd9622169c5aaf",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libintl-8.dll",
+      "sha256": "0e5a178731e6be6d115442a6ade3df7f03265cd1fc4338f8b6f86a8001cbf582",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libnghttp2-14.dll",
+      "sha256": "550b9933ce54833ebb2c0e24b43e1463006c6c62305c471570c6bf18095581bd",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libpcre2-8-0.dll",
+      "sha256": "1f609cde2ce432efb7d2b0c7b84a14a6dbfc9622d1ac1a3cbadf51c5b0b4dada",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libpsl-5.dll",
+      "sha256": "a531e72de3c64d43fb83cbfb6fa63e5ee982a970292ec51314e29d0acabf1dd5",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libssh2-1.dll",
+      "sha256": "a0e7eea75814708ce5c9b2a83998b14ac1268b70cccc2c22686f4ab585a3aac1",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libssl-3-x64.dll",
+      "sha256": "6af55a4d522e2cc29ff0833cad4f6f7560f8ba2d107b97990d9415c590a4224a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libunistring-5.dll",
+      "sha256": "ee39258fa1086269674a8179d3cfaf7c4e380ada14441b5dd9ed53d82d15c4e3",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/libzstd.dll",
+      "sha256": "48368ab0ca622d0ec12f41ce85d91f22866bf5da92c77a69a06483564c93816c",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/printf_gettext.exe",
+      "sha256": "e3348d72114afd0ab6d1ca5c53b95dca49c91511b286a0d9bbf351d83e3683a8",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/printf_ngettext.exe",
+      "sha256": "b28fe8287d440f1e1c2a2dc2c6062ad4b368ed767e80495a77536ac63f69d852",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/proxy-lookup.exe",
+      "sha256": "9a91be2b4790cf6e41da97b16b9b82aff90afb91a0f66423bfd1bb35d61c25e0",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/psl.exe",
+      "sha256": "dc02c2943d3045033c0e819c4e29c56e999fd9cabef3c5f66ef4c5d23a13b810",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/bin/zlib1.dll",
+      "sha256": "8ae7aeb0467763a1e271cd831ca8e2f7fd101602adb9923100ea26c6be2a559b",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/lib/engines-3/capi.dll",
+      "sha256": "66dbe6849c555234bb47ecf99bec422bf81ebd0f9c3aed178bbbc636b7c6fb4e",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/lib/engines-3/loader_attic.dll",
+      "sha256": "2c0cd193a259175def7d5c58903f460248b2592d15d83de2796c0edb77c0cdc0",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/lib/engines-3/padlock.dll",
+      "sha256": "19e01a9409eda58c2dc1835d79fc452ba5f7e737164d5affbe8e04abb80d14d2",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/ucrt64/lib/ossl-modules/legacy.dll",
+      "sha256": "946401e9abe73c09f6ff80922f508890e2a06129e19b257064c6f0efdb381746",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/awk.exe",
+      "sha256": "f123d2c120b2ad2158aa8c69d8eeedf14c0d681e68ee76ff103e06ac49986200",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/b2sum.exe",
+      "sha256": "604deb03fc039e3588a782010774a9d7b4f785f015323a4f4739ac26070569a4",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/basename.exe",
+      "sha256": "6fe2e201a956304503f808d0909a26d9b49e1a7e99f6ee6d93721ac4a76a7c6e",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/basenc.exe",
+      "sha256": "39a435a6a46a997417630bbc5374e89f3d34673eb10e65cee6122a6bb547d47e",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/cat.exe",
+      "sha256": "f1b37048ee5c70fdc31dde509e562261c9b2d102d94c903393f55b45e883ef90",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/chattr.exe",
+      "sha256": "23d80c2dfe495b90252a67a60a4f511bad01433ae276756479681feb2ada3d61",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/cmp.exe",
+      "sha256": "9436e2a0a92e8f31e02077785f075fb62d05074d4ce257c53434b93497b0eb2d",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/comm.exe",
+      "sha256": "7b1a630adb1d85b4f3dd8247a45a914ead7bc34e8b72b8c4a1f12baa82aa80f4",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/cp.exe",
+      "sha256": "5f91e0b445edb4e4c17e9a660ac29239f6cac5a821a173a86d4332b9eaa8cea3",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/cut.exe",
+      "sha256": "63fcfb76c80d57538312a9637429d5a4b99ac83e8b00d95684609b4c045471e9",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/cygwin-console-helper.exe",
+      "sha256": "e33cfbf8a8876fe32915f880714f5bd92acaaf7b0e8fcd1340598ae3c26a6158",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/dash.exe",
+      "sha256": "a5c7d5d3fd27a5ad356e275f200e49ca277a066001f58dfd709dbc615007e1e6",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/date.exe",
+      "sha256": "743228ae082e1128a2aff02414e114dc45a51f7461775bc5750d89307f3ccdac",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/diff.exe",
+      "sha256": "d64621f766d8910a92cb3d99bd7f23c0b1c736eece0e19dccbccead93aa81854",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/diff3.exe",
+      "sha256": "913e23ff6b2f9dc204b92a181ac993e3ce7c8c5bcd68db3f7662224a1896a975",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/dirname.exe",
+      "sha256": "53896fda354605a1a1d1f5e6802daba5ba6c05961f3074b892194e068aa82772",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/echo.exe",
+      "sha256": "629697ea64fad72bceda3b2a6fe3c60c79e1a55e0a79de54f04ddf840907cf41",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/env.exe",
+      "sha256": "b5d80f13e6b4b422a8c22d32be9cc1f5fd9b482fc60008ed80e513a2fa938cdc",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/expr.exe",
+      "sha256": "e1608f26781374b67f180370dc50c833bfc61946aadfb433e48536590bb79219",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/false.exe",
+      "sha256": "71314347cf1355d1fd818d62fe11cf6b58373e70170a273335d38a8bacb987d6",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/find.exe",
+      "sha256": "1729ceebf52cf72bf1fc955af8167f2ba8ecbffa928fa386818affc5a60224fd",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/gencat.exe",
+      "sha256": "34ac90b2ae45ab95bde26a8a485ec7404c281cabc54d82575ab86b6ed32cafde",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/getfacl.exe",
+      "sha256": "790b8138ca26f52b7de61cdb857e4d160a65853c3b5f3dd115468db0a643eb66",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/getopt.exe",
+      "sha256": "9ab321a755847a5cb427246ef063b2b6cd74673ff866a0836f6d56b90f8fe41f",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/gmondump.exe",
+      "sha256": "8e9e44ea15fa2dc8327179960e5e1dd66ed951523cab823867a999c46c9b675b",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/grep.exe",
+      "sha256": "497202418334f8a48d9f34cd2e1b2c03c4f957e02304b613e10931c0457e8d4a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/head.exe",
+      "sha256": "c82ae2ef72235a34db7007580628cd5183cb350878a10fcc98b6ef26b92a3537",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/ls.exe",
+      "sha256": "b45981580702029cfeeffc8ca69e2a4d1e9c68914009e94c31ffec9cbc544aa5",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/lsattr.exe",
+      "sha256": "69733aae0376de6fb36bd064598afdcea547e2bbeecaa348d1998beb5d336d7a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/mkdir.exe",
+      "sha256": "fc9b9e49fd6496cdddfc5681208d74bd649ac934818eafdfd50a9571bdcb4861",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/mktemp.exe",
+      "sha256": "bd6474b0404e52b195296438342f38e510fe1a4c1c0d91ceb83cf8411959fecb",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-2.0.dll",
+      "sha256": "2a89b7c31b323c42e2fb37900af087aeb27417694e630a210bc75b0369410bc7",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-asn1-8.dll",
+      "sha256": "24e7a09a283ee7562c1889b5319269d838cddcab837cf3df7356b0a60bff2efb",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-cbor-0.11.dll",
+      "sha256": "6b27ae38e5a01d9b60f0e40753b158043dcf1258c29bc700b97b6eeb081b41a6",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-com_err-1.dll",
+      "sha256": "541eec990f72219d49033b49a9c394610f0c98feb05ff3e94d965e1be5830e8f",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-crypt-2.dll",
+      "sha256": "9a06bdbd7a934847bc0c50c3a19a7cf2b036a86ef9960fbe22984dd2ac18d608",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-crypto-3.dll",
+      "sha256": "aab8ecfcd2cc741057df33f97438bcefc5626e7cde8a20b6db27e996d478f9e4",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-fido2-1.dll",
+      "sha256": "fe428e64b696420ca7b508674d5a92dc9f89fea81197b0653f966b57a2162a1e",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-gcc_s-seh-1.dll",
+      "sha256": "38118e2bb6231318025efdfd8fc836baa6697e0e9ec9f9ac25deddcdda4bd136",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-gmp-10.dll",
+      "sha256": "e3d88ffc1bd3bb3bdda1d84f3f823e6f0f07c89dfd17e2d003c588f56dd80784",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-gssapi-3.dll",
+      "sha256": "483a33bb29bc4decbcecb5298d1da6d134814abfea985501571bfc492fc66ac9",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-hcrypto-4.dll",
+      "sha256": "542bb844e0af85188e55645a53cd6c9ff33d8757214a23e7fa6cb73047f48678",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-heimbase-1.dll",
+      "sha256": "0cb52850d34714d1b3d13b4ae8b9ecab54be73e2a7b00f2c45a13827bf0a5c6a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-heimntlm-0.dll",
+      "sha256": "5abb16fff85e9054ba552d225f6d370c5d806bb6498e6b96e7c4797c55791312",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-hx509-5.dll",
+      "sha256": "b3b7210e5e2f00125357fa2e377406ae220a3527a8051a28f0fcc761f83e2da0",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-iconv-2.dll",
+      "sha256": "50012969ed96a5232220185d2fc1ac1e3abe5790f6b3027f4fc3c4cad3fd38f0",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-intl-8.dll",
+      "sha256": "50f7de0c712d867ddca2c9eb8562ca6ee2d69e120e798ec6126ad29dd1ed5402",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-krb5-26.dll",
+      "sha256": "1aa90c10f2f31101faeb356bf4112892b5bb983aa62d30b51b2a508cce32c1ff",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-mpfr-6.dll",
+      "sha256": "7be008ed823d8ce65a205669c44fd8ad56eee5838111101d29c6684f8eccc4f4",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-ncursesw6.dll",
+      "sha256": "aef26ffbcd20ee5781c3a5e81265390494090e13561a13336d000d9d5f9a84cb",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-pcre-1.dll",
+      "sha256": "a94b1a5ba095ac7ff81e138a1231e42e3a07391e85eeb86c3bb5c9245244597a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-readline8.dll",
+      "sha256": "0c7c38f1b76e087add0faca414659c3d25008a893dd4b185604a4183bb68132b",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-roken-18.dll",
+      "sha256": "43cd75f19c90c4383f43ef19a2721db5521c27b6daa5909c66e54d39354e7314",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-sqlite3-0.dll",
+      "sha256": "339e1ad49ec711bbf22b4305048a1d32533d9e97734686ce0a6cd32476fd8ea4",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-wind-0.dll",
+      "sha256": "4e516c0d25ee1f01e48afb81081e0d7f7078358628e135b33ef822485eb357ca",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/msys-z.dll",
+      "sha256": "f548bb1632160282c3853415182d695c655d0eb7c12aa42a0538161898694b6f",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/mv.exe",
+      "sha256": "0e990f9314e17eaf2eed168561313e0b6e1d21daf8fb6400387026c6da7277a1",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/newgrp.exe",
+      "sha256": "396913ff51486b761d05eb7091059dcf4250655bd72c0434ec377b4ad546c809",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/pathchk.exe",
+      "sha256": "36afccc7251e0b1a5b2a7c54fe022d13a122c2479028b0f01e653084e79281e9",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/printf.exe",
+      "sha256": "dbc52ee41a9d2fc4cdad6d690e430c6b630ce5fb5837d66d6b47cf59ea63b198",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/profiler.exe",
+      "sha256": "5da5ee30b0c9ac6fffb856ea2bce5af1854c6a81b6129a12f157b242c67b711f",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/pwd.exe",
+      "sha256": "d1281cecce65fc76750381698faca130216ffacc6396886d63a85ad28a3071aa",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/readlink.exe",
+      "sha256": "3617334c256348026305e7a978bb803c45c31e2f4d24c763e1f11361ceb1d58c",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/rebase.exe",
+      "sha256": "eccc5d1189f6ae079b461bee498e784c7f1516a7aaae08acc8306c669675dee6",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/rm.exe",
+      "sha256": "a845f7517a49b49726e056da8a8f65a6d9ce96fbe79c3664c082521eea0f80e7",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/rmdir.exe",
+      "sha256": "7d91cc7b4e7a297a74dcdb621ff19b495db14a8a96612a737fc870403fc6775c",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/sdiff.exe",
+      "sha256": "1ebf31bdfe552d728c940866ffb0753a745e9699b69c79013d8766242d6714a6",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/sed.exe",
+      "sha256": "8d54e322dfc3faa60f0464691aba8634197406e53367aa8942409181c0808be8",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/sh.exe",
+      "sha256": "5490d0da5e7cf9d92068cc48fcc590f2bcf8564add8ff91c3b5fe541eb2d72e3",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/sort.exe",
+      "sha256": "7c5df851d821e23988641f35442a06652ce834ed724456511798ce60314cab9a",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/ssh-add.exe",
+      "sha256": "5e19ccae80f0a0dbd23f21c3f1f159fb1b97a11d860a14277df30da09b7b7a78",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/ssh-agent.exe",
+      "sha256": "c682436567593019bb8558e4593f1250ab1061c0d18a1f89db1f13a7393fe816",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/ssh.exe",
+      "sha256": "06315b1c4f988211cd4a915d64fb426366d822b5ef18fc53430b4446f390bc8f",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/tail.exe",
+      "sha256": "8608c4138642de6dca0806b266b3009c137dc373171978cf47418056a5e05c55",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/test.exe",
+      "sha256": "bc151f331dbbe8d8558014bc55b983d20effd4ebbea04d2a29b6badf879ce423",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/touch.exe",
+      "sha256": "1d895e0f77cbc8b77c3a38da009e8ad8d23a371afd398da5408bdeffcddf5fc0",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/tr.exe",
+      "sha256": "7cf90be63820ba9ec66a10c0c4af84f0a2e3ec90a722ea6904219ec0b93bf1c1",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/true.exe",
+      "sha256": "e3ce235425032cc3e1262f46b414b1b88f971724104916690f24e25c4663d474",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/uname.exe",
+      "sha256": "1cba275ff8e0c81f48898f017758c558ee5951cb0448c36628580beffdf4ef89",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/uniq.exe",
+      "sha256": "07e78095a79870b52ac988989faa5ff8446e1a8cdc861165d7eb93904fff5211",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/wc.exe",
+      "sha256": "3ab05efc4703295f0d36fd48da17f2021219494fb932a062a535ae17ea9f45b3",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/bin/xargs.exe",
+      "sha256": "14097e707f43f2c1e4b60a72a02e1e7a950faddc48b7cbe81b6a2ee037811fa0",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/lib/ssh/ssh-keysign.exe",
+      "sha256": "1cfd198292cf594b205ae8d285f1d4be37fac632bea78b9f0f39b41db47105e6",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/lib/ssh/ssh-pkcs11-helper.exe",
+      "sha256": "c33ab3d26d7433af7215f9618c4f1c530876f6f2c0b4bc2114e22add1f053c1e",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/lib/ssh/ssh-sk-helper.exe",
+      "sha256": "919eec6e59933b805bcdc0895d3a00588cb8ed1b3bdaf8d31b2a4eabc6041d80",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/libexec/getprocaddr32.exe",
+      "sha256": "db0dc45b5711b7835f3a04e851f15240b22222e2b1cbfa6b193b55e5ac738e70",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/mingit/usr/libexec/getprocaddr64.exe",
+      "sha256": "fae7db029ce888c1d1b4c452ef9b3fdf780e2372916ec74d2c06734a412f3f9b",
+      "vendor": "Git for Windows project",
+      "why": "unsigned file of the pinned MinGit release"
+    },
+    {
+      "path": "tools/ripgrep/rg.exe",
+      "sha256": "14231169855ec5205cf5a1b6f1db358ff4aed4247c86b69ce8aae647c77f6680",
+      "vendor": "ripgrep (BurntSushi)",
+      "why": "ripgrep publishes rg.exe unsigned; pinned release"
+    }
+  ]
+}

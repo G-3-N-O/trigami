@@ -1,0 +1,41 @@
+{
+  "_note": "The ONE place for plan terms, prices and checkout links. Free and Pro only: Pro is $49 USD once, perpetual, all future updates, up to 3 PCs, no renewals. The app and both Supabase functions read this file; run `python supabase/sync_plans.py` after editing it so the functions get the same copy. The `stripe` ids are not secrets: a paid live Checkout Session whose line items include `pro_price` issues a Pro key (a test-mode one: `pro_price_test`, the test-mode copy of the price). The Stripe API key and the webhook signing secret live only in Supabase secrets.",
+  "api_base": "https://ulrpkmloqbkagnuvwkzd.supabase.co/functions/v1",
+  "support_email": "support@trigami.dev",
+  "trial_days": 14,
+  "recheck_days": 7,
+  "grace_days": 30,
+  "free_features": [],
+  "plans": {
+    "pro": {
+      "title": "Trigami Pro",
+      "term": "perpetual",
+      "updates": "all",
+      "renewals": false,
+      "max_machines": 3,
+      "price_usd": 49,
+      "price_label": "$49 once",
+      "features": ["phone", "browse_full", "admin_helper", "catalog_updates", "pc_sync", "quantlink_lessons"]
+    }
+  },
+  "features": {
+    "phone": "Phone console (Trigami on your phone)",
+    "browse_full": "Full web browsing (click, fill, submit, download)",
+    "admin_helper": "Administrator helper",
+    "catalog_updates": "Model catalog updates between releases",
+    "pc_sync": "PC sync (skills, lessons and notes across your PCs)",
+    "quantlink_lessons": "QuantLink lessons (coming soon)"
+  },
+  "checkout": {
+    "pro_buy": "https://trigami.dev/buy"
+  },
+  "stripe": {
+    "account": "G3NO SYSTEMS LLC (Managed Payments: Stripe is the merchant of record)",
+    "pro_product": "prod_VkFfSwaMq0lPn4",
+    "pro_price": "price_1UilARHIDJu4SMmPGnRLwE0Z",
+    "pro_price_test": "price_1UjPxWHIDJu4SMmPg0XmW5CP",
+    "tax_code": "txcd_10202000",
+    "success_url": "https://trigami.dev/thanks",
+    "cancel_url": "https://trigami.dev/pricing"
+  }
+}

@@ -1,0 +1,127 @@
+"""trigami_sdk: the code an extension runs inside (extension API 2). Standard library only, Python 3.9+.
+
+Trigami starts your extension as its OWN process for each call (a tool call, a hook, a panel), hands it one
+request in a file, and reads one answer from the last line it prints. Your `register(api)` function runs first,
+every time, and must only register things; it must not do slow work. You never import this file yourself:
+Trigami runs it. To try your extension without Trigami, run
+
+    python trigami_sdk.py path/to/main.py --describe
+    python trigami_sdk.py path/to/main.py --tool NAME '{"arg": "value"}'
+
+What your code gets: `api.tool(name, parameters, func)`, `api.hook(event, func)`, `api.panel(id, func)`,
+`api.deny(reason)`, `api.confirm(reason)`, `api.log(text)`, `api.data_dir` (a folder only your extension may
+write) and `api.name`, `api.version`. It gets NO license, settings, policy, audit or secret objects, because
+they do not exist in your process.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import sys
+
+SDK_VERSION = 2
+MARK = "@@TRIGAMI-EXT@@"
+EVENTS = ("on_start", "before_model_call", "after_model_call", "before_tool_call", "after_tool_call",
+          "on_plan_update", "on_compaction")
+
+
+class API:
+    def __init__(self):
+        self.name = os.environ.get("TRIGAMI_EXT_NAME", "extension")
+        self.version = os.environ.get("TRIGAMI_EXT_VERSION", "0")
+        self.data_dir = os.environ.get("TRIGAMI_EXT_DATA", "")
+        self.tools: dict = {}
+        self.hooks: dict = {}
+        self.panels: dict = {}
+
+    def tool(self, name, parameters, func):
+        if name in self.tools or not callable(func):
+            raise ValueError(f"tool {name!r} registered twice or not callable")
+        self.tools[name] = (parameters, func)
+
+    def hook(self, event, func):
+        if event not in EVENTS or not callable(func):
+            raise ValueError(f"unknown hook {event!r}")
+        self.hooks[event] = func
+
+    def panel(self, panel_id, func):
+        if panel_id in self.panels or not callable(func):
+            raise ValueError(f"panel {panel_id!r} registered twice or not callable")
+        self.panels[panel_id] = func
+
+    def deny(self, reason):
+        """For before_tool_call: stop this call. Trigami can only add stops; a hook can never remove one."""
+        return {"__veto": "deny", "reason": str(reason)[:300]}
+
+    def confirm(self, reason):
+        """For before_tool_call: make the person say yes first."""
+        return {"__veto": "confirm", "reason": str(reason)[:300]}
+
+    def call_tool(self, *a, **k):
+        raise RuntimeError("an isolated extension cannot call Trigami's tools; return data from your own tool instead")
+
+    def log(self, text):
+        print(str(text)[:300], file=sys.stderr)
+
+
+def _load_register(entry):
+    spec = importlib.util.spec_from_file_location("trigami_ext_main", entry)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("the code file could not be opened")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["trigami_ext_main"] = mod
+    sys.path.insert(0, os.path.dirname(os.path.abspath(entry)))
+    spec.loader.exec_module(mod)
+    fn = getattr(mod, "register", None)
+    if not callable(fn):
+        raise RuntimeError("it has no register(api) function")
+    return fn
+
+
+def run(entry, req):
+    api = API()
+    _load_register(entry)(api)
+    op = req.get("op")
+    if op == "describe":
+        return {"tools": {n: p for n, (p, _f) in api.tools.items()}, "hooks": sorted(api.hooks),
+                "panels": sorted(api.panels), "sdk": SDK_VERSION}
+    if op == "tool":
+        name = req.get("name")
+        if name not in api.tools:
+            raise KeyError(f"no tool {name!r}")
+        return {"result": api.tools[name][1](req.get("args") or {})}
+    if op == "hook":
+        event = req.get("event")
+        if event not in api.hooks:
+            return {"result": None}
+        return {"result": api.hooks[event](req.get("payload"))}
+    if op == "panel":
+        pid = req.get("id")
+        if pid not in api.panels:
+            raise KeyError(f"no panel {pid!r}")
+        return {"result": api.panels[pid]()}
+    raise ValueError(f"unknown request {op!r}")
+
+
+def main(argv):
+    if len(argv) >= 3 and argv[2] in ("--describe", "--tool"):  # a local trial run
+        req = {"op": "describe"} if argv[2] == "--describe" else {"op": "tool", "name": argv[3], "args": json.loads(argv[4] if len(argv) > 4 else "{}")}
+    else:
+        with open(argv[2], encoding="utf-8") as f:
+            req = json.load(f)
+    real = sys.stdout
+    sys.stdout = sys.stderr  # anything the extension prints stays out of the answer line
+    try:
+        out = run(argv[1], req)
+        text = json.dumps(out, default=str)
+    except BaseException as exc:  # noqa: BLE001 - report every failure as plain data
+        text = json.dumps({"error": f"{type(exc).__name__}: {str(exc)[:300]}"})
+    sys.stdout = real
+    real.write("\n" + MARK + text + "\n")
+    real.flush()
+
+
+if __name__ == "__main__":
+    main(sys.argv)

@@ -1,0 +1,15 @@
+/* 2.0 first run (firstrun.js): the "model already running" card, the unreachable run card, the engine waking line.
+   Uses the app's own color and spacing tokens from app.css, so light and dark follow the app. */
+.firstrun-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: var(--s3); margin-top: var(--s2); }
+.firstrun-q { margin: 0 0 var(--s2); color: var(--text); font-weight: 600; }
+.firstrun-sub { margin: 0 0 var(--s2); color: var(--muted); }
+.firstrun-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.firstrun-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.firstrun-item { border-top: 1px solid var(--line-soft); padding-top: var(--s2); }
+.firstrun-name { font-family: var(--mono); color: var(--text); overflow-wrap: anywhere; }
+.firstrun-engine { color: var(--muted); }
+.firstrun-item .btn { margin-top: var(--s2); }
+.firstrun-warn { margin: var(--s2) 0 0; color: var(--coral); }
+.firstrun-ok { margin: 0; color: var(--teal); }
+.firstrun-unreachable .firstrun-q { font-weight: 600; }
+.firstrun-waking { color: var(--muted); padding: var(--s2) 0; }

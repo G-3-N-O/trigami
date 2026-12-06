@@ -1,0 +1,1 @@
+"""Model and engine setup (ARCHITECTURE 1.13, 1.15, 1.16): hardware scan, catalog, fit calculator, engine recommendation, detection of existing installs, registering a model, and the public Rig Score sample suite. Nothing here downloads anything or starts a model."""

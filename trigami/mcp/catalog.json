@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "updated": "2026-11-03",
+  "servers": [
+    {
+      "id": "filesystem",
+      "title": "Files and folders",
+      "description": "Lets the AI read, search and change files inside one folder that you choose.",
+      "category": "Files",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem@2.1.0",
+        "{folder}"
+      ],
+      "url": "",
+      "inputs": [
+        {
+          "key": "folder",
+          "kind": "folder",
+          "label": "Folder to share",
+          "hint": "Pick one specific folder. A whole drive or your whole user folder is refused.",
+          "name": "",
+          "prefix": "",
+          "required": true
+        }
+      ],
+      "needs": [
+        "node"
+      ],
+      "safety": "It can read, create, edit, move and delete any file inside the folder you pick, and nothing outside it. Pick a folder you are happy for the AI to change; do not pick one that holds the only copy of something important.",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "version": "2.1.0",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+      "checked": "2026-11-03",
+      "note": "Maintained reference server from the Model Context Protocol project.",
+      "keywords": [
+        "files",
+        "folder",
+        "read",
+        "write",
+        "documents",
+        "directory"
+      ]
+    },
+    {
+      "id": "fetch",
+      "title": "Web page fetcher",
+      "description": "Lets the AI download a web page and read it as plain text.",
+      "category": "Web",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch@2026.10.28"
+      ],
+      "url": "",
+      "inputs": [],
+      "needs": [
+        "uv"
+      ],
+      "safety": "It fetches any web address the AI chooses. It does NOT have Trigami's built-in fetch_url protections, and Trigami cannot check where it connects. It refuses private network addresses by default using its own checks, which the project says do not fully stop DNS rebinding tricks. Prefer Trigami's built-in web tools unless you need this one.",
+      "package": "mcp-server-fetch",
+      "version": "2026.10.28",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+      "checked": "2026-11-03",
+      "note": "Maintained reference server from the Model Context Protocol project. Its own README warns it may reach local and internal addresses.",
+      "keywords": [
+        "web",
+        "http",
+        "download",
+        "page",
+        "url",
+        "browse",
+        "internet"
+      ]
+    },
+    {
+      "id": "github",
+      "title": "GitHub",
+      "description": "Lets the AI search repositories, read code and work with issues and pull requests on GitHub.",
+      "category": "Developer",
+      "transport": "http",
+      "command": "",
+      "args": [],
+      "url": "https://api.githubcopilot.com/mcp/",
+      "inputs": [
+        {
+          "key": "token",
+          "kind": "secret-header",
+          "label": "personal access token",
+          "hint": "Create one at github.com under Settings, then Developer settings, then Personal access tokens. Give it only the access you want the AI to have. It is kept in the secret store.",
+          "name": "Authorization",
+          "prefix": "Bearer ",
+          "required": true
+        }
+      ],
+      "needs": [
+        "none"
+      ],
+      "safety": "The AI acts as you on GitHub with whatever access the token has: it can read private repositories and, if the token allows it, create issues, comments and pull requests or change code. Use a token with the smallest access that does the job, and set it to expire.",
+      "package": "github-mcp-server (remote)",
+      "version": "remote",
+      "source": "https://github.com/github/github-mcp-server",
+      "checked": "2026-11-03",
+      "note": "The older @modelcontextprotocol/server-github package is deprecated on npm and archived; GitHub's own hosted server replaces it.",
+      "keywords": [
+        "github",
+        "git",
+        "code",
+        "issues",
+        "pull request",
+        "repository",
+        "repo"
+      ]
+    },
+    {
+      "id": "git",
+      "title": "Git repository",
+      "description": "Lets the AI read the history of one Git project and make commits in it.",
+      "category": "Developer",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-git@2026.10.28",
+        "--repository",
+        "{folder}"
+      ],
+      "url": "",
+      "inputs": [
+        {
+          "key": "folder",
+          "kind": "folder",
+          "label": "Git project folder",
+          "hint": "The folder that holds the project (the one with a .git folder inside).",
+          "name": "",
+          "prefix": "",
+          "required": true
+        }
+      ],
+      "needs": [
+        "uv"
+      ],
+      "safety": "It can read the project's history and differences, and it can also stage files, commit, create and switch branches and reset changes in that one repository. It has no tool to push to a remote server.",
+      "package": "mcp-server-git",
+      "version": "2026.10.28",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+      "checked": "2026-11-03",
+      "note": "Maintained reference server from the Model Context Protocol project.",
+      "keywords": [
+        "git",
+        "commit",
+        "branch",
+        "history",
+        "diff",
+        "repository",
+        "version control"
+      ]
+    },
+    {
+      "id": "playwright",
+      "title": "Web browser",
+      "description": "Lets the AI open and control a real web browser to visit and use websites.",
+      "category": "Web",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.84"
+      ],
+      "url": "",
+      "inputs": [],
+      "needs": [
+        "node"
+      ],
+      "safety": "It opens a real browser window that can reach any website, and also addresses on this computer and your local network, with its own browser profile. If you sign in to a site in that window, the AI can act as you there. It may download a browser the first time it runs.",
+      "package": "@playwright/mcp",
+      "version": "0.0.84",
+      "source": "https://github.com/microsoft/playwright-mcp",
+      "checked": "2026-11-03",
+      "note": "Made by the Playwright team at Microsoft.",
+      "keywords": [
+        "browser",
+        "playwright",
+        "web",
+        "automation",
+        "click",
+        "website",
+        "screenshot"
+      ]
+    },
+    {
+      "id": "memory",
+      "title": "Memory",
+      "description": "Lets the AI keep notes about people, projects and facts between chats.",
+      "category": "Notes",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory@2.0.1"
+      ],
+      "url": "",
+      "inputs": [],
+      "needs": [
+        "node"
+      ],
+      "safety": "It stores what the AI chooses to remember in a file on this computer and can read it back in later chats. It does not use the network. Anything remembered stays until the file is removed.",
+      "package": "@modelcontextprotocol/server-memory",
+      "version": "2.0.1",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+      "checked": "2026-11-03",
+      "note": "Maintained reference server from the Model Context Protocol project.",
+      "keywords": [
+        "memory",
+        "remember",
+        "notes",
+        "knowledge graph",
+        "facts"
+      ]
+    },
+    {
+      "id": "time",
+      "title": "Time and time zones",
+      "description": "Lets the AI look up the current time and convert between time zones.",
+      "category": "Utilities",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": [
+        "mcp-server-time@2026.10.28"
+      ],
+      "url": "",
+      "inputs": [],
+      "needs": [
+        "uv"
+      ],
+      "safety": "It only reports the time and converts time zones. It does not read files or use the network.",
+      "package": "mcp-server-time",
+      "version": "2026.10.28",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+      "checked": "2026-11-03",
+      "note": "Maintained reference server from the Model Context Protocol project.",
+      "keywords": [
+        "time",
+        "clock",
+        "timezone",
+        "date",
+        "convert"
+      ]
+    },
+    {
+      "id": "context7",
+      "title": "Code documentation lookup",
+      "description": "Lets the AI look up current documentation for programming libraries.",
+      "category": "Developer",
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp@4.5.0"
+      ],
+      "url": "",
+      "inputs": [],
+      "needs": [
+        "node"
+      ],
+      "safety": "It sends the library name and the question the AI is working on to the Context7 service run by Upstash, and gets documentation back. Do not use it for questions that contain private code or secrets. It works without an account, with lower usage limits.",
+      "package": "@upstash/context7-mcp",
+      "version": "4.5.0",
+      "source": "https://github.com/upstash/context7",
+      "checked": "2026-11-03",
+      "note": "Made by Upstash.",
+      "keywords": [
+        "docs",
+        "documentation",
+        "library",
+        "api",
+        "context7",
+        "programming",
+        "reference"
+      ]
+    }
+  ]
+}

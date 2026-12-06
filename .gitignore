@@ -1,0 +1,41 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Runtime state
+spend_ledger*
+*.ledger
+*.log
+logs/
+
+# Agent workspace: contents are never committed
+workspace/*
+!workspace/.gitkeep
+
+# A user's real registry (keep only the example in git)
+models.toml
+models.json
+
+.aider*
+.marker
+
+# Downloaded signing tools
+packaging/tools/
+
+# Private signing keys and Nuitka crash reports never go in the repo
+*-private.jwk.json
+nuitka-crash-report.xml
+
+# Backups
+*.bak

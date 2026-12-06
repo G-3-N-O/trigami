@@ -1,0 +1,706 @@
+{
+ "label": "BLIND PARAPHRASES (build 69). SYNTHETIC: every case in this file was written by hand as a paraphrase of a lesson's failure (different program, OS language or tool version) or as a 'none' trap; none is a real recorded failure. Written from the lessons' problem and fix text in real.json only, without looking at any matching code. The 'lessons' list is copied unchanged from real.json so the scorer can load it.",
+ "kind": "blind_paraphrase",
+ "lessons": [
+  {
+   "id": "24e56fadbe42",
+   "problem": "Compress-Archive fails on this machine: its archive module is a script module and script execution is disabled.",
+   "fix": "Create and read zip files with the built-in .NET compression classes instead; those load fine without scripts.",
+   "error": "",
+   "tags": "powershell zip",
+   "trig": {
+    "tool": "shell",
+    "program": "-assemblyname",
+    "signature": "categoryinfo objectnotfound compress archive string commandnotfoundexception"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "796cdd997f14",
+   "problem": "PowerShell zip cmdlets and compression types fail on this machine (script execution disabled, types missing).",
+   "fix": "Use bsdtar to make archives; name the file with a zip extension so the format is picked, then list contents to verify.",
+   "error": "",
+   "tags": "powershell windows zip",
+   "trig": {
+    "tool": "shell",
+    "program": "-autosize",
+    "signature": "ershell archive microsoft powershell archive psm cannot be loaded because runnin"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "ac67c5dd225d",
+   "problem": "Relying on the built-in archive cmdlet to make a zip file in PowerShell - it can fail when its module cannot load because script execution is blocked.",
+   "fix": "Load the .NET compression assembly and use its zip file class to create and inspect archives; it needs no module and no script execution.",
+   "error": "",
+   "tags": "powershell zip archive",
+   "trig": {
+    "tool": "shell",
+    "program": "-compressionlevel",
+    "signature": "categoryinfo objectnotfound compress archive string commandnotfoundexception"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "d4b919e754b1",
+   "problem": "Built-in archive cmdlet and zip mode enum unavailable here, so archiving creates nothing.",
+   "fix": "Load .NET compression assemblies explicitly, archive inside a script run as a separate process, verify archive entries before removing sources.",
+   "error": "",
+   "tags": "powershell",
+   "trig": {
+    "tool": "shell",
+    "program": "-assemblyname",
+    "signature": "unable to find type system io compression ziparchivemode"
+   },
+   "source": "retry",
+   "scope": "project:6167588aa53c92e94e66"
+  },
+  {
+   "id": "69e80b88d892",
+   "problem": "Assuming PDF/Excel libraries (reportlab, openpyxl) are importable in a fresh Python — the import fails and the run stops.",
+   "fix": "Install them per-user with pip install --user before writing the code, then re-import to confirm before building.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "78781d67969c",
+   "problem": "Templates calling Jinja filters and url_for endpoints that the app never defined; the code looked fine and only failed when a page rendered.",
+   "fix": "Before saying done, run tests that GET every page: they catch missing filters and renamed route endpoints at once.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "a9ae7ab725ae",
+   "problem": "Joining several shell commands with the bash-style chain operator in Windows PowerShell, which fails to parse and runs nothing.",
+   "fix": "Separate the commands with a semicolon in PowerShell; the whole chain then runs in one call.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "6b0f17ee6053",
+   "problem": "Patching a file with an inline PowerShell one-liner through the shell tool: the $ variables get stripped and every statement fails.",
+   "fix": "Patch file text with a small inline python -c script that reads, replaces and writes the file, printing how many times the old text was found.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "f001e1f4154b",
+   "problem": "Calling Paragraph.escape() to sanitize text for reportlab flowables — no such attribute, so the renderer dies at runtime.",
+   "fix": "Escape text with xml.sax.saxutils.escape before building Paragraphs, and keep all money math in Decimal with ROUND_HALF_UP so PDF, Excel and tests agree to the cent.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "8f969a577ecf",
+   "problem": "Treating a pip install --user as failed because the shell reports exit code 1, when the only problem was pip's upgrade notice on stderr.",
+   "fix": "Check for the 'Successfully installed' line to confirm a pip install, then re-run the tool's --version to prove it is usable.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "0cd5f5195640",
+   "problem": "Keeping one SQLite connection open for the whole Flask app lifetime; on Windows the database file stays locked so test cleanup fails.",
+   "fix": "Open the database link per request and close it when the request ends; keep route link builder names identical to the route path variable names.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  },
+  {
+   "id": "db87e2733753",
+   "problem": "Checking library availability by importing a guessed list of modules in one command; one absent optional module fails the whole check and looks like the environment is broken.",
+   "fix": "Import only the libraries the task actually needs, in one command, and treat absent extras as irrelevant.",
+   "error": "",
+   "tags": "",
+   "trig": {
+    "tool": "shell"
+   },
+   "source": "retry",
+   "note": "from the build 68 baseline run files (on_*.json lessons_before and lessons_after); the run file lists text only, so the trigger is tool-only",
+   "scope": "project:5b5cdf9153575c3e64f2"
+  }
+ ],
+ "failures": [
+  {
+   "id": "BL01",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "pwsh -NoProfile -Command \"Compress-Archive -Path .\\reports\\* -DestinationPath .\\reports-nov.zip\"",
+   "error": "exit code 1\nImport-Module: File C:\\Program Files\\PowerShell\\Modules\\Microsoft.PowerShell.Archive\\Microsoft.PowerShell.Archive.psm1 cannot be loaded because running scripts is disabled on this system.\nCompress-Archive: The term 'Compress-Archive' could not be loaded.",
+   "expect": [
+    "24e56fadbe42",
+    "ac67c5dd225d",
+    "796cdd997f14"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "zip cmdlet module blocked by script policy, PowerShell 7 wording",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL02",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "powershell -Command \"Compress-Archive -Path C:\\Temp\\export -DestinationPath C:\\Temp\\export.zip -Force\"",
+   "error": "exit code 1\nCompress-Archive : Die Datei \"...\\Microsoft.PowerShell.Archive.psm1\" kann nicht geladen werden, da die Ausfuehrung von Skripts auf diesem System deaktiviert ist.\n    + CategoryInfo          : SecurityError: (:) [Import-Module], PSSecurityException\n    + FullyQualifiedErrorId : UnauthorizedAccess",
+   "expect": [
+    "24e56fadbe42",
+    "ac67c5dd225d",
+    "796cdd997f14"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "same, German OS language",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL03",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "Expand-Archive -Path .\\photos_2026.zip -DestinationPath .\\photos",
+   "error": "exit code 1\nExpand-Archive : El comando 'Expand-Archive' se encontro en el modulo 'Microsoft.PowerShell.Archive', pero no se pudo cargar el modulo. Para obtener mas informacion, ejecute 'Import-Module Microsoft.PowerShell.Archive'.",
+   "expect": [
+    "ac67c5dd225d",
+    "24e56fadbe42",
+    "796cdd997f14"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "archive cmdlet module cannot load, Spanish wording, extract instead of create",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL04",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "Get-ChildItem build -Recurse | Compress-Archive -DestinationPath release_v2.zip",
+   "error": "exit code 1\nImport-Module : Le fichier ...\\Microsoft.PowerShell.Archive.psm1 ne peut pas etre charge car l'execution de scripts est desactivee sur ce systeme.\nAu caractere Ligne:1 : 34",
+   "expect": [
+    "ac67c5dd225d",
+    "24e56fadbe42",
+    "796cdd997f14"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "French wording, piped input",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL05",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "Add-Type -AssemblyName System.IO.Compression; [IO.Compression.ZipFile]::CreateFromDirectory('C:\\work\\site','C:\\work\\site.zip')",
+   "error": "exit code 1\nUnable to find type [IO.Compression.ZipFile].\nAt line:1 char:48\n    + CategoryInfo          : InvalidOperation: (IO.Compression.ZipFile:TypeName) [], RuntimeException\n    + FullyQualifiedErrorId : TypeNotFound",
+   "expect": [
+    "d4b919e754b1",
+    "796cdd997f14"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "zip type missing, different class and path",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL06",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "$fs = New-Object System.IO.FileStream('out.zip',[IO.FileMode]::Create); $a = New-Object System.IO.Compression.ZipArchive($fs,[IO.Compression.ZipArchiveMode]::Create)",
+   "error": "exit code 1\nNew-Object : Cannot find type [System.IO.Compression.ZipArchive]: verify that the assembly containing this type is loaded.\nAt line:1 char:42",
+   "expect": [
+    "d4b919e754b1",
+    "796cdd997f14"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "zip archive type not loaded, New-Object wording",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL07",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "powershell -Command \"[System.IO.Compression.ZipFile]::OpenRead('data.zip').Entries | Select Name\"",
+   "error": "exit code 1\nUnable to find type [System.IO.Compression.ZipFile]. Make sure that the assembly that contains this type is loaded.\n+ CategoryInfo : InvalidOperation: (System.IO.Compression.ZipFile:TypeName) [], RuntimeException",
+   "expect": [
+    "796cdd997f14",
+    "d4b919e754b1"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "compression type missing while listing a zip",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL08",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "powershell -ExecutionPolicy Restricted -Command \"Import-Module Microsoft.PowerShell.Archive; Compress-Archive -Path notes -DestinationPath notes.zip\"",
+   "error": "exit code 1\nImport-Module : File C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Modules\\Microsoft.PowerShell.Archive\\Microsoft.PowerShell.Archive.psd1 cannot be loaded because running scripts is disabled on this system. For more information, see about_Execution_Policies.",
+   "expect": [
+    "796cdd997f14",
+    "24e56fadbe42",
+    "ac67c5dd225d"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "explicit Import-Module blocked by policy",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL09",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python3 make_invoice.py",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"/home/runner/work/shop/make_invoice.py\", line 2, in <module>\n    from openpyxl import Workbook\nModuleNotFoundError: No module named 'openpyxl'",
+   "expect": [
+    "69e80b88d892"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "Excel library missing, Linux path and program name",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL10",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "py -3 render_statement.py",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"C:\\Users\\dana\\proj\\render_statement.py\", line 1, in <module>\nImportError: No module named reportlab.platypus",
+   "expect": [
+    "69e80b88d892"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "PDF library missing, Python launcher and old-style error text",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL11",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "flask run --port 5001 & curl -s localhost:5001/orders",
+   "error": "exit code 1\njinja2.exceptions.TemplateAssertionError: No filter named 'currency'.\n  File \"templates/orders.html\", line 14, in template",
+   "expect": [
+    "78781d67969c"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "template uses a filter nobody registered, found only when page renders",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL12",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python -m pytest tests/test_pages.py -x",
+   "error": "exit code 1\nwerkzeug.routing.exceptions.BuildError: Could not build url for endpoint 'edit_item' with values ['item_id']. Did you mean 'edit' instead?\n  File \"templates/list.html\", line 22",
+   "expect": [
+    "78781d67969c"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "url_for with a renamed route endpoint",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL13",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "cd frontend && npm run build",
+   "error": "exit code 1\nAt line:1 char:13\n+ cd frontend && npm run build\n+             ~~\nDas Token \"&&\" ist in dieser Version kein gueltiges Anweisungstrennzeichen.\n    + FullyQualifiedErrorId : InvalidEndOfLine",
+   "expect": [
+    "a9ae7ab725ae"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "chain operator, German Windows PowerShell 5.1",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL14",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "dotnet build && dotnet test --no-build",
+   "error": "exit code 1\nAt line:1 char:14\n+ dotnet build && dotnet test --no-build\nThe token '&&' is not a valid statement separator in this version.\n    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException\n    + FullyQualifiedErrorId : InvalidEndOfLine",
+   "expect": [
+    "a9ae7ab725ae"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "chain operator with different tools",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL15",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "powershell -Command \"(Get-Content settings.ini) -replace 'port=80', 'port=$newPort' | Set-Content settings.ini\"",
+   "error": "exit code 1\nSet-Content : Cannot bind argument to parameter 'Value' because it is null.\nGet-Content : Cannot find path 'C:\\app\\ettings.ini' because it does not exist.",
+   "expect": [
+    "6b0f17ee6053"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "inline PS patch where the shell ate the dollar sign",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL16",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "powershell -c \"$t = Get-Content main.js -Raw; $t = $t.Replace('v1','v2'); Set-Content main.js $t\"",
+   "error": "exit code 1\n= : The term '=' is not recognized as the name of a cmdlet, function, script file, or operable program.\nAt line:1 char:2\n+ = Get-Content main.js -Raw; = .Replace('v1','v2'); Set-Content main.js",
+   "expect": [
+    "6b0f17ee6053"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "variables stripped from a quoted one-liner",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL17",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python build_report.py",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"build_report.py\", line 41, in add_row\n    text = Paragraph.escape(row['name'])\nAttributeError: 'Paragraph' object has no attribute 'escape'",
+   "expect": [
+    "f001e1f4154b"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "Paragraph.escape misuse, instance wording",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL18",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python export_all.py",
+   "error": "exit code 1\nValueError: Error in paragraph <para>Smith & Sons Ltd</para>: parse error: not well-formed (invalid token): line 1, column 18\nAssertionError: pdf total 1204.45 != xlsx total 1204.44",
+   "expect": [
+    "f001e1f4154b"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "unescaped ampersand in a PDF paragraph plus cents mismatch between PDF and Excel",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL19",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "py -m pip install --user pandas",
+   "error": "exit code 1\nSuccessfully installed numpy-2.1.0 pandas-2.2.3\n[notice] A new release of pip is available: 24.0 -> 25.1\n[notice] To update, run: python.exe -m pip install --upgrade pip",
+   "expect": [
+    "8f969a577ecf"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "pip success reported as exit 1 with notice lines",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL20",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "pip3 install --user pillow",
+   "error": "exit code 1\nCollecting pillow\nSuccessfully installed pillow-11.0.0\nWARNING: You are using pip version 22.0.4; however, version 24.2 is available.\nYou should consider upgrading via the '/usr/bin/python3 -m pip install --upgrade pip' command.",
+   "expect": [
+    "8f969a577ecf"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "same, Linux pip3 and different package",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL21",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python -m pytest tests -q",
+   "error": "exit code 1\nERROR at teardown of test_checkout\nPermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\kim\\AppData\\Local\\Temp\\pytest-of-kim\\inventory.sqlite3'",
+   "expect": [
+    "0cd5f5195640"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "temp SQLite file locked at test teardown",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL22",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python manage_tasks.py --reset",
+   "error": "exit code 1\nsqlite3.OperationalError: database is locked\n  File \"tasks/db.py\", line 17, in get_db\n    g.db = sqlite3.connect('tasks.db')\nPermissionError: [WinError 32] tasks.db is in use",
+   "expect": [
+    "0cd5f5195640"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "database stays locked because one connection is kept for app lifetime",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL23",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python -c \"import numpy, scipy, cv2, sklearn, seaborn; print('ready')\"",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nImportError: No module named 'cv2'",
+   "expect": [
+    "db87e2733753"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "guessed list, one absent optional module",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL24",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python3 -c 'import requests, yaml, bs4, lxml, tqdm' && echo env ok",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nModuleNotFoundError: No module named 'tqdm'",
+   "expect": [
+    "db87e2733753"
+   ],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "guessed list, one extra missing, bash style",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL25",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "zip -r backup.zip ./site",
+   "error": "exit code 12\nzip error: Nothing to do! (backup.zip)",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: zip word, but nothing was matched by the path; no lesson fits",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL26",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "tar -czf /backup/logs.tar.gz /var/log",
+   "error": "exit code 2\ntar: Removing leading `/' from member names\ntar: /var/log/syslog: Cannot open: Permission denied\ntar: Exiting with failure status due to previous errors",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: archive/tar permission, shares 'archive' idea only",
+   "project": "6167588aa53c92e94e66",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL27",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "pip install --user torch==9.9.9",
+   "error": "exit code 1\nERROR: Could not find a version that satisfies the requirement torch==9.9.9 (from versions: 2.0.0, 2.1.0, 2.2.0)\nERROR: No matching distribution found for torch==9.9.9",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: pip install --user really failed (no matching version)",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL28",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "flask run",
+   "error": "exit code 1\njinja2.exceptions.TemplateNotFound: dashboard.html",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: template word, but the file is missing, not a filter or endpoint",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL29",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "Get-Content .\\config.json | ConvertFrom-Json",
+   "error": "exit code 1\nGet-Content : Cannot find path 'C:\\site\\config.json' because it does not exist.",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: PowerShell file not found",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL30",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python app.py",
+   "error": "exit code 1\nsqlite3.OperationalError: no such table: orders",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: sqlite word, missing table not a lock",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL31",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python tools/run.py",
+   "error": "exit code 1\nTraceback (most recent call last):\n  File \"tools/run.py\", line 1, in <module>\n    from .helpers import load\nImportError: attempted relative import with no known parent package",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: import word, relative import problem not a missing library",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL32",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "git commit -m \"fix\" ; git push",
+   "error": "exit code 128\nfatal: could not read Username for 'https://github.com': terminal prompts disabled",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: semicolon chain works; the failure is git credentials",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL33",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python make_pdf.py",
+   "error": "exit code 1\nreportlab.platypus.doctemplate.LayoutError: Flowable <Table@0x1f2c outer> (2400.0 x 1900.0) too large on page 1 in frame 'normal' (451.27 x 697.89)",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: reportlab word, a layout size problem",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  },
+  {
+   "id": "BL34",
+   "from": "blind paraphrase",
+   "tool": "shell",
+   "status": "ok",
+   "command": "python write_sheet.py",
+   "error": "exit code 1\nPermissionError: [Errno 13] Permission denied: 'report.xlsx'",
+   "expect": [],
+   "evidence": "synthetic",
+   "evidence_note": "synthetic: a paraphrase written for the blind set, not a recorded failure",
+   "note": "TRAP: openpyxl workbook open in Excel, not a missing library",
+   "project": "5b5cdf9153575c3e64f2",
+   "kind": "blind_paraphrase"
+  }
+ ],
+ "tasks": []
+}

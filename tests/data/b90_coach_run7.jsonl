@@ -1,0 +1,111 @@
+{"tool": "write_file", "path": ".scratch/t_btree.py"}
+{"tool": "read_file", "path": "minisql/pager.py"}
+{"tool": "read_file", "path": "minisql/pager.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "Select-String -Path minisql\\btree.py -Pattern '_space_left' | ForEach-Object { $_.LineNumber.ToString() + ' ' + $_.Line }; python .scratch\\t_btree.py"}
+{"tool": "read_file", "path": "minisql/pager.py"}
+{"tool": "shell", "command": "Select-String -Path minisql\\pager.py -Pattern '_in_txn|def begin|def commit|def rollback' | ForEach-Object { $_.LineNumber.ToString() + ': ' + $_.Line }"}
+{"tool": "read_file", "path": ".scratch/t_btree.py"}
+{"tool": "edit_file", "path": ".scratch/t_btree.py"}
+{"tool": "edit_file", "path": ".scratch/t_btree.py"}
+{"tool": "edit_file", "path": ".scratch/t_btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py"}
+{"tool": "edit_file", "path": ".scratch/t_btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py; Select-String -Path minisql\\btree.py -Pattern '_space_left' | ForEach-Object { $_.LineNumber.ToString() + ': ' + $_.Line }"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py"}
+{"tool": "write_file", "path": ".scratch/dbg1.py"}
+{"tool": "shell", "command": "python .scratch\\dbg1.py"}
+{"tool": "write_file", "path": ".scratch/dbg2.py"}
+{"tool": "shell", "command": "python .scratch\\dbg2.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\dbg2.py; python .scratch\\dbg1.py"}
+{"tool": "write_file", "path": ".scratch/dbg3.py"}
+{"tool": "edit_file", "path": ".scratch/dbg3.py"}
+{"tool": "shell", "command": "python .scratch\\dbg3.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\dbg3.py 2>&1 | Select-Object -Last 25"}
+{"tool": "read_file", "path": ".scratch/dbg3.py"}
+{"tool": "write_file", "path": ".scratch/dbg4.py"}
+{"tool": "read_file", "path": "minisql/pager.py"}
+{"tool": "shell", "command": "python .scratch\\dbg4.py 2>&1 | Select-Object -First 40"}
+{"tool": "read_file", "path": "minisql/pager.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\dbg4.py 2>&1 | Select-Object -First 8"}
+{"tool": "shell", "command": "python .scratch\\dbg4.py 2>&1 | Select-Object -Last 22"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py 2>&1 | Select-Object -Last 25"}
+{"tool": "read_file", "path": ".scratch/t_btree.py"}
+{"tool": "edit_file", "path": ".scratch/t_btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py 2>&1 | Select-Object -Last 20"}
+{"tool": "edit_file", "path": ".scratch/t_btree.py"}
+{"tool": "edit_file", "path": ".scratch/t_btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py 2>&1 | Select-Object -Last 20"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py 2>&1 | Select-Object -Last 20"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py 2>&1 | Select-Object -Last 20"}
+{"tool": "write_file", "path": ".scratch/dbg5.py"}
+{"tool": "shell", "command": "python .scratch\\dbg5.py 2>&1 | Select-Object -Last 30"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": "python .scratch\\dbg5.py 2>&1 | Select-Object -Last 30"}
+{"tool": "shell", "command": "python .scratch\\t_btree.py 2>&1 | Select-Object -Last 20"}
+{"tool": "write_file", "path": ".scratch/dbg6.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "edit_file", "path": "minisql/btree.py"}
+{"tool": "shell", "command": ".python\\python.exe .scratch\\dbg3.py"}
+{"tool": "shell", "command": "& '.\\.python\\python.exe' .scratch\\dbg3.py"}
+{"tool": "shell", "command": "python .scratch\\dbg3.py"}
+{"tool": "read_file", "path": "minisql/btree.py"}
+{"tool": "write_file", "path": ".scratch/dbg7.py"}
+{"tool": "edit_file", "path": ".scratch/dbg7.py"}
+{"tool": "shell", "command": "python .scratch\\dbg7.py"}
+{"tool": "read_file", "path": "minisql/pager.py"}
+{"tool": "edit_file", "path": ".scratch/dbg7.py"}
+{"tool": "edit_file", "path": ".scratch/dbg7.py"}
+{"tool": "shell", "command": "python .scratch\\dbg7.py"}
+{"tool": "read_file", "path": ".scratch/dbg3.py"}
+{"tool": "write_file", "path": ".scratch/dbg8.py"}
+{"tool": "shell", "command": "python .scratch\\dbg8.py"}
+{"tool": "write_file", "path": ".scratch/dbg9.py"}
+{"tool": "edit_file", "path": ".scratch/dbg9.py"}
+{"tool": "edit_file", "path": ".scratch/dbg9.py"}
+{"tool": "shell", "command": "python .scratch\\dbg9.py"}
+{"tool": "edit_file", "path": ".scratch/dbg3.py"}
+{"tool": "edit_file", "path": ".scratch/dbg3.py"}

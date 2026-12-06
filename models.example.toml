@@ -1,0 +1,122 @@
+# Copy this file to models.toml (git-ignored) and edit it.
+# Trigami NEVER loads this example file as live config.
+#
+# api_key_env is the NAME of an environment variable that holds the key.
+# Never paste a key into this file.
+#
+# protocol:
+#   "openai"    = OpenAI-style /chat/completions (llama.cpp, LM Studio, vLLM, OpenAI...)
+#   "anthropic" = Anthropic Messages API
+#   "ollama"    = Ollama's native /api/chat (the URL is built from the origin of base_url)
+#
+# tool_mode:
+#   "native" = the model supports OpenAI/Anthropic style tool calling
+#   "text"   = the model emits a JSON tool call that Trigami parses
+#   "auto"   = use the result of `--calibrate` for this model (it asks first, because it
+#              wakes the model); with no calibration result it falls back to "text"
+# An explicit "native" or "text" always wins; nothing overrides it. Small quantized
+# local models are often unreliable at native tool calling, so "text" is the safe default.
+#
+# context_window (tokens) turns on automatic compaction of long runs. Without it
+# compaction is off and a warning says so. compact_at is the percent of the window
+# at which it kicks in (default 80; --compact-at overrides it for one run).
+# For local servers Trigami also asks the server just before a run's first model
+# call and uses the SMALLER of what the server serves and context_window. Hosted APIs
+# are never probed.
+#
+# ADVANCED (all optional; every one has a default)
+#   num_ctx   = 8192      ollama only: the window sent on EVERY request. Default: context_window,
+#                         else 8192, capped to what the model supports. Never raised to the model's max.
+#   probe     = true      false: never ask the server about its window or model identity
+#   hosted    = false     true: treat as a hosted API (no probes, no calibration)
+#   own_hardware = false  true: the model runs on a computer you own on your network (not this one). Only then may your saved
+#                         reference pictures (Memory) be sent to it. A model on this computer needs no flag; a hosted
+#                         service never qualifies, flag or not.
+#   engine    = "auto"    which probe to use: auto | ollama | llamacpp | lmstudio | vllm | none
+#   constrain = "auto"    schema-constrained tool output where the engine supports it:
+#                         auto = on the retry after a malformed call, and always when `--calibrate`
+#                         showed it helps | always | off
+#   reasoning = "none"  how the Reasoning level is sent to a thinking model (openai protocol only):
+#                         none (send nothing) | budget_tokens (reasoning_budget_tokens, Basalt) | effort (reasoning_effort)
+# `--show-tuning` prints what was decided and why; `--probe-recall` tests long-context recall
+# (asks first).
+
+# Local model served over an OpenAI-compatible API (llama.cpp's llama-server on its default port).
+[models.llamacpp]
+protocol = "openai"
+base_url = "http://127.0.0.1:8080/v1"
+model = "local-model"
+tool_mode = "text"
+context_window = 32768   # set to the context size your server runs with
+compact_at = 80
+timeout = 300
+
+# A thinking model on Basalt: the Reasoning level (Settings > General) sets its thinking budget.
+[models.basalt]
+protocol = "openai"
+base_url = "http://127.0.0.1:8090/v1"
+model = "qwen3.8-flash-next"
+context_window = 65536
+reasoning = "budget_tokens"
+timeout = 300
+
+# Anthropic Claude.
+[models.claude]
+protocol = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-sonnet-4-5"
+api_key_env = "ANTHROPIC_API_KEY"
+tool_mode = "native"
+max_tokens = 4096
+context_window = 200000
+
+# OpenAI.
+[models.openai]
+protocol = "openai"
+base_url = "https://api.openai.com/v1"
+model = "gpt-4o-mini"
+api_key_env = "OPENAI_API_KEY"
+tool_mode = "native"
+
+# Local model served by Ollama's native API, with the advanced keys shown.
+[models.ollama]
+protocol = "ollama"
+base_url = "http://127.0.0.1:11434"
+model = "llama3.1:8b"
+tool_mode = "auto"
+context_window = 16384
+num_ctx = 16384
+constrain = "auto"
+
+# Jobs (trigami job, /job in the app, the worker's start_job): a planner cuts a long goal into milestones. The advanced
+# setting `job_planner` says who plans: "local" (the default: the job's own model), "signin" (the registry entry named
+# "claude-code", the "Claude (my sign-in)" preset, with its notice accepted) or "api" (the entry named by `planner_model`,
+# default "claude-api", with the model id from `planner_model_id`, default "claude-haiku-5-5", about $0.10 in / $0.50 out
+# per million tokens). They are set in the advanced settings (gui.json in the config home, PUT /api/advanced), not here;
+# `trigami job start --planner ...` and the worker's `planner` argument override it for one job. If the chosen entry is
+# missing, its key or notice is not set, private mode is on, or (for the worker) cloud models are not allowed, the job's
+# own model plans instead. Only the goal, milestone texts and short result digests are sent; never file contents.
+# Every Claude API key model (protocol "anthropic" at a public address) counts against a monthly dollar cap, the global
+# config.toml key `api_monthly_dollars` (default 5.00, 0 to 1000, 0 = no Claude API calls). When this month's total reaches
+# it, those calls are refused until next month, and an `api` planner plans with the job's own model. Change it in
+# Settings > Models next to the Claude key. Dollars come from the usage price table; the total is kept in api-spend.json.
+
+# BUILD 46: pictures. A model that can read images is a "vision model". Trigami asks the engine (llama.cpp, Ollama, LM
+# Studio) whether a model sees, and remembers the answer; these keys override it:
+#   vision       = true      true: it reads images; false: it does not; leave out to detect
+#   device       = "cpu"     where it runs: auto | cpu | gpu (a vision model on a GPU slows a main model that uses it)
+#   pinned       = true      the model broker never swaps this model out for another one
+#   memory_gb    = 20        what it needs while loaded (helps Auto choose side by side or swap)
+#   load_seconds = 12        a cold start; the model picker shows "will load, about 12 s"
+# A text-only main model plus this entry: Trigami gives the main model a `look` tool that uses this one.
+[models.gemma]
+protocol = "openai"
+base_url = "http://127.0.0.1:8092/v1"
+model = "gemma"
+context_window = 32768
+probe = false
+vision = true
+device = "cpu"
+memory_gb = 20
+load_seconds = 12
+wake_idle_minutes = 5

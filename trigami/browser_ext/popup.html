@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trigami</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header><strong>Trigami</strong> <span id="ver" class="muted"></span></header>
+<p id="status" class="status">Loading...</p>
+
+<section id="pairing" hidden>
+  <p class="muted">In Trigami open Settings &gt; Browser and press <strong>Set up my browser</strong>. Copy the pairing link it shows and paste it here.</p>
+  <label>Pairing link<input id="link" placeholder="trigami-pair:ABCD-EFGH@http://127.0.0.1:8780" autocomplete="off" spellcheck="false"></label>
+  <button id="connect" class="primary">Connect to Trigami</button>
+  <p id="linkerr" class="err" role="alert"></p>
+  <details>
+    <summary>More options</summary>
+    <label>Trigami address<input id="server" placeholder="http://127.0.0.1:8780" autocomplete="off" spellcheck="false"></label>
+    <label>Code<input id="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false"></label>
+    <label>Name for this browser<input id="name" autocomplete="off"></label>
+    <button id="pair">Pair with address and code</button>
+    <p id="pairerr" class="err" role="alert"></p>
+  </details>
+</section>
+
+<section id="paired" hidden>
+  <label class="switch"><input id="enabled" type="checkbox"> <span>Let Trigami browse in this browser</span></label>
+  <p class="muted">On after you connect it; switch it off any time. Trigami works in its own window (a tab group named Trigami) and never in your other tabs.</p>
+  <label class="switch"><input id="shots" type="checkbox"> <span>Allow screenshots</span></label>
+  <p class="muted">Off by default. A picture of a page needs the browser's access to all sites, so switching this on asks for it. Trigami still acts only on the sites listed below. Without it, Trigami reads the text of pages. Switching it off gives that access back, and the browser then asks once more for Trigami's address and your sites (it counts them as part of it).</p>
+  <button id="stop" class="danger">Stop</button>
+  <h3>Sites Trigami may use</h3>
+  <ul id="sites"></ul>
+  <div class="row"><input id="newsite" placeholder="example.com" autocomplete="off" spellcheck="false"><button id="addsite">Add</button></div>
+  <p class="muted">A new site is asked about once, the first time Trigami wants it.</p>
+  <button id="unpair" class="link">Disconnect from Trigami</button>
+</section>
+<script src="popup.js"></script>
+</body>
+</html>

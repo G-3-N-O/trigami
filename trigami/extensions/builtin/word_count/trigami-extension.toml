@@ -1,0 +1,10 @@
+name = "word-count"
+version = "1.0.0"
+author = "Trigami"
+description = "A small example tool: counts the lines, words and characters of a piece of text. It touches no files."
+api_version = 1
+permissions = ["tools"]
+
+[[tools]]
+name = "count"
+description = "Count the lines, words and characters in the given text."
