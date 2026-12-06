@@ -20,9 +20,9 @@ tui = ["textual>=8.2"]
 share = ["cryptography>=42", "spake2>=0.9,<0.10", "zeroconf"]
 # Continue with ChatGPT (checks the ID token's signature).
 chatgpt = ["cryptography>=42"]
-# Only for the tests: network machines (a local SSH server on 127.0.0.1; the feature itself uses the system OpenSSH client) and
+# Only for the tests (pytest runs the suite: many modules are pytest-style): network machines (a local SSH server on 127.0.0.1; the feature itself uses the system OpenSSH client) and
 # the chat-template tests (jinja2 renders the models' real templates).
-test = ["asyncssh>=2.14", "jinja2>=3.1", "openpyxl>=3.1"]
+test = ["asyncssh>=2.14", "jinja2>=3.1", "openpyxl>=3.1", "pytest>=8", "pytest-xdist>=3"]
 
 [project.scripts]
 trigami = "trigami.cli:entry"
