@@ -49,6 +49,20 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _tests_run_as_a_normal_user(monkeypatch):
+    """A CI runner (GitHub's windows-latest) runs the suite from an elevated token, and Trigami rightly refuses to install or start
+    its normal flow then. The tests are about the flow, not the machine, so the default admin check answers "not elevated". A test
+    that passes its own checker, or patches `running_elevated`, still gets exactly what it asks for."""
+    from trigami import uacwatch
+    real = uacwatch.running_elevated
+
+    def _normal_user(checker=None):
+        return real(checker) if checker is not None else False
+
+    monkeypatch.setattr(uacwatch, "running_elevated", _normal_user)
+
+
+@pytest.fixture(autouse=True)
 def _no_background_wisdom_visit_after_a_run(request, monkeypatch):
     """Build 66: when a run ends the app starts a background Wisdom visit two seconds later (the self-review, the tidy-up, tags,
     sharpen). In the parallel suite the visit of one test fired during the NEXT test of the same class and took the reply that test

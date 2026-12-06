@@ -20,7 +20,21 @@ from .load_helpers import run_until, text_of
 
 WIN = sys.platform == "win32"
 BASH = shutil.which("bash")
-SCRATCH = "C:/tmp/trigami-scratch" if os.path.isdir("C:/tmp/trigami-scratch") else None  # a long path: Windows short (8.3) temp names are refused
+def _long_temp_dir():
+    """A temp folder under a LONG path: the search refuses Windows short (8.3) names such as RUNNER~1 in a user folder path, and a CI runner's
+    temp folder is one of those (the user name is longer than 8 characters). Expanding the name changes nothing else."""
+    if os.path.isdir("E:/scratch/trigami"):
+        return "E:/scratch/trigami"
+    if not WIN:
+        return None
+    import ctypes
+    tmp = tempfile.gettempdir()
+    buf = ctypes.create_unicode_buffer(32768)
+    n = ctypes.windll.kernel32.GetLongPathNameW(tmp, buf, len(buf))
+    return buf.value if 0 < n < len(buf) else tmp
+
+
+SCRATCH = _long_temp_dir()
 
 
 def _script_ended(res):
@@ -446,8 +460,10 @@ class PosixHardeningRunTests(unittest.TestCase):
         m = re.match(r"^([A-Za-z]):/(.*)$", s)
         return f"/{m.group(1).lower()}/{m.group(2)}" if m else s
 
-    def run_sh(self, p, pattern="needle", env=None):
+    def run_sh(self, p, pattern="needle", env=None, path_first=None):
         line, _ = search.script(False, self.canon(p), pattern)
+        if path_first:  # set inside bash, where PATH is already in its own form (a Windows-style PATH mixes badly with "C:/x:")
+            line = f'PATH="{path_first}:$PATH"; ' + line
         return run_until([BASH, "-c", line], _script_ended, capture_output=True, timeout=120, env=env).stdout.decode("utf-8", "replace")
 
     def test_names_end_in_nul_and_the_start_is_reported(self):
@@ -482,8 +498,7 @@ class PosixHardeningRunTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, shim, True)
         (shim / "timeout").write_text("#!/bin/sh\nexit 124\n", encoding="utf-8", newline="\n")
         os.chmod(shim / "timeout", 0o755)
-        env = dict(os.environ, PATH=self.canon(shim) + os.pathsep + os.environ["PATH"] if not WIN else str(shim).replace("\\", "/") + ":" + os.environ["PATH"])
-        out = self.run_sh(self.root, env=env)
+        out = self.run_sh(self.root, path_first=self.canon(shim))
         self.assertIn("#rc 124", out)
         self.assertEqual(search.parse(out, False, [self.canon(self.root)], self.canon(self.root))[1], "time")
 

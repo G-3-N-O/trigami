@@ -24,6 +24,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests._ci import SLOWDOWN
 from trigami import cmdwatch, sandbox, shellwait
 from trigami.tools import Toolbox
 
@@ -64,7 +65,7 @@ class WakingTests(unittest.TestCase):
             t.join(5)
             self.assertEqual(result["why"], "")
             worst = max(worst, result["t"] - closed)
-        self.assertLess(worst, 0.15, f"slowest report {worst:.3f}s after the command ended")
+        self.assertLess(worst, 0.15 * SLOWDOWN * 2, f"slowest report {worst:.3f}s after the command ended")
 
     def test_the_time_limit_still_ends_a_running_command(self):
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -193,7 +194,7 @@ class FreshProcessTests(unittest.TestCase):
             self.shell(f"'q{i}'")
             times.append(time.monotonic() - t0)
         # PowerShell's own start-up is about 0.17 s; the old tick made every call at least 0.2 s plus the end-of-pass work
-        self.assertLess(min(times), 0.2 + 0.1, times)
+        self.assertLess(min(times), (0.2 + 0.1) * SLOWDOWN * 2, times)  # a CI runner starts PowerShell in 0.5 to 1.2 s
 
     def test_no_job_is_left_active_after_a_normal_call(self):
         self.shell("'x'")

@@ -18,6 +18,8 @@ Pinned, so the dump is the same on any machine, OS and temp folder (patched at t
   - the OS check for the "Just me" install guidance in Agent._mode_setup (`trigami.agent.sys` shows platform "win32") and the install
     scope itself ("user"); LOCALAPPDATA is a fixed fake path, so the tools-folder sentence is fixed;
   - Office / LibreOffice detection ("nothing installed", as tests/conftest.py does);
+  - the synced OneDrive folders (`syncfolders.synced_places`): one fixed place, so a machine with no OneDrive (a CI runner) or a
+    different one gets the same "Saved places" sentence; the sentence itself is still built by the real `places_text`;
   - bundled tools on PATH: PATH holds only the temp home folder (no MinGit, ripgrep, Git bash, nothing), `git`/`rg` lookups find nothing;
   - the task text is fixed (it matters: the packaging help is added only for a task that matches _PACKAGING_TASK; these tasks do not);
   - the config home is a fresh temp folder per capture and TRIGAMI_HOME points at it; settings are the defaults.
@@ -62,6 +64,14 @@ class _SysWin32:
         return getattr(sys, name)
 
 
+def _fixed_place():
+    from trigami.places import Place
+    return Place("OneDrive - G3NO SYSTEMS LLC", "onedrive", "local", r"C:\golden\OneDrive - G3NO SYSTEMS LLC")
+
+
+_FIXED_PLACE = _fixed_place()
+
+
 def _normalize(text: str, ws: Path, home: Path) -> str:
     text = text.replace("\r\n", "\n")
     for path, token in ((ws, "<WS>"), (home, "<HOME>")):
@@ -78,7 +88,7 @@ def _pinned(home: Path):
     try:
         with mock.patch.dict(os.environ, env), \
                 mock.patch("trigami.agent.sys", _SysWin32()), \
-                mock.patch("trigami.session._install_scope", lambda h: "user"):
+                mock.patch("trigami.session._install_scope", lambda h: "user"),                 mock.patch("trigami.syncfolders.synced_places", lambda *a, **k: [_FIXED_PLACE]):
             yield
     finally:
         officeinfo.reset_cache(None)

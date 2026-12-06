@@ -14,8 +14,8 @@ TAIL = "def run():\n    return 1\n"
 
 class WriteGuardTests(unittest.TestCase):
     def setUp(self):
-        Path("C:/tmp/trigami-scratch/b75").mkdir(parents=True, exist_ok=True)
-        self._tmp = tempfile.TemporaryDirectory(dir="C:/tmp/trigami-scratch/b75")
+
+        self._tmp = tempfile.TemporaryDirectory(prefix="b75-")
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name).resolve()
         self.tb = tools.Toolbox(self.root, trust_env=False)

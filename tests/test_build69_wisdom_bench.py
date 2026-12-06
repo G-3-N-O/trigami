@@ -10,6 +10,7 @@ import time
 import pytest
 
 from tests import wisdom_synth as S
+from tests._ci import SLOWDOWN
 from trigami import wisdom_tuning as T
 from trigami.wisdom import Wisdom, WisdomRun
 
@@ -69,9 +70,9 @@ def test_a_lookup_at_a_failure_is_fast(banks, n):
     med, p95 = best_of_three(lambda i: failure_lookup(run, i))
     cmed, cp95 = best_of_three(lambda i: command_lookup(run, i))
     print(f"\n{n:,} lessons: lookup at a failure median {med:.1f} ms, p95 {p95:.1f} ms; before a command median {cmed:.1f} ms, p95 {cp95:.1f} ms "
-          f"(one-time per run: read and check {cold:.0f} ms, build the index {build:.0f} ms; budget {T.LOOKUP_BUDGET_MS[n]:.0f} ms)")
-    assert p95 < T.LOOKUP_BUDGET_MS[n]
-    assert cp95 < T.LOOKUP_BUDGET_MS[n]
+          f"(one-time per run: read and check {cold:.0f} ms, build the index {build:.0f} ms; budget {T.LOOKUP_BUDGET_MS[n] * SLOWDOWN:.0f} ms)")
+    assert p95 < T.LOOKUP_BUDGET_MS[n] * SLOWDOWN
+    assert cp95 < T.LOOKUP_BUDGET_MS[n] * SLOWDOWN
 
 
 @pytest.mark.parametrize("n", [2000, 50000])
@@ -88,7 +89,7 @@ def test_the_start_of_task_search_is_fast_and_a_trivial_task_costs_nothing(banks
     trivial = (time.perf_counter() - t0) * 1000
     print(f"\n{n:,} lessons: start-of-task search median {med:.1f} ms, p95 {p95:.1f} ms; \"Reply with exactly: onoff-ok\": {note!r} in {trivial:.1f} ms")
     assert note == ""
-    assert p95 < T.LOOKUP_BUDGET_MS[n]
+    assert p95 < T.LOOKUP_BUDGET_MS[n] * SLOWDOWN
 
 
 @pytest.mark.parametrize("n", [2000, 50000])

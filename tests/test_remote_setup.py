@@ -112,8 +112,8 @@ class ScriptTextTests(unittest.TestCase):
         for create, admin in ((False, False), (True, True)):
             _s, cmd = S.build_command("posix", "dev", KEY, create=create, admin=admin)
             body = cmd.split("\n", 1)[1].rsplit("\n", 1)[0]
-            res = subprocess.run(["bash", "-n"], input=body, capture_output=True, text=True)
-            self.assertEqual(res.returncode, 0, res.stderr)
+            res = subprocess.run([shutil.which("bash"), "-n"], input=body.encode("utf-8"), capture_output=True)  # the found bash, not System32\bash.exe (the WSL stub a bare "bash" reaches first); bytes keep LF
+            self.assertEqual(res.returncode, 0, res.stderr.decode("utf-8", "replace"))
 
     @unittest.skipUnless(POWERSHELL, "no PowerShell")
     def test_windows_script_parses(self):

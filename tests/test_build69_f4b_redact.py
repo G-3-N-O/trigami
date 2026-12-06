@@ -5,10 +5,11 @@ import time
 import pytest
 
 from trigami import audit, cdp, fulllog, redact
+from ._ci import SLOWDOWN
 from ._pro import needs_pro
 
 BIG = 200_000
-LIMIT = 0.5
+LIMIT = 0.5 * SLOWDOWN
 
 # The worst case for a pattern is its own opening text repeated, so every pattern gets these (and scrub() gets them all).
 SEEDS = [
@@ -48,7 +49,8 @@ def test_every_pattern_is_linear_on_its_worst_case():
     for seed in SEEDS:
         text = (seed * (BIG // len(seed) + 1))[:BIG]
         for name, rx in pats:
-            if _timed(lambda t: [m for m in rx.finditer(t)], text) > LIMIT:
+            # best of three: a real backtracking pattern is slow every time, a stalled runner is slow once (one run took 1.5 s here, 14 ms alone)
+            if min(_timed(lambda t: [m for m in rx.finditer(t)], text) for _ in range(3)) > LIMIT:
                 slow.append((name, seed))
     assert not slow, slow
 
@@ -56,7 +58,7 @@ def test_every_pattern_is_linear_on_its_worst_case():
 @pytest.mark.parametrize("seed", ["-eyJ", "eyJ", "-sk-ant-", "sk-", "mysql ", "curl -u ", "net use \\\\h\\s ", "password=", "['curl', ", "\"api_key\": "])
 def test_scrub_and_audit_redact_are_fast_on_adversarial_input(seed):
     text = (seed * (BIG // len(seed) + 1))[:BIG]
-    assert _timed(redact.scrub, text) < 1.5   # all patterns together, with room for a slow test machine
+    assert _timed(redact.scrub, text) < 1.5 * SLOWDOWN   # all patterns together, with room for a slow test machine
     assert _timed(audit.redact, text) < LIMIT
 
 

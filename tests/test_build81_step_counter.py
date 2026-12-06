@@ -101,7 +101,9 @@ class MidRunStateTests(StepCounterBase):
 
         def has_files():
             st = self.state()
-            if st["running"] and st["progress"] and st["progress"].get("files"):
+            # the file is listed the moment the tool finishes, a beat before the second model call counts as step 2; on a slower
+            # machine a poll can land in that gap, so wait for both (a counter that never reaches 2 still times out, and fails)
+            if st["running"] and st["progress"] and st["progress"].get("files") and (st["progress"].get("step") or 0) >= 2:
                 got.update(st["progress"])
                 return True
             return False

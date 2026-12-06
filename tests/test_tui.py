@@ -154,7 +154,10 @@ class StartupTests(TuiCase):
             self.assertTrue(any("Type / for commands" in t for t in app.chat_texts()))
 
     def test_importing_the_cli_does_not_load_the_screen_libraries(self):
-        code = "import sys, trigami.cli; print('textual' in sys.modules, 'rich' in sys.modules)"
+        # httpx loads its optional command-line part (click, rich) when click happens to be installed, as on a CI runner; that is not
+        # Trigami's import, so httpx is imported first and only what importing trigami.cli adds is looked at.
+        code = ("import sys, httpx; before = set(sys.modules); import trigami.cli; "
+                "new = {m.split('.')[0] for m in set(sys.modules) - before}; print('textual' in new, 'rich' in new)")
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=REPO, timeout=60)
         self.assertEqual(out.stdout.split(), ["False", "False"], out.stderr)
 
