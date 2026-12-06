@@ -43,7 +43,7 @@ class SourceInstallTests(unittest.TestCase):
         self.assertIn('"--version"', check)
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         self.assertIn("windows-", ci)
-        self.assertIn("python tools/run_tests.py", ci)
+        self.assertIn("python -m pytest tests -n auto", ci)
         self.assertIn("python tools/check_wheel.py", ci)
 
 
