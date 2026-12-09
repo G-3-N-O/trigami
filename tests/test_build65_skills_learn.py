@@ -51,8 +51,8 @@ def work(run, n=3):
 def recovered(run, test=False):
     """One failed call that the retry then fixed (retry evidence); with test=True the failed test command later passes."""
     cmd = "pytest -q"
-    run.note_call("shell", {"command": cmd if test else "make build"}, False, "error: exit 1")
-    run.note_call("shell", {"command": cmd if test else "make build --fix"}, True, "ok")
+    run.note_call("shell", {"command": cmd if test else "robocopy src out"}, False, "error: exit 1")
+    run.note_call("shell", {"command": cmd if test else "robocopy src out --fix"}, True, "ok")
     assert run.fixed is not None
 
 
@@ -216,8 +216,13 @@ def test_safe_with_test_evidence_approves(home):
     mode(home, "safe")
     run = fresh_run(home)
     work(run, 2)
-    run.note_call("shell", {"command": "pytest -q"}, False, "error: 1 failed")
-    run.note_call("shell", {"command": "pytest -q"}, True, "1 passed")
+    proj = home / "proj"  # a test run counts as clean only for plain project code (python -m unittest, judged before and after)
+    proj.mkdir()
+    (proj / "test_a.py").write_text("import unittest\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(True)\n", encoding="utf-8")
+    run.workspace = str(proj)
+    for ok, text in ((False, "error: 1 failed"), (True, "1 passed")):
+        run.before_call("shell", {"command": "python -m unittest"})
+        run.note_call("shell", {"command": "python -m unittest"}, ok, text)
     assert run.evidence() == "test"
     assert run.learn.propose(args()).startswith("Saved") and row(home, "rotate-logs")["approved_how"] == "auto-safe"
 

@@ -1253,6 +1253,11 @@ class Toolbox:
         for k in [k for k in env if k.upper() == "PYTHONUNBUFFERED"]:
             del env[k]
         env["PYTHONUNBUFFERED"] = "1"
+        # Python then writes no __pycache__ beside the code it runs. Wisdom judges a script run by what is in the folder afterward, and any
+        # __pycache__ there makes the run not clean (compiled code is not read), so a script that imports its sibling would taint itself.
+        for k in [k for k in env if k.upper() == "PYTHONDONTWRITEBYTECODE"]:
+            del env[k]
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         if not project_path:
             return env
         keep = [env.pop(k) for k in [k for k in env if k.upper() == "PYTHONPATH"]]

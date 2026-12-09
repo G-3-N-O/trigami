@@ -3292,6 +3292,12 @@ class Agent:
         tr = getattr(self, "_tracker", None)
         if tr is not None:
             tr.tool_started()  # build 86: the time inside one command is not time with nothing moving
+        wr = self.wisdom_run
+        if wr is not None:
+            try:
+                wr.before_call(tool, args)  # a local script run is judged now and again after the call (same fingerprint required)
+            except Exception:
+                pass
         try:
             res = self.executor.run(tool, args)  # build 61: the executor defuses imitations of our tags in the raw output
             return self._with_retry_lesson(tool, args, res)

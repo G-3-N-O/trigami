@@ -49,15 +49,25 @@ SAVE = ("the copy stopped on a locked file", "retry with a short wait between tr
 
 # ---- shell_is_clean ------------------------------------------------------------------------------------------------------------
 CLEAN = [
-    "dir", "ls -la", "Get-ChildItem -Recurse", "python -c \"print(1)\"", "python -m json.tool a.json", "pytest tests/test_a.py -q",
-    "python -m pytest -x", "python -m unittest discover", "npm test", "npm run build", "go test ./...", "cargo test", "dotnet test",
+    "dir", "ls -la", "Get-ChildItem -Recurse",
     "git status", "git diff HEAD~1", "git log --oneline -5", "git commit -m \"fix the thing\"", "Get-Content notes.txt",
-    "type notes.txt", "findstr /s error *.log", "robocopy C:\\a C:\\b /MIR", "copy a.txt b.txt", "mkdir out", "echo hello",
-    "gradlew test", "tsc --noEmit", "cat README.md | head -5", "Select-String -Path *.py -Pattern TODO",
-    "cmake --build build", "msbuild app.sln", "python -m venv .venv", "ctest --output-on-failure", "Set-Location src; ls",
-    "git status && git diff", "dir | sort", "cd src; pytest -q", "echo \"a; b | c\"", "git -C repo log -3", "dotnet build", "mvn test",
+    "type notes.txt", "findstr /s error *.log", "robocopy C:\a C:\b /MIR", "copy a.txt b.txt", "mkdir out", "echo hello",
+    "cat README.md | head -5", "Select-String -Path *.py -Pattern TODO", "ruff check .", "black --check .",
+    "Set-Location src; ls",
+    "git status && git diff", "dir | sort", "echo \"a; b | c\"", "git -C repo log -3",
 ]
 TAINTED = [
+    # build tools and linters run code or plugins from project files the model may have written; python -c is an unchecked script
+    "python -c \"print(1)\"", "python -m json.tool a.json", "python -m compileall -q .", "npm run build", "go build ./...", "cargo build", "cargo check", "cargo clippy", "go vet ./...",
+    "gradlew assemble", "gradle compileJava", "tsc --noEmit", "cmake --build build", "msbuild app.sln", "dotnet build", "dotnet clean",
+    "mvn compile", "make", "ninja", "eslint .", "prettier --check .", "mypy .", "flake8", "yarn run build", "pnpm run lint",
+    # test runs other than Python ones: only Python test files can be read one by one (script_ast), so none of these is clean
+    "npm test", "npm t", "yarn test", "pnpm test", "npm run test", "npm run-script test", "yarn run test:unit", "pnpm run test", "jest", "vitest run",
+    "ctest --output-on-failure", "go test ./...", "cargo test", "dotnet test", "dotnet test x.sln", "gradle test", "gradlew test", "./gradlew check",
+    "gradlew build", "mvn test", "mvn verify", "mvn package", "mvnw test",
+    "pytest tests/test_a.py -q", "python -m pytest -x", "python -m unittest discover", "python -m venv .venv", "cd src; pytest -q",
+    "python -m timeit -n1 -r1 \"print(1)\"", "python -m cProfile x.py", "python -m runpy x", "python -m pdb x.py", "python -m doctest x.py",
+    "python -m trace -t x.py", "python -m code", "py.test -q",
     "python script.py --flag", "python fetch_notes.py", "node build.js", "npx some-tool", "uvx tool", "go run github.com/a/b@latest",
     "gh issue view 12", "docker pull x", "az vm list", "kubectl logs x", "Get-CimInstance Win32_OS -ComputerName srv1",
     "pwsh -c \"ls\"", "pwsh -Command ls", r"dir \\?\UNC\srv\share\a.txt", r"copy \\.\pipe\x y", "dir //?/UNC/srv/share", "ls example.com",
@@ -123,7 +133,7 @@ def test_ordinary_paths_stay_clean(w):
 # ---- taint is sticky and every untrusted path sets it -----------------------------------------------------------------------------
 def test_clean_run_stays_clean(w):
     r = run_of(w)
-    r.note_call("shell", {"command": "pytest -q"}, True, OKTXT)
+    r.note_call("shell", {"command": "git status"}, True, OKTXT)
     r.note_call("read_file", {"path": "a.py"}, True, "print(1)")
     r.note_call("write_file", {"path": "a.py", "content": "x"}, True, "wrote")
     assert not r.tainted
@@ -237,10 +247,15 @@ def test_safe_approves_a_retry_lesson_in_a_clean_run(w):
     assert ch[0]["kind"] == "auto-approve" and ch[0]["lesson_id"] == x["id"] and ch[0]["why"]
 
 
-def test_safe_uses_test_when_a_test_command_was_fixed(w):
+def test_safe_uses_test_when_a_test_command_was_fixed(w, tmp_path):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "test_a.py").write_text("import unittest"+'\n'+"class T(unittest.TestCase):"+'\n'+"    def test_a(self):"+'\n'+"        self.assertTrue(True)"+'\n', encoding="utf-8")
     r = run_of(w)
-    r.note_call("shell", {"command": "pytest -q"}, False, FAIL)
-    r.note_call("shell", {"command": "pytest -q"}, True, OKTXT)
+    r.workspace = str(proj)
+    for ok, text in ((False, FAIL), (True, OKTXT)):
+        r.before_call("shell", {"command": "python -m unittest"})
+        r.note_call("shell", {"command": "python -m unittest"}, ok, text)
     r.save(*SAVE)
     assert saved(w)[0]["verified_by"] == "test"
 

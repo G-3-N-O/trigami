@@ -12,6 +12,7 @@ When a command is unclear it counts as tainted.
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import threading
 import time
@@ -55,27 +56,25 @@ robocopy xcopy findstr grep rg sort wc more tree where whoami hostname tasklist 
 set-location get-location get-childitem gci get-content gc set-content add-content select-string sls copy-item move-item remove-item
 rename-item new-item test-path get-item get-itemproperty get-process stop-process get-date measure-object sort-object select-object
 format-table format-list out-string out-file join-path split-path resolve-path get-filehash start-sleep get-command get-host
-expand-archive compress-archive tar zip unzip 7z cmake make ninja msbuild tsc eslint prettier ruff mypy black flake8
-pytest py.test ctest jest vitest
+expand-archive compress-archive tar zip unzip 7z ruff black
 """.split())
-_PY = re.compile(r"(?i)^(?:python|python3|pythonw|py|python3\.\d+)$")
-_PY_MODULES = frozenset({"pytest", "unittest", "compileall", "json.tool", "py_compile", "venv", "timeit"})
-_PY_CODE_BAD = re.compile(r"(?i)\b(?:import|__\w+__|exec|eval|open|compile|input|os|sys|subprocess|socket|ctypes)\b|__")
-_SUBCMD = {
-    "git": frozenset("status diff log add commit show branch checkout switch stash restore rev-parse init blame tag reset mv rm ls-files "
-                     "describe shortlog apply cherry-pick merge rebase clean".split()),
-    "npm": frozenset({"test", "t", "run", "run-script"}), "yarn": frozenset({"test", "run"}), "pnpm": frozenset({"test", "run"}),
-    "dotnet": frozenset({"build", "test", "clean"}), "cargo": frozenset({"build", "test", "check", "clippy", "fmt", "clean"}),
-    "go": frozenset({"build", "test", "vet", "fmt", "clean"}),
-}
-_BUILD_TASKS = frozenset({"test", "build", "check", "clean", "assemble", "compile", "verify", "package"})
+# Build tools, linters and test runners are never clean (make, cmake, ninja, msbuild, npm/yarn/pnpm run, cargo, dotnet, go, gradle,
+# maven, tsc, eslint, prettier, mypy, flake8, jest ...): they run code or plugins from project files the model may have written, and only
+# Python can be checked file by file (script_ast). The formatters ruff and black stay: they parse the code and load none of it.
+# Only a bare python or python3 counts: a path (t\python.exe) can name any program, such as a renamed powershell.exe, and the py
+# launcher follows a script's #! line to any program.
+_PY = re.compile(r"(?i)^(?:python|python3)$")
+# python -m <module>: only unittest (judged below, file by file). Every other module is not clean: with -m the workspace is first on the
+# import path, so a json/ or compileall.py there runs in place of the real one, and pytest, timeit, runpy, pdb ... run code from arguments.
+_GIT_SUBCMDS = frozenset("status diff log add commit show branch checkout switch stash restore rev-parse init blame tag reset mv rm ls-files "
+                         "describe shortlog apply cherry-pick merge rebase clean".split())
 _GIT_VALUE_OPTS = frozenset({"-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"})
 _TOKEN = re.compile(r"""(?:"[^"]*"|'[^']*'|[^\s"'])+""")
 
 
 def _segments(command: str) -> list[str] | None:
     """Split on ; && || | & and newlines outside quotes. None when a construct appears outside quotes that hides commands from this
-    check ({ } blocks, $( ), backticks, <( ), or a quote is left open."""
+    check ({ } blocks, ( ) subexpressions, [type]:: calls, @ arrays and splatting, backticks), or a quote is left open."""
     segs, cur, quote, i, n = [], [], "", 0, len(command)
     while i < n:
         ch = command[i]
@@ -87,8 +86,8 @@ def _segments(command: str) -> list[str] | None:
             continue
         if ch in "\"'":
             quote = ch
-        elif ch in "{}`" or command.startswith(("$(", "<(", ">("), i):
-            return None
+        elif ch in "{}`()[]@":
+            return None  # PowerShell runs ( ) and $( ) as commands, [scriptblock]::Create(...) as code, @(...) as an array of commands
         elif ch in ";|\n\r" or (ch == "&" and not (i > 0 and command[i - 1] == ">") and not command.startswith("&>", i)):
             segs.append("".join(cur))
             cur = []
@@ -125,10 +124,19 @@ def _first_words(tokens: list[str], skip: frozenset = frozenset()) -> list[str]:
     return out
 
 
-def _segment_clean(seg: str) -> bool:
+_PROVIDER = re.compile(r"(?i)(?<![\w\\/.-])[a-z][\w-]+:")  # function:, alias:, env:, variable:, HKCU: ... (one letter is a drive)
+
+
+def _segment_clean(seg: str, workspace=None, cd_seen: bool = False, prints: list | None = None) -> bool:
     toks = _TOKEN.findall(seg)
     if not toks:
         return True
+    for t in toks:
+        u = _unquote(t)
+        if not any(ch.isspace() for ch in u) and _PROVIDER.search(u):
+            return False  # a PowerShell provider path (Set-Content function:\write-host, Env:\PYTHONPATH ...), quoted or not
+    if any(ch in _unquote(toks[0]) for ch in "/\\"):
+        return False  # a program named by path can be any program (a renamed powershell.exe at t\git.exe): only bare names count
     prog = _program(toks[0])
     if not prog or "$" in prog or "%" in prog:
         return False
@@ -142,27 +150,40 @@ def _segment_clean(seg: str) -> bool:
         if words[0] in ("--version", "-V", "-VV"):
             return True
         if words[0] == "-m":
-            return len(words) > 1 and words[1].lower() in _PY_MODULES
-        if words[0] == "-c":  # tiny arithmetic or print, nothing imported: anything else is an unknown script
-            return len(words) == 2 and not _PY_CODE_BAD.search(words[1])
-        return False
+            if len(words) < 2:
+                return False
+            if words[1].lower() == "unittest":
+                if workspace is None or cd_seen:
+                    return False
+                fp = unittest_fingerprint(workspace, tuple(words[2:]))
+                if fp is None:
+                    return False
+                if prints is not None:
+                    prints.append(fp)
+                return True
+            return False
+        while words and words[0] in _PY_PLAIN_FLAGS:
+            words.pop(0)
+        if not words or workspace is None or cd_seen:
+            return False  # no workspace to judge the script in, or a cd moved the base of its relative path
+        fp = script_fingerprint(words[0], workspace, tuple(words[1:]))
+        if fp is None:
+            return False
+        if prints is not None:
+            prints.append(fp)
+        return True
     if prog == "git":
         if any(_unquote(t) == "-c" or _unquote(t).lower().startswith("--config-env") for t in rest):
             return False  # git -c / --config-env can name a program to run (core.fsmonitor, aliases, ssh command)
         words = _first_words(rest, _GIT_VALUE_OPTS | {"-C"})
-        return bool(words) and words[0] in _SUBCMD["git"]
-    if prog in ("npm", "yarn", "pnpm", "dotnet", "cargo", "go"):
-        words = _first_words(rest)
-        return bool(words) and words[0] in _SUBCMD[prog]
-    if prog in ("gradle", "gradlew", "mvn", "mvnw"):
-        words = _first_words(rest)
-        return bool(words) and all(w in _BUILD_TASKS or w.rsplit(":", 1)[-1] in _BUILD_TASKS for w in words)
-    return False
+        return bool(words) and words[0] in _GIT_SUBCMDS
+    return False  # python -c, build tools, linters, test runners and every program not named above
 
 
 # ---- code the model wrote (an allowed runner then runs it) -------------------------------------------------------------------
 _NET_CODE = re.compile(r"(?i)\burllib|\brequests\b|\bhttpx\b|\bhttp\.client\b|\bsocket\b|\baiohttp\b|\bfetch\s*\(|XMLHttpRequest|Invoke-WebRequest|"
-                       r"Invoke-RestMethod|WebClient|\bcurl\b|\bwget\b|://")
+                       r"Invoke-RestMethod|WebClient|\bcurl\b|\bwget\b|://|"
+                       r"\birm\b|\biwr\b|\biex\b|Invoke-Expression|\bpowershell\b|\bpwsh\b|\bcmd\b|scriptblock")  # also text a later command could run
 _BUILD_FILES = re.compile(r"(?i)(?:^|[\\/])\.git(?:[\\/].*)?$|(?:^|[\\/])(?:package\.json|package-lock\.json|conftest\.py|sitecustomize\.py|usercustomize\.py|setup\.py|setup\.cfg|"
                           r"pyproject\.toml|tox\.ini|noxfile\.py|pytest\.ini|makefile|gnumakefile|[\w.-]+\.mk|cmakelists\.txt|[\w.-]+\.cmake|"
                           r"build\.gradle(?:\.kts)?|settings\.gradle(?:\.kts)?|gradlew(?:\.bat)?|pom\.xml|[\w.-]+\.(?:csproj|vbproj|fsproj|props|targets|sln)|"
@@ -224,9 +245,12 @@ def names_remote_drive(text: object) -> bool:
     return any(drive_is_remote(m.group(1)) for m in _DRIVE.finditer(str(text or "")))
 
 
-def shell_is_clean(command: object) -> bool:
+def shell_is_clean(command: object, workspace: object = None, prints: list | None = None) -> bool:
     """True only when a shell command certainly stays on this computer and runs nothing unknown. Anything that fetches, connects,
-    installs, wraps another shell, names a remote place or runs an unrecognized program is not clean; when unsure it is not clean."""
+    installs, wraps another shell, names a remote place or runs an unrecognized program is not clean; when unsure it is not clean.
+    `workspace` (the run's project folder) lets `python script.py` count as clean when the script is provably local (script_is_clean);
+    without it, running a script is never clean. `prints`, when given, receives one fingerprint per script run in the command (see
+    script_fingerprint): the caller judges BEFORE the command runs, again after, and requires the same fingerprints both times."""
     if not isinstance(command, str) or not command.strip():
         return False
     c = command
@@ -242,7 +266,252 @@ def shell_is_clean(command: object) -> bool:
     segs = _segments(c)
     if segs is None or not segs:
         return False
-    return all(_segment_clean(s) for s in segs)
+    cd_seen = any(_program(t[0]) in _CD_WORDS for t in (_TOKEN.findall(sg) for sg in segs) if t)
+    found: list[str] = []
+    if not all(_segment_clean(sg, workspace, cd_seen, found) for sg in segs):
+        return False
+    if found and any(_writes_python_file(sg) for sg in segs):
+        return False  # the command also writes, copies, moves or redirects into a Python file: the script could be swapped
+    if prints is not None:
+        prints.extend(found)
+    return True
+
+
+_PYFILE = re.compile(r"(?i)\.py[wcd]?(?![\w])")
+
+
+def _writes_python_file(seg: str) -> bool:
+    """A segment that writes (redirect, copy, move, rename, delete, tee ...) and names a Python file other than the script it runs."""
+    toks = _TOKEN.findall(seg)
+    if toks and _PY.match(_program(toks[0])):
+        for i, t in enumerate(toks[1:], 1):
+            if _unquote(t).lower().endswith(".py"):
+                del toks[i]  # the script being run is not a write target by itself
+                break
+    rest = " ".join(toks)
+    return bool(_WRITES.search(rest) and _PYFILE.search(rest))
+
+
+# ---- running a local script (python x.py) ---------------------------------------------------------------------------------------
+_PY_PLAIN_FLAGS = frozenset({"-u", "-B", "-s", "-S", "-E", "-O", "-OO", "-q", "-I"})
+_CD_WORDS = frozenset({"cd", "chdir", "set-location", "pushd", "popd", "sl"})
+_SCRIPT_CODING = re.compile(r"(?m)^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
+_SCRIPT_MAX_BYTES = 1_000_000
+_SCRIPT_MAX_SIBLINGS = 200
+_SCRIPT_BINARY = frozenset({".pyd", ".so", ".dll", ".pyc", ".zip", ".egg", ".whl", ".pth"})
+_UNITTEST_FLAGS = frozenset({"-v", "-q", "-b", "-f", "-c", "--verbose", "--quiet", "--buffer", "--failfast", "--catch", "--locals"})
+_STARTUP_MODULES = frozenset({"sitecustomize", "usercustomize"})
+
+
+def _python_text_clean(path, local: frozenset = frozenset(), root=None) -> tuple[bool, bool, str]:
+    """(clean, imports_unittest, sha256 of the bytes that were judged) for one Python file: small, plain UTF-8 or ASCII, no network text, no drive letter of a remote
+    drive, and the syntax tree passes the allowlist in script_ast."""
+    from . import script_ast
+    try:
+        if path.stat().st_size > _SCRIPT_MAX_BYTES:
+            return False, False, ""
+        data = path.read_bytes()
+    except OSError:
+        return False, False, ""
+    if bytes([0]) in data or data.lstrip(b"\xef\xbb\xbf").startswith(b"#!"):
+        return False, False, ""  # a NUL byte, or a #! line (the py launcher runs the program it names)
+    text = data.decode("utf-8", "replace")
+    m = _SCRIPT_CODING.search(chr(10).join(text.splitlines()[:2]))
+    if m and m.group(1).lower().replace("_", "-") not in ("utf-8", "utf8", "ascii", "us-ascii"):
+        return False, False, ""
+    if _NET_CODE.search(text) or names_remote_drive(text):
+        return False, False, ""
+    ok, uses = script_ast.check(text, local, root)
+    return ok, uses, hashlib.sha256(data).hexdigest()
+
+
+def _loader_dir_clean(d, names: list, *, script_dir: bool) -> bool:
+    sibling_stems = {f.stem.lower() for f in names if f.is_file() and f.suffix.lower() in (".py", ".pyw")}
+    """The folders Python searches first (the script's own folder, and the workspace root, which the shell puts on PYTHONPATH): nothing
+    there may shadow a stdlib or allowed module, nothing may run at start-up, and no compiled code may sit beside the sources."""
+    from . import script_ast
+    import sys as _sys
+    std = {m.lower() for m in getattr(_sys, "stdlib_module_names", ())} | script_ast.ALLOWED_MODULES
+    for f in names:
+        stem = f.name.split(".")[0].lower()
+        low = f.name.lower()
+        if f.is_dir():
+            if f.name == "__pycache__":
+                return False
+            if stem.isidentifier() and f.name.lower() == stem:
+                if stem in std:
+                    return False  # a folder that would shadow a stdlib or allowed module
+                if script_dir and ((f / "__init__.py").exists() or stem in sibling_stems):
+                    return False  # a package next to the script, or a folder named like a sibling module
+            continue
+        if low.endswith(tuple(_SCRIPT_BINARY)):
+            return False
+        if low.endswith((".py", ".pyw")) and (stem in std or stem in _STARTUP_MODULES):
+            return False
+    return True
+
+
+def script_fingerprint(word: str, workspace: object, args: tuple = ()) -> str | None:
+    """`python <word> <args>`: a fingerprint (hex string) when the script is clean, None when not. Clean only when the script is certainly local and can only compute and print. The path is relative,
+    inside the workspace (after links are resolved), with no `..`, drive, UNC, device or stream part; the file exists and is a .py
+    file. The script and every .py file in its folder pass the allowlist in script_ast (a few stdlib modules, no dynamic lookup, no
+    private names, `open` only to read a literal relative path) and import only allowed modules or each other. Python searches the
+    script's folder and the workspace root (PYTHONPATH) before the stdlib, so neither may hold a file or folder that shadows a stdlib
+    or allowed module, a sitecustomize, a package folder (script folder), compiled code or any __pycache__. A script that uses
+    unittest may only be given plain flags (-v, -q ...), because unittest loads whatever module names it is given."""
+    from pathlib import Path
+    w = _unquote(str(word or "")).strip()
+    if not w or w.startswith("-") or any(ch in w for ch in "$%~*?<>|^;&:\"`") or w.startswith(("/", "\\")):
+        return None
+    if W._UNC.search(w) or _DEVICE_PATH.search(w) or _SCHEME.search(w) or any(part == ".." for part in re.split(r"[\\/]", w)):
+        return None
+    if not w.lower().endswith(".py"):
+        return None
+    try:
+        root = Path(str(workspace)).resolve(strict=True)
+        script = (root / w).resolve(strict=True)
+        script.relative_to(root)
+        if not script.is_file() or script.suffix.lower() != ".py":
+            return None
+        folder = script.parent
+        names = list(folder.iterdir())
+        if len(names) > _SCRIPT_MAX_SIBLINGS:
+            return None
+        root_names = names if folder == root else list(root.iterdir())
+        if len(root_names) > _SCRIPT_MAX_SIBLINGS * 5:
+            return None
+        if not _loader_dir_clean(folder, names, script_dir=True) or not _loader_dir_clean(root, root_names, script_dir=False):
+            return None
+        siblings = [f for f in names if f.is_file() and f.suffix.lower() in (".py", ".pyw") and f != script]
+        for f in siblings:
+            f.resolve(strict=True).relative_to(root)
+        local = frozenset(f.stem for f in siblings)
+        results = [_python_text_clean(script, local, root)] + [_python_text_clean(f, local, root) for f in siblings]
+        if not all(ok for ok, _, _ in results):
+            return None
+        if any(uses for _, uses, _ in results) and not all(_unquote(str(a)) in _UNITTEST_FLAGS for a in args):
+            return None
+        # What the verdict rests on: the script, every sibling Python file (name and content) and the code-related entries of the two
+        # search folders. Other files (an output file, data) may change during the run without changing the verdict.
+        h = hashlib.sha256()
+        h.update(script.relative_to(root).as_posix().encode("utf-8", "replace"))
+        for d, dn in ((folder, names), (root, root_names)):
+            for e in sorted(dn, key=lambda x: x.name.lower()):
+                low = e.name.lower()
+                if e.is_dir():
+                    if e.name.isidentifier() or e.name == "__pycache__":
+                        h.update(f"|d:{e.name}".encode("utf-8", "replace"))
+                elif low.endswith((".py", ".pyw", ".pyc", ".pyd", ".so", ".dll", ".zip", ".egg", ".whl", ".pth")):
+                    h.update(f"|f:{d == folder}:{e.name}".encode("utf-8", "replace"))
+        for (ok, _, digest), f in zip(results, [script] + siblings):
+            h.update(f"|h:{f.name}:{digest}".encode("utf-8", "replace"))
+        return h.hexdigest()
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def script_is_clean(word: str, workspace: object, args: tuple = ()) -> bool:
+    return script_fingerprint(word, workspace, args) is not None
+
+
+# ---- python -m unittest: runs the project's test code, so every Python file of the project must pass the allowlist ----------------------
+_TREE_MAX_FILES = 300
+_TREE_MAX_DIRS = 2000
+
+
+def _unittest_args_ok(args: tuple) -> bool:
+    """Only the plain forms: `python -m unittest` or `python -m unittest discover`, with -v or -q. No test names, no -s, -t or -p:
+    unittest imports whatever module or folder it is given, and a name can be a stdlib module (antigravity, http.server.test)."""
+    words = [_unquote(str(a)) for a in args]
+    if words[:1] == ["discover"]:
+        words = words[1:]  # `discover` only as the first word: anywhere else unittest takes it as a module name
+    return all(w in ("-v", "-q") for w in words)
+
+
+def _shadows_outside(name: str, root) -> bool:
+    """True when the top-level name is a stdlib or built-in module, or Python finds it outside the workspace (an installed package
+    such as pip). This sees Trigami's own Python; the shell's python may differ, so the check is a floor, not proof."""
+    import importlib.util
+    import sys as _sys
+    from pathlib import Path
+    low = name.lower()
+    if low in {m.lower() for m in getattr(_sys, "stdlib_module_names", ())} or low in {m.lower() for m in _sys.builtin_module_names}:
+        return True
+    try:
+        spec = importlib.util.find_spec(name)
+    except Exception:
+        return True
+    if spec is None:
+        return False
+    for loc in [spec.origin, *(spec.submodule_search_locations or [])]:
+        if not loc or loc in ("built-in", "frozen"):
+            return True
+        try:
+            Path(loc).resolve().relative_to(root)
+        except (OSError, ValueError, RuntimeError):
+            return True
+    return False
+
+
+def unittest_fingerprint(workspace: object, args: tuple = ()) -> str | None:
+    """`python -m unittest <args>`: a fingerprint when every Python file under the workspace passes the allowlist (so the test files,
+    the modules under test and anything they import are all read), no file or folder shadows a stdlib or allowed module, nothing is
+    compiled or zipped, there is no __pycache__ and no start-up module. The walk is bounded (files and folders); too big is not clean.
+    Every folder is walked, hidden ones and node_modules too: a folder is importable whatever its name. A link or junction anywhere in
+    the tree is not clean (the walk would not follow it, an import would). Only the plain forms count
+    (see _unittest_args_ok). A module imported by name counts as the project's own only when it sits at the workspace root
+    (<root>/<name>.py or <root>/<name>/__init__.py) and the name is not also a stdlib, built-in or installed module."""
+    import os
+    import sys as _sys
+    from pathlib import Path
+    from . import script_ast
+    try:
+        root = Path(str(workspace)).resolve(strict=True)
+        if not _unittest_args_ok(args):
+            return None
+        std = {m.lower() for m in getattr(_sys, "stdlib_module_names", ())} | script_ast.ALLOWED_MODULES
+        files: list[Path] = []
+        py_dirs: set[str] = set()
+        dirs_seen = 0
+        for cur, dnames, fnames in os.walk(root):
+            dirs_seen += 1
+            if dirs_seen > _TREE_MAX_DIRS:
+                return None
+            if "__pycache__" in dnames:
+                return None
+            for name in dnames + fnames:  # a link or junction leads out of the walked tree, but imports still follow it
+                full = os.path.join(cur, name)
+                if os.path.islink(full) or (hasattr(os.path, "isjunction") and os.path.isjunction(full)):
+                    return None
+            for f in fnames:
+                low = f.lower()
+                stem = low.split(".")[0]
+                if low.endswith(tuple(_SCRIPT_BINARY)):
+                    return None
+                if low.endswith((".py", ".pyw")):
+                    if stem in std or stem in _STARTUP_MODULES:
+                        return None
+                    files.append(Path(cur) / f)
+                    py_dirs.add(Path(cur).name.lower())
+                    if len(files) > _TREE_MAX_FILES:
+                        return None
+        if any(d in std for d in py_dirs if Path(root).name.lower() != d):
+            return None  # a folder with Python files named like a stdlib or allowed module
+        for f in files:
+            f.resolve(strict=True).relative_to(root)
+        local = frozenset(f.stem for f in files if f.parent == root and f.suffix.lower() == ".py") | frozenset(
+            f.parent.name for f in files if f.parent.parent == root and f.name == "__init__.py")
+        if any(not n.isidentifier() or _shadows_outside(n, root) for n in local):
+            return None  # a root module named like a stdlib or installed module: an import of it may not reach the project's file
+        results = [_python_text_clean(f, local, root) for f in files]
+        if not all(ok for ok, _, _ in results):
+            return None
+        h = hashlib.sha256(b"unittest")
+        for f, (_ok, _u, digest) in sorted(zip(files, results), key=lambda x: x[0].as_posix().lower()):
+            h.update(f"|{f.relative_to(root).as_posix()}:{digest}".encode("utf-8", "replace"))
+        return h.hexdigest()
+    except (OSError, ValueError, RuntimeError):
+        return None
 
 
 def path_is_clean(path: object) -> bool:
@@ -250,8 +519,9 @@ def path_is_clean(path: object) -> bool:
     return not (W._UNC.search(p) or _DEVICE_PATH.search(p) or _SCHEME.search(p) or names_remote_drive(p))
 
 
-def call_is_clean(tool: str, args: object) -> bool:
-    """One tool call: clean only for a CLEAN_TOOLS tool run here, with no remote host and no remote path."""
+def call_is_clean(tool: str, args: object, workspace: object = None, prints: list | None = None) -> bool:
+    """One tool call: clean only for a CLEAN_TOOLS tool run here, with no remote host and no remote path. `workspace` is the run's
+    project folder (None: running a script file is never clean, as before)."""
     if tool not in CLEAN_TOOLS:
         return False
     if not isinstance(args, dict):
@@ -259,7 +529,9 @@ def call_is_clean(tool: str, args: object) -> bool:
     if args.get("host"):
         return False
     if tool == "shell":
-        return shell_is_clean(args.get("command"))
+        if any(args.get(k) for k in ("cwd", "dir", "workdir", "directory")):
+            workspace = None  # a working folder the model chose moves the base of a relative script path
+        return shell_is_clean(args.get("command"), workspace, prints)
     if tool == "write_file":
         return path_is_clean(args.get("path")) and write_is_clean(args)
     if tool == "edit_file":  # build 81: judged as the write it is. The file is already changed when this runs, so the resulting text is not

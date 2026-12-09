@@ -19,11 +19,11 @@ PRODUCT_TAGLINE = "The safe-by-default harness that helps local models finish th
 
 # Build number, shown in About next to the version (CLI --about, GUI Settings > About).
 # Bump it for every build that is handed out; nothing reads git at run time.
-BUILD = "105"
+BUILD = "106"
 
 # The date this build was made (YYYY-MM-DD). A Pro license with "updates until" before this date does not turn
 # Pro on in this build (licensing/entitlement.py). Set it for every build that is handed out.
-RELEASE_DATE = "2026-12-02"
+RELEASE_DATE = "2026-12-08"
 
 # "Rig" is what the My rig screen and the Rig Score call a model plus an engine
 # plus the harness (ARCHITECTURE 1.15, 1.16).

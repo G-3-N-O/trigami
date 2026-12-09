@@ -23,8 +23,8 @@ BASH = shutil.which("bash")
 def _long_temp_dir():
     """A temp folder under a LONG path: the search refuses Windows short (8.3) names such as RUNNER~1 in a user folder path, and a CI runner's
     temp folder is one of those (the user name is longer than 8 characters). Expanding the name changes nothing else."""
-    if os.path.isdir("E:/scratch/trigami"):
-        return "E:/scratch/trigami"
+    if os.path.isdir("C:/tmp/trigami-scratch"):
+        return "C:/tmp/trigami-scratch"
     if not WIN:
         return None
     import ctypes

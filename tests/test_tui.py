@@ -585,7 +585,7 @@ class SlashCommandTests(TuiCase):
             self.assertIn("Safety level: Safe (", safety)
             self.assertIn("Policy file:", safety)
             about = app.screen.query_one("#about-lines").render().plain
-            self.assertIn("Trigami 2.0.0", about)
+            self.assertIn("Trigami 2.0.1", about)
             box = app.screen.query_one("#adv-max-steps")
             box.value = "7"
             box.focus()
@@ -654,7 +654,7 @@ class SlashCommandTests(TuiCase):
         app = self.make_app()
         async with app.run_test(size=(120, 36)) as pilot:
             for cmd, expect in (("/usage", "nothing recorded yet"),
-                                ("/about", "Trigami 2.0.0"), ("/bogus", "Unknown command /bogus")):
+                                ("/about", "Trigami 2.0.1"), ("/bogus", "Unknown command /bogus")):
                 await self.send(pilot, cmd)
                 await self.until(pilot, lambda e=expect: any(e in t for t in app.chat_texts()))
 

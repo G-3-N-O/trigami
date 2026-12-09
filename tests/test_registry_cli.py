@@ -162,7 +162,7 @@ class CliTests(unittest.TestCase):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             self.assertEqual(cli.main(["--version"]), 0)
-        self.assertIn("Trigami 2.0.0", buf.getvalue())
+        self.assertIn("Trigami 2.0.1", buf.getvalue())
 
     def test_default_workspace_is_repo_workspace(self):
         self.assertEqual(cli.default_workspace(), REPO / "workspace")

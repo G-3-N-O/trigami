@@ -330,7 +330,7 @@ class ShownLogAndRunTests(AgentCase):
         agent2, _ = self.wired(p2, run_id="222222222222")
         agent2.run("do another thing")
         rows = {r[0]: r[1:] for r in sql(self.home, "SELECT run_id, project, first_try, tainted FROM runs")}
-        self.assertEqual(rows["111111111111"], ("proj1", 1, 0))
+        self.assertEqual(rows["111111111111"], ("proj1", 1, 1))  # python -c, and python named by path, are never clean
         self.assertEqual(rows["222222222222"], ("proj1", 0, 1))  # its command ran inline Python, which the allowlist does not know
         self.assertEqual(self.wisdom.first_try_share(7)["runs"], 2)
 

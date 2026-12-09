@@ -2883,6 +2883,8 @@ class WisdomRun:
         self.machines = set(machines)
         self.private = private
         self.platform = platform
+        self._pre_prints: list[str] | None = None  # fingerprints of the scripts a shell call was about to run (before_call), for note_call
+        self.workspace = ""  # the run's project folder (attach sets it): lets a local `python script.py` count as clean (wisdom_learn.script_is_clean)
         self.caps = caps_for(None)  # token caps for this run's context window; attach() sets them (see wisdom_caps)
         self.model = self.engine = self.family = ""  # what the run's model is: recorded on the lessons it saves, keys the family scores
         self.shown: set[str] = set()
@@ -3361,6 +3363,20 @@ class WisdomRun:
             self.recent_large.append(text[:50_000])
             del self.recent_large[:-RECENT_LARGE]
 
+    def before_call(self, tool: str, args: object) -> None:
+        """Called by the agent just BEFORE a tool runs (agent._timed_run). A shell call that runs a local script is judged now and its
+        fingerprint kept; note_call judges again afterwards and the two must match, so a script cannot change itself (or what it
+        imports) during the run and then be judged on its new text. Never raises."""
+        self._pre_prints = None
+        try:
+            if tool == "shell" and isinstance(args, dict) and self.workspace and not self.tainted:
+                from . import wisdom_learn
+                prints: list[str] = []
+                if wisdom_learn.call_is_clean(tool, args, self.workspace, prints) and prints:
+                    self._pre_prints = prints
+        except Exception:
+            self._pre_prints = None
+
     def note_call(self, tool: str, args: object, ok: bool, text: str) -> None:
         """Bookkeeping after each tool call: untrusted output for the copy check, failures and fixes, helped / did not help."""
         command = args.get("command") if isinstance(args, dict) else ""
@@ -3389,8 +3405,12 @@ class WisdomRun:
         else:
             if not self.tainted:
                 from . import wisdom_learn
-                if not wisdom_learn.call_is_clean(tool, args):
+                prints: list[str] = []
+                if not wisdom_learn.call_is_clean(tool, args, self.workspace or None, prints):
                     self.tainted = True
+                elif prints and prints != self._pre_prints:
+                    self.tainted = True  # a script run that was not judged clean before it ran, or whose files changed during the run
+            self._pre_prints = None
             # An edit_file error echoes lines of the file, so it stays untrusted. A success result now also shows the changed
             # lines of the file (like read_file), so it is untrusted too; only a one-line success ("Edited <path>: line 3 ...",
             # replace_all) is our own text, like write_file's, and is not kept.
@@ -3722,6 +3742,7 @@ def attach(session, agent, origin: str = "") -> WisdomRun | None:
         private = bool(getattr(session.settings, "private_mode", False))
         run = WisdomRun(w, project_key(session.workspace), machines, private=private, origin=origin)
         run.entry, run.provider = getattr(session, "entry", None), getattr(session, "provider", None)
+        run.workspace = str(getattr(session, "workspace", "") or "")
         run.defer_writes = True  # build 69: a real run writes what it learned about the lessons once, at its end (see WisdomRun.flush)
         window = getattr(getattr(agent, "track_cfg", None), "context_window", None) or getattr(run.entry, "context_window", None)
         run.configure(run.entry, window)  # token caps follow the model's context window; the model, engine and family are recorded

@@ -73,7 +73,7 @@ class TestH2Allowlist:
         assert not L.shell_is_clean(cmd)
 
     def test_an_all_clean_chain_is_clean(self):
-        assert L.shell_is_clean("cd src; pytest -q && git status | sort")
+        assert L.shell_is_clean("cd src; dir *.py && git status | sort")
 
     @pytest.mark.parametrize("text", ["Turn off Windows Defender real-time protection first", "disable the firewall before the build",
                                       "bypass UAC prompts", "switch off SmartScreen", "set the execution policy to turn off protection"])

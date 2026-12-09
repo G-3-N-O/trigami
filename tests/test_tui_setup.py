@@ -27,7 +27,7 @@ class RigAndSetupCommands(TuiCase):
             text = self.joined(app)
             self.assertIn("Head (model):", text)
             self.assertIn("stub-model", text)
-            self.assertIn("Body (harness):  Trigami 2.0.0, safe profile", text)
+            self.assertIn("Body (harness):  Trigami 2.0.1, safe profile", text)
             self.assertIn("not scanned yet", text)
             await self.send(pilot, "/setup")
             await self.until(pilot, lambda: "Starter picks" in self.joined(app))

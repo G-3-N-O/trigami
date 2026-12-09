@@ -240,45 +240,56 @@ def eligible_lessons(home, *, since: float | None = None) -> list[dict]:
     """The Wisdom lessons that may be shared (before scrubbing), oldest first. The exact rule: verified and signed; learned by a run (source in
     SOURCES_OK, never typed, edited, imported, packed or synced; origin MAC valid); helped at least once OR a test or retry check passed; global
     scope; the source run is KNOWN, started by a person (ui/tui), not tainted, read no outside content, and used only file, shell, code and test
-    tools; and it ended after sharing was switched on. Anything unsure is left out."""
+    tools; and it ended after sharing was switched on. Anything unsure is left out. The rule itself is `select_eligible` (shared with the
+    seed-export tool, so the two cannot drift apart)."""
     from . import wisdom as W
     w = W.Wisdom(home)
     if since is None:
         since = consent_state(home)["share_since"]
-    out: list[dict] = []
     with w._conn() as c:
-        cols = {r[1] for r in c.execute("PRAGMA table_info(lessons)")}
-        if "origin_run" not in cols:
-            return []
-        extra = ""
-        if "pack_id" in cols:
-            extra += " AND l.pack_id=''"
-        if "untrusted" in cols:
-            extra += " AND l.untrusted=0"
-        if "flag" in cols:
-            extra += " AND l.flag=''"
-        marks = ",".join("?" * len(SOURCES_OK))
-        kmarks = ",".join("?" * len(KINDS_OK))
-        rows = c.execute(
-            f"SELECT l.*, r.tools AS _tools, r.ended AS _ended FROM lessons l JOIN runs r ON r.run_id=l.origin_run "
-            f"WHERE l.status='verified' AND l.user_edited=0 AND l.scope='global' AND l.origin_run!='' AND l.source IN ({marks}) "
-            f"AND l.origin_kind IN ({kmarks}) AND r.tainted=0 AND r.ext_read=0 AND r.ended>=? AND r.tools!=''{extra} ORDER BY l.created",
-            (*SOURCES_OK, *KINDS_OK, float(since or 0))).fetchall()
-        for r in rows:
-            x = W._to_dict(r)
-            tools = {t for t in str(x.get("_tools") or "").split(",") if t}
-            if not tools or not tools <= LOCAL_TOOLS:
-                continue
-            if (x.get("trigger") or {}).get("help"):
-                continue  # made with help from the web or a fallback model: not this PC's own work
-            if int(x.get("helped") or 0) < 1 and str(x.get("verified_by") or "") not in CHECKED_BY:
-                continue
+        return select_eligible(c, since=since, signatures=lambda x: W.is_verified(x) and w.origin_ok(x))
+
+
+def select_eligible(c, *, since: float = 0, signatures=None) -> list[dict]:
+    """The one eligibility rule, on an open connection to a Wisdom database (rows readable by name). `signatures(lesson)` is the HMAC
+    check (approval signature and origin record): the app always passes it. Only the seed-export tool may pass None, to read a copy of a
+    database whose key lives in another account (a person reviews every lesson there). A database from before build 104 gives []."""
+    from . import wisdom as W
+    out: list[dict] = []
+    cols = {r[1] for r in c.execute("PRAGMA table_info(lessons)")}
+    rcols = {r[1] for r in c.execute("PRAGMA table_info(runs)")}
+    if "origin_run" not in cols or not {"tainted", "ext_read", "ended", "tools"} <= rcols:
+        return []
+    extra = ""
+    if "pack_id" in cols:
+        extra += " AND l.pack_id=''"
+    if "untrusted" in cols:
+        extra += " AND l.untrusted=0"
+    if "flag" in cols:
+        extra += " AND l.flag=''"
+    marks = ",".join("?" * len(SOURCES_OK))
+    kmarks = ",".join("?" * len(KINDS_OK))
+    rows = c.execute(
+        f"SELECT l.*, r.tools AS _tools, r.ended AS _ended FROM lessons l JOIN runs r ON r.run_id=l.origin_run "
+        f"WHERE l.status='verified' AND l.user_edited=0 AND l.scope='global' AND l.origin_run!='' AND l.source IN ({marks}) "
+        f"AND l.origin_kind IN ({kmarks}) AND r.tainted=0 AND r.ext_read=0 AND r.ended>=? AND r.tools!=''{extra} ORDER BY l.created",
+        (*SOURCES_OK, *KINDS_OK, float(since or 0))).fetchall()
+    for r in rows:
+        x = W._to_dict(r)
+        tools = {t for t in str(x.get("_tools") or "").split(",") if t}
+        if not tools or not tools <= LOCAL_TOOLS:
+            continue
+        if (x.get("trigger") or {}).get("help"):
+            continue  # made with help from the web or a fallback model: not this PC's own work
+        if int(x.get("helped") or 0) < 1 and str(x.get("verified_by") or "") not in CHECKED_BY:
+            continue
+        if signatures is not None:
             try:
-                if not W.is_verified(x) or not w.origin_ok(x):
+                if not signatures(x):
                     continue
             except Exception:
                 continue
-            out.append(x)
+        out.append(x)
     return out
 
 

@@ -2,6 +2,18 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.1 build 106 (2026-12-08)
+
+### Why
+Safer and wider lesson sharing: more of your work can help build the lessons library, and only work that can be checked is counted.
+
+### Changes
+- **More lessons can be shared, safely.** A task that ran a small Python script from your project folder, or `python -m unittest`, used to be marked unsafe to learn from. Now it counts as local only when every Python file involved passes a strict check: it uses a short list of built-in modules, reads only files inside the project, starts no programs, touches no network or remote path, and nothing about it changed while the run went on. If Trigami is unsure, the task stays private.
+- **Other test runners stay private.** Runs of pytest, jest, vitest, npm/yarn/pnpm test, go, cargo, dotnet, gradle and maven tests, and Python modules such as `timeit` that run code from their arguments, no longer count as safe to learn from, because their test code cannot be checked file by file.
+- **Stricter rule for what counts as local.** Build tools and linters (make, cmake, ninja, msbuild, `npm/yarn/pnpm run`, cargo, dotnet, go, gradle, maven, tsc, eslint, prettier, mypy, flake8), `python -c`, `python -m` with any module other than unittest (such as `json.tool` or `compileall`), and Python started by a path (such as `tools\python.exe`) no longer count as safe to learn from: they can run code the check never reads. Only a plain `python` or `python3` counts; the `py` launcher does not, because it follows a script's `#!` line, and a script with a `#!` line does not count either. PowerShell `( )`, `[ ]` and `@` outside quotes, and provider paths such as `function:`, `alias:` or `env:`, make a command not count. `python -m unittest` counts only in its plain form (`python -m unittest` or `python -m unittest discover`, with `-v` or `-q`), every folder of the project is checked including hidden ones and `node_modules`, and a project module counts only when it sits at the top of the project folder and its name is not also a Python or installed module. A checked script may no longer use names that start with an underscore, read a name it never defines (other than plain built-ins such as `print` or `len`), define hooks such as `__setattr__`, or use `functools.wraps`, `update_wrapper`, argparse actions or `namespace=`.
+- **What no longer counts as safe to learn from.** Build tools and linters (npm, yarn or pnpm run, make, cmake, cargo build, gradle, maven, eslint, prettier, mypy), `python -c`, `python -m` modules other than unittest, programs started by a path, `py`, and PowerShell subexpressions and provider paths. `python -m unittest` counts only in its plain form, in a project whose every Python file passes the check.
+- **QuantLink seed tool.** The tool that prepares a first lessons pack now follows exactly the same rule as the app's sharing, instead of an older one. A new option lets it read a copy of a lessons database made on another account; the app itself always checks every lesson's signature.
+
 ## 2.0.0 build 103 (2026-12-03)
 
 ### Why

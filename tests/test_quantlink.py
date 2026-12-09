@@ -505,7 +505,7 @@ class Submit(Base):
             body = m.requests[0]
             self.assertEqual(body["action"], "submit")
             self.assertRegex(body["install_id"], r"^[0-9a-f]{32}$")
-            self.assertTrue(body["client"].startswith("2.0.0+"))
+            self.assertTrue(body["client"].startswith("2.0.1+"))
             sent_fields = body["lessons"][0]
             self.assertEqual(set(sent_fields), {"client_id", "problem", "fix", "error", "tags", "software", "version", "model_family", "kind"})
             self.assertNotIn(lid, json.dumps(body))  # the internal id never leaves

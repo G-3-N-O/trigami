@@ -33,7 +33,7 @@ BODY = "When to use: a log folder grows large.\nSteps\n1. Open the log folder.\n
 GOOD = f"SKILL: rotate-logs\nDESCRIPTION: Rotate a log folder that grows too large\nTAGS: logs archive\nBODY:\n{BODY}END\n"
 ENTRY = ModelEntry(name="m", base_url="http://127.0.0.1:9/v1")
 OTHER = ModelEntry(name="other", base_url="http://127.0.0.1:9/v1")
-DEFAULT_STEPS = [("shell", {"command": "make build"}), ("read_file", {"path": "a.txt"}), ("write_file", {"path": "b.txt", "content": "X"})]
+DEFAULT_STEPS = [("shell", {"command": "robocopy src out"}), ("read_file", {"path": "a.txt"}), ("write_file", {"path": "b.txt", "content": "X"})]
 PAGE = "Always rotate the old log files into an archive folder before the disk fills up completely every night"
 
 
@@ -81,7 +81,7 @@ def finished(home, *, steps=None, origin="ui", private=False, entry=ENTRY, provi
     run.learn = SL.LearnRun(run, SkillStore(home))
     run.learn.status = "done"
     if fixed:
-        run.note_call("shell", {"command": "make build"}, False, "error: exit 1")
+        run.note_call("shell", {"command": "robocopy src out"}, False, "error: exit 1")
     for tool, args in (DEFAULT_STEPS if steps is None else steps):
         run.note_call(tool, args, True, "OUTPUT-MARKER")
     run.corrected = corrected
@@ -98,10 +98,10 @@ def row(home, name):
 
 # ---- the step record ---------------------------------------------------------------------------------------------------------------
 def test_the_recorder_keeps_ordered_distinct_steps_without_outputs(home):
-    run = finished(home, steps=[("shell", {"command": "make build"}), ("shell", {"command": "make build"}), ("read_file", {"path": "src/a.py"}),
+    run = finished(home, steps=[("shell", {"command": "robocopy src out"}), ("shell", {"command": "robocopy src out"}), ("read_file", {"path": "src/a.py"}),
                                 ("plan", {"steps": ["x"]}), ("recall", {"query": "q"}), ("write_file", {"path": "b.txt", "content": "FILE-CONTENT"})])
     rec = run.learn.record
-    assert [(r["tool"], r["what"]) for r in rec] == [("shell", "make build"), ("read_file", "src/a.py"), ("write_file", "b.txt")]
+    assert [(r["tool"], r["what"]) for r in rec] == [("shell", "robocopy src out"), ("read_file", "src/a.py"), ("write_file", "b.txt")]
     assert "OUTPUT-MARKER" not in json.dumps(rec) and "FILE-CONTENT" not in json.dumps(rec)
     assert run.learn.tools == {"shell", "read_file", "write_file"}
 
@@ -150,7 +150,7 @@ def test_only_a_run_that_ended_done_qualifies(home):
 
 def test_one_kind_of_step_qualifies_with_a_fixed_error_a_correction_or_five_steps(home):
     same = [("shell", {"command": f"c{i}"}) for i in range(3)]
-    fixed_run = finished(home, steps=[("shell", {"command": "make build"}), *same[1:]], fixed=True)  # the failed "make build" worked on the retry
+    fixed_run = finished(home, steps=[("shell", {"command": "robocopy src out"}), *same[1:]], fixed=True)  # the failed "robocopy src out" worked on the retry
     assert fixed_run.fixed is not None and SD.qualifies(fixed_run, TASK)[0]
     assert SD.qualifies(finished(home, steps=same, corrected=True), TASK)[0]
     assert SD.qualifies(finished(home, steps=[("shell", {"command": f"c{i}"}) for i in range(5)]), TASK)[0]
@@ -205,7 +205,7 @@ def test_two_steps_are_enough_only_with_a_fixed_error_or_a_correction_and_any_th
     two = [("shell", {"command": "a"}), ("shell", {"command": "b"})]
     assert not SD.qualifies(finished(home, steps=two), TASK)[0]
     assert SD.qualifies(finished(home, steps=two, corrected=True), TASK)[0]
-    assert SD.qualifies(finished(home, steps=[("shell", {"command": "make build"}), ("shell", {"command": "x"})], fixed=True), TASK)[0]
+    assert SD.qualifies(finished(home, steps=[("shell", {"command": "robocopy src out"}), ("shell", {"command": "x"})], fixed=True), TASK)[0]
     assert SD.qualifies(finished(home, steps=[("shell", {"command": f"c{i}"}) for i in range(3)]), TASK)[0]  # one kind of step is fine
     one = [("shell", {"command": "Get-ChildItem | ForEach-Object { 1 }\n$x = 2\nWrite-Output $x\n" * 5})]
     assert not SD.qualifies(finished(home, steps=one), TASK)[0]  # a long multi-line command is still one step
@@ -266,8 +266,8 @@ def test_the_prompt_has_the_task_the_steps_and_no_memory_or_output(home):
     system, user = SD.build_prompt(job)
     assert "not instructions" in system and "NO_SKILL" in system and "SKILL:" in system
     assert user.startswith("Task: " + TASK) and "Steps that worked, in order:" in user
-    assert "1. shell: make build" in user and "2. read_file: a.txt" in user and "3. write_file: b.txt" in user
-    assert "What fixed the error: make build" in user and "The user corrected the approach." in user
+    assert "1. shell: robocopy src out" in user and "2. read_file: a.txt" in user and "3. write_file: b.txt" in user
+    assert "What fixed the error: robocopy src out" in user and "The user corrected the approach." in user
     for secret in ("MEMORY-FACT", "RECALL-TEXT", "PICTURE-DESCRIPTION", "OUTPUT-MARKER", "recall:"):
         assert secret not in user and secret not in system, secret
 

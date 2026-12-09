@@ -521,7 +521,7 @@ class ShellEnvTests(unittest.TestCase):
             with mock.patch.dict(os.environ, env, clear=True):
                 out = tb._shell_env()
             out.pop("NoDefaultCurrentDirectoryInExePath", None)  # added by the harness on Windows
-            self.assertEqual({k.upper() for k in out}, {"PATH", "SYSTEMROOT", "LC_ALL", "TEMP", "HOME", "PYTHONPATH", "PYTHONUNBUFFERED"})  # PYTHONPATH: the project folder (build 35); PYTHONUNBUFFERED: live output (build 71)
+            self.assertEqual({k.upper() for k in out}, {"PATH", "SYSTEMROOT", "LC_ALL", "TEMP", "HOME", "PYTHONPATH", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE"})  # PYTHONPATH: the project folder (build 35); PYTHONUNBUFFERED: live output (build 71); PYTHONDONTWRITEBYTECODE: no __pycache__ beside a script, so Wisdom can judge the run
 
 
 class TreeKillTests(unittest.TestCase):

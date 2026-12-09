@@ -64,7 +64,7 @@ class LicenseApiTests(GuiCase):
         s, _h, b = self.c.get("/api/license")
         self.assertEqual(s, 200)
         self.assertEqual((b["plan"], b["pro_on"], b["can_trial"]), ("free", False, True))
-        self.assertTrue(b["version"] and b["build"] == "105")
+        self.assertTrue(b["version"] and b["build"] == "106")
         self.assertTrue(b["links"]["buy_pro"].startswith("https://"))
         self.assertNotIn("token", json.dumps(b).lower().replace("trial", ""))
 
@@ -197,7 +197,7 @@ class LicenseTuiTests(TuiCase):
             app._cmd_license("")
             text = chr(10).join(app.chat_texts())
             self.assertIn("Plan: Free", text)
-            self.assertIn("build 105", text)
+            self.assertIn("build 106", text)
             app._cmd_license("bogus")
             self.assertIn("Use /license", chr(10).join(app.chat_texts()))
             app.open_settings("license")

@@ -37,8 +37,8 @@ class FakeAudit:
 
 class VersionTests(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, "2.0.0")
-        self.assertEqual(brand.BUILD, "105")
+        self.assertEqual(__version__, "2.0.1")
+        self.assertEqual(brand.BUILD, "106")
 
 
 def make_runner():

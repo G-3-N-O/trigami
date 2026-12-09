@@ -55,9 +55,14 @@ def test_a_shell_edit_of_a_build_file_taints(cmd):
     assert not L.shell_is_clean(cmd)
 
 
-@pytest.mark.parametrize("cmd", ["type package.json", "Get-Content Makefile", "cat conftest.py", "grep x pom.xml", "pytest -q", "make", "npm run build"])
-def test_reading_a_build_file_and_running_the_runners_is_clean(cmd):
+@pytest.mark.parametrize("cmd", ["type package.json", "Get-Content Makefile", "cat conftest.py", "grep x pom.xml"])
+def test_reading_a_build_file_is_clean(cmd):
     assert L.shell_is_clean(cmd)
+
+
+@pytest.mark.parametrize("cmd", ["make", "npm run build"])
+def test_running_a_build_tool_is_not_clean(cmd):
+    assert not L.shell_is_clean(cmd)  # it runs what the build file says, which the model may have written
 
 
 @pytest.mark.parametrize("cmd", ["git -c core.fsmonitor=x status", "git -c alias.x=!y x", "git --config-env=core.pager=V log", "git -C repo -c a=b log"])
