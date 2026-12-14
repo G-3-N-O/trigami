@@ -1,10 +1,10 @@
 {
-  "build": "109",
+  "build": "110",
   "date": "2026-12-14",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.0.3\n\nLesson sharing goes back to how it worked in 2.0.1, with the review step from 2.0.2 kept.\n\nLessons you share (QuantLink)\n- Sharing starts on again for new installations outside the EU/EEA, the UK and Switzerland. There, and wherever Trigami cannot tell your region, it starts off and asks for a clear yes. The installer shows the choice, and you can change it anytime in Settings > Wisdom and memory > QuantLink.\n- You still review the scrubbed lessons on the computer that runs Trigami before anything is sent.\n- A task that used the shell can be shared again, but only when every command it ran passed the strict check from 2.0.1. A shell call Trigami could not read keeps the task on your computer.\n\nEverything else works as in 2.0.2, including the live dashboard and answering file questions from your phone. Your Braveheart settings and the restricted shell are unchanged.\n",
-  "sha256": "f88d0bb814bbdb5cf42e429dc6bae8d52f283ff4da7acf9111a194de7caafb2a",
-  "size": 83541408,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.0.3.exe",
-  "version": "2.0.3"
+  "notes": "New in Trigami 2.0.4\n\nShared lessons send on their own again, as in 2.0.1.\n\nLessons you share (QuantLink)\n- When sharing is on, Trigami scrubs eligible lessons and sends them automatically in small batches, with a daily limit. There is no review step before each batch any more.\n- You can still see what was sent, stop sharing, and use Delete what I sent in Settings > Wisdom and memory > QuantLink.\n- The rules from 2.0.3 are unchanged: sharing starts on outside the EU/EEA, the UK and Switzerland and off there, and a task that used the shell counts only when every command passed the strict check.\n\nEverything else works as in 2.0.3. Your Braveheart settings and the restricted shell are unchanged.\n",
+  "sha256": "5eb6dd50d48201541c50fe320292ad687b3ee7bf314c92ead3232fbd7f1c32ab",
+  "size": 83529864,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.0.4.exe",
+  "version": "2.0.4"
 }
