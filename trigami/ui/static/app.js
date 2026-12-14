@@ -6877,7 +6877,7 @@
   }
 
   /* ---- build 104: QuantLink sharing and PC sync (Settings > Wisdom and memory) and the one-time first-start line ---- */
-  var QL_NOTICE_TEXT = "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You review each batch on this computer before it is sent. You can turn this off anytime in Settings.";
+  var QL_NOTICE_TEXT = "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You can turn this off anytime in Settings.";
   var QL_COMING = "QuantLink lessons are coming to Pro; sharing now helps build the library.";
 
   function qlNoticeBar(on, st) {
@@ -6886,10 +6886,10 @@
     if (!on) return;
     var bar = document.createElement("div"); bar.id = "ql-notice"; bar.className = "notice"; bar.setAttribute("role", "status");
     var shareOn = !!(st && st.share === "on");
-    var line = h("p", { text: shareOn ? QL_NOTICE_TEXT : "Help QuantLink grow? Trigami can share scrubbed solutions (no names, files or passwords). It is off until you say yes. You review each batch on this computer before it is sent. You can change this anytime in Settings." });
+    var line = h("p", { text: shareOn ? QL_NOTICE_TEXT : "Help QuantLink grow? Trigami can share scrubbed solutions (no names, files or passwords). It is off until you say yes. You can change this anytime in Settings." });
     var row = h("div", { cls: "row" });
     function choose(want) {
-      api("PUT", "/api/quantlink", { share: want }).then(function () { qlNoticeBar(false); if (!want) toast("Sharing is off"); else toast("Thank you. Sharing is on. You review each batch in Settings before it is sent."); })
+      api("PUT", "/api/quantlink", { share: want }).then(function () { qlNoticeBar(false); if (!want) toast("Sharing is off"); else toast("Thank you. Sharing is on"); })
         .catch(function (e) { toast((e && e.message) || "That did not work", true); });
     }
     if (shareOn) {
@@ -6917,63 +6917,19 @@
     sec.appendChild(h("h2", { text: "QuantLink" }));
     var sw = switchRow("Share my solutions with QuantLink", false, null, null);
     sw.control.setAttribute("data-nosave", "1");
-    var hint = h("p", { cls: "hint", text: "Optional sharing sends scrubbed coding and file-task lessons under a random install ID. Runs that used the shell are shared only when every shell command passed a strict safety check. Review each batch below before sending. No automatic uploads." });
+    var hint = h("p", { cls: "hint", text: "Optional sharing sends scrubbed coding and file-task lessons under a random install ID. Runs that used the shell are shared only when every shell command passed a strict safety check. Turn it off anytime. What was sent is listed below." });
     var coming = h("p", { cls: "hint", text: QL_COMING });
     var err = h("p", { cls: "status-bad", attrs: { role: "alert" }, hidden: true });
     var sentBox = h("details", { cls: "more" }, h("summary", { text: "What was sent" }));
     var stop = h("button", { type: "button", cls: "btn", text: "Stop sharing" });
     var del = h("button", { type: "button", cls: "btn deny", text: "Delete what I sent" });
-    var review = h("button", { type: "button", cls: "btn small", text: "Review pending lessons" });
-    var preview = h("div", { cls: "ql-preview", attrs: { "aria-live": "polite" } });
     sec.appendChild(sw.node); sec.appendChild(hint); sec.appendChild(coming); sec.appendChild(err);
-    sec.appendChild(review); sec.appendChild(preview); sec.appendChild(sentBox);
-    function reviewBatch(body) {
-      clear(preview); review.disabled = true; err.hidden = true;
-      return api("POST", "/api/quantlink/review", body).then(function (r) {
-        if (!sw.control.checked) return;
-        if (!r.preview) {
-          var note = r.skipped === "nothing queued" ? "No eligible lessons are waiting." :
-            r.skipped === "review changed" ? "The lessons changed. Review them again before sending." :
-            r.skipped === "network" || r.skipped === "error" || /^server /.test(r.skipped || "") ?
-              "Delivery could not be verified. Check the history before trying again." :
-            r.skipped ? "Sharing paused (" + r.skipped + "). Review again later." :
-            "Sent " + r.sent + ".";
-          if (r.private) note += " Kept private " + r.private + ".";
-          if (r.filtered) note += " Filtered locally " + r.filtered + ".";
-          if (r.rejected) note += " Rejected by QuantLink " + r.rejected + ".";
-          if (r.unconfirmed) note += " Delivery unconfirmed for " + r.unconfirmed + ". Check again later.";
-          return load().then(function () { preview.appendChild(h("p", { text: note })); });
-        }
-        preview.appendChild(h("p", { text: "Select the lessons to send. Unchecked lessons stay private and leave the queue when you confirm." }));
-        var choices = r.preview.map(function (lesson) {
-          var box = h("input", { type: "checkbox", attrs: { "data-nosave": "1" } });
-          var row = h("div", { cls: "panel" }, h("label", {}, box, " " + lesson.problem), h("p", { text: lesson.fix }));
-          var raw = h("details", { cls: "more" }, h("summary", { text: "All fields" }),
-            h("pre", { cls: "out", text: JSON.stringify(lesson, null, 2) }));
-          row.appendChild(raw); preview.appendChild(row);
-          return box;
-        });
-        function picked() { return choices.map(function (c, i) { return c.checked ? i : -1; }).filter(function (i) { return i >= 0; }); }
-        var send = h("button", { type: "button", cls: "btn primary", on: { click: function () {
-          var ids = picked();
-          askConfirm({ title: "Confirm your selection", message: "Send " + ids.length + " and keep " + (choices.length - ids.length) + " private?",
-            confirmLabel: ids.length ? "Send selected" : "Keep private" }).then(function (ok) {
-              if (ok && sw.control.checked) reviewBatch({ digest: r.digest, selected: ids });
-            });
-        } } });
-        function count() { var n = picked().length; send.textContent = n ? "Send selected (" + n + ")" : "Keep all private"; }
-        choices.forEach(function (box) { box.addEventListener("change", count); }); count();
-        preview.appendChild(send);
-      }).catch(function (e) { err.textContent = e.message || "Review failed. Try again."; err.hidden = false; })
-        .finally(function () { review.disabled = !sw.control.checked; });
-    }
-    review.addEventListener("click", function () { reviewBatch({}); });
+    sec.appendChild(sentBox);
     sec.appendChild(h("div", { cls: "row" }, stop, del));
     function paint(st) {
       if (!st || st.available !== true) { sec.hidden = true; return; }
       sec.hidden = false;
       sw.control.checked = st.share === "on"; stop.disabled = st.share !== "on";
-      review.disabled = !sw.control.checked; clear(preview);
       clear(sentBox); sentBox.appendChild(h("summary", { text: "What was sent (" + (st.count > 50 ? "latest 50 of " : "") + (st.count || 0) + ")" }));
       var rows = st.sent || [];
       if (!rows.length) sentBox.appendChild(h("p", { cls: "hint", text: "Nothing yet." }));

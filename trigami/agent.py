@@ -2286,7 +2286,11 @@ class Agent:
             gate.widen_suite = self._no_ceiling()  # build 88 review: the whole-folder rerun and its confirmation are for no-ceiling runs only
             def check_command(cmd):
                 self._note_shell_attempt()
-                return self.executor.run("shell", {"command": cmd})
+                args = {"command": cmd}
+                pre = self._judge_end_check(args, None)
+                res = self.executor.run("shell", args)
+                self._judge_end_check(args, pre)
+                return res
 
             return gate.end_check(check_command)
         except Exception:
@@ -3298,6 +3302,24 @@ class Agent:
                             **({"image": res.image} if res.image else {}), **({"images": images} if len(images) > 1 else {})})
         self._after_tool(hooks, step, tool, args, res.status, res.text, getattr(res, "kind", ""))
         return res
+
+    def _judge_end_check(self, args: dict, pre):
+        """The finish check's own test rerun gets the same clean-run judgment as a model's shell call (Codex review, build 110):
+        the exact command that runs (it may be widened to the whole suite) must be clean, and a script it runs must not change
+        while it runs. Otherwise the run's lessons stay on this computer. Returns the fingerprints taken before the run."""
+        wr = getattr(self, "wisdom_run", None)
+        if wr is None or getattr(wr, "tainted", False):
+            return None
+        try:
+            from . import wisdom_learn
+            prints: list[str] = []
+            clean = wisdom_learn.call_is_clean("shell", args, getattr(wr, "workspace", None), prints)
+            if not clean or (pre is not None and prints != pre):
+                wr.tainted = True
+            return prints
+        except Exception:
+            wr.evidence_incomplete = True
+            return None
 
     def _note_shell_attempt(self, unjudged: bool = False):
         # Record that the run used the shell. A malformed shell call never reaches the clean-run check (no before_call /

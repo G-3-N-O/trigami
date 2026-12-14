@@ -54,12 +54,13 @@ def _quantlink_start(home) -> None:
     try:
         from . import quantlink
         quantlink.apply_installer_choice(home)  # reads the installer's file once; quick, local
+        quantlink.share_pending(home)           # starts its own thread when sharing is on and the notice was shown
     except Exception:
         pass
 
 
 def on_start(home) -> None:
-    """App start: read the installer's QuantLink choice and sync PCs. Uploads require a preview."""
+    """App start: take the installer's QuantLink choice, send what is queued, sync PCs."""
     if _share_decided(home):
         _quantlink_start(home)
     if _sync_set_up(home):
@@ -67,8 +68,14 @@ def on_start(home) -> None:
 
 
 def after_run(home, run_id: str = "") -> None:
-    """A run ended (Wisdom has recorded it): sync PCs. QuantLink is manual. Never during a run."""
+    """A run ended (Wisdom has recorded it): share new lessons, sync PCs. Never during a run."""
     if home is None:
         return
+    if _share_decided(home):
+        try:
+            from . import quantlink
+            quantlink.share_pending(home)
+        except Exception:
+            pass
     if _sync_set_up(home):
         _background("pcsync-run", _pcsync, home)

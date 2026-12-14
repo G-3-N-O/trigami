@@ -22,11 +22,10 @@ Nothing is published without a human review.
 Open **Settings > Wisdom and memory > QuantLink** on the computer running Trigami. Sharing controls and history stay on that screen, even when you trust devices on your home network.
 
 - **Share my solutions with QuantLink**: the switch. Off stops new submissions. A request already in progress may finish.
-- **Review pending lessons** shows up to ten scrubbed lessons. Open **All fields** to check the exact text. Select what to share and confirm. Unchecked lessons leave the queue and stay private. No lessons upload automatically.
 - **What was sent**: the 50 most recent receipts, newest first. Expand a row for more details.
 - **Stop sharing**: the same as turning the switch off.
 - **Delete what I sent**: asks QuantLink to delete everything this copy sent. This cannot be undone. You can also write to support@trigami.dev.
 
 ## Your choice
 
-The installer has a box "Help QuantLink grow", ticked to start with. In the EU/EEA, the UK and Switzerland (and when Trigami cannot tell your region) it starts unticked and sharing stays off until you say yes. If you updated without the installer page, Trigami shows a one-line notice the first time it starts, with a one-click Off, and shares nothing before that notice has been shown. Even when sharing is on, nothing is sent until you review each batch on the computer running Trigami and confirm it.
+The installer has a box "Help QuantLink grow", ticked to start with. In the EU/EEA, the UK and Switzerland (and when Trigami cannot tell your region) it starts unticked and sharing stays off until you say yes. If you updated without the installer page, Trigami shows a one-line notice the first time it starts, with a one-click Off, and shares nothing before that notice has been shown. When sharing is on, Trigami sends scrubbed lessons automatically in the background, in small batches with a daily limit.

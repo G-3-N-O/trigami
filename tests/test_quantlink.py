@@ -35,12 +35,6 @@ class Base(unittest.TestCase):
     def tearDown(self):
         Q.use_endpoint("")
 
-    def reviewed_send(self, home, **kw):
-        preview = Q.share_pending_sync(home, **kw)
-        if not preview.get("preview"):
-            return preview
-        return Q.share_pending_sync(home, **kw, approval=preview["digest"], selected=list(range(len(preview["preview"]))))
-
     def on(self):
         Q.set_share(self.home, True, "test")
 
@@ -145,7 +139,7 @@ class Consent(Base):
             Q.region_iso2 = orig
         self.assertFalse(Q.needs_notice(self.home))
 
-    def test_region_default_never_sends_before_the_review(self):
+    def test_region_default_sends_nothing_without_a_finished_run(self):
         self.make()
         orig = Q.region_iso2
         try:
@@ -227,21 +221,20 @@ class Eligibility(Base):
         self.assertNotIn(lid, self.ids())
         self.assertTrue(w.get(lid))
 
-    def test_resuming_closes_the_previous_preview_before_another_result(self):
+    def test_resuming_with_a_shell_call_keeps_the_lesson_home(self):
         from trigami.wisdom import WisdomRun
         self.make()
         calls = []
-        view = Q.share_pending_sync(self.home, names=NAMES, post=calls.append)
         run = WisdomRun(Wisdom(self.home), "p", set())
         run.new_run("r1")
         run.before_call("shell", {"command": "dir"})
-        result = Q.share_pending_sync(self.home, names=NAMES, post=calls.append, approval=view["digest"], selected=[0])
+        result = Q.share_pending_sync(self.home, names=NAMES, post=calls.append)
         self.assertEqual(result["sent"], 0)
         self.assertEqual(calls, [])
         run.finish()
         self.assertFalse(self.ids())
 
-    def test_only_complete_file_evidence_reaches_review(self):
+    def test_only_complete_file_evidence_is_eligible(self):
         from trigami.wisdom import WisdomRun
         from trigami.agent import Agent
         from types import SimpleNamespace
@@ -628,37 +621,37 @@ class Submit(Base):
     def test_send_log_and_no_resend(self):
         lid = self.make(ended=self.later)
         with MockQuantLink() as m:
-            r = self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            r = Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
             self.assertEqual(r["sent"], 1)
             body = m.requests[0]
             self.assertEqual(body["action"], "submit")
             self.assertRegex(body["install_id"], r"^[0-9a-f]{32}$")
-            self.assertTrue(body["client"].startswith("2.0.3+"))
+            self.assertTrue(body["client"].startswith("2.0.4+"))
             sent_fields = body["lessons"][0]
             self.assertEqual(set(sent_fields), {"client_id", "problem", "fix", "error", "tags", "software", "version", "model_family", "kind"})
             self.assertNotIn(lid, json.dumps(body))  # the internal id never leaves
             log = Q.sent(self.home)
             self.assertEqual(len(log), 1)
             self.assertEqual(log[0]["problem"], sent_fields["problem"])  # the log is exactly what was sent
-            again = self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            again = Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
             self.assertEqual(again["skipped"], "nothing queued")
             self.assertEqual(len(m.requests), 1)
 
     def test_scrub_drop_never_sent(self):
         self.make(ended=self.later, problem="Contact Alice Johnson about the failing pytest build", run="d1")
         with MockQuantLink() as m:
-            r = self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            r = Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
             self.assertEqual(r["sent"], 0)
             self.assertEqual(r["dropped"], 1)
             self.assertEqual(m.requests, [])
-            self.assertEqual(self.reviewed_send(self.home, endpoint=m.url, names=NAMES)["skipped"], "nothing queued")  # dropped for good
+            self.assertEqual(Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)["skipped"], "nothing queued")  # dropped for good
 
     def test_server_rejection_is_dropped(self):
         self.make(ended=self.later)
         lid = self.make(run="rj", ended=self.later, problem=PROBLEM + " rejected one", fix=FIX + " Rejected.")
         first = Q._client_id(Q.install_ids(self.home)[0], lid)
         with MockQuantLink(reject_ids=(first,)) as m:
-            r = self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            r = Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
             self.assertEqual((r["sent"], r["dropped"]), (1, 1))
             self.assertEqual((r.get("private", 0), r["rejected"]), (0, 1))
             self.assertEqual(len(Q.sent(self.home)), 1)  # only the accepted one is in the log
@@ -666,7 +659,7 @@ class Submit(Base):
     def test_tags_go_out_as_a_list_and_the_mock_enforces_the_server_shape(self):
         self.make(ended=self.later)
         with MockQuantLink() as m:
-            r = self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            r = Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
             self.assertEqual((r["sent"], r["dropped"]), (1, 0))
             self.assertEqual(m.requests[0]["lessons"][0]["tags"], ["pytest"])
             self.assertIsInstance(m.requests[0]["lessons"][0]["tags"], list)
@@ -689,112 +682,107 @@ class Submit(Base):
         t = time.time()
         with MockQuantLink(reject_ids=(Q._client_id(Q.install_ids(self.home)[0], lid),), reject_reason="shape") as m:
             for n in range(Q.MAX_TRIES - 1):
-                r = self.reviewed_send(self.home, endpoint=m.url, names=NAMES, now=t + n * 2000)
+                r = Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES, now=t + n * 2000)
                 self.assertEqual(r["sent"], 0)
                 self.assertNotIn(lid, Q._load(self.home).get("dropped", {}))  # not dropped for good
             self.assertEqual(len(m.requests), Q.MAX_TRIES - 1)
-            self.reviewed_send(self.home, endpoint=m.url, names=NAMES, now=t + 99_000)
+            Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES, now=t + 99_000)
             self.assertIn(lid, Q._load(self.home)["dropped"])
 
     def test_a_scrub_rejection_is_dropped_at_once(self):
         lid = self.make(ended=self.later)
         with MockQuantLink(reject_ids=(Q._client_id(Q.install_ids(self.home)[0], lid),), reject_reason="scrub") as m:
-            self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
         self.assertIn(lid, Q._load(self.home)["dropped"])
 
     def test_failure_backs_off(self):
         self.make(ended=self.later)
         with MockQuantLink(fail_status=500) as m:
-            self.assertEqual(self.reviewed_send(self.home, endpoint=m.url, names=NAMES)["skipped"], "server 500")
-            self.assertEqual(self.reviewed_send(self.home, endpoint=m.url, names=NAMES)["skipped"], "waiting")
+            self.assertEqual(Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)["skipped"], "server 500")
+            self.assertEqual(Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)["skipped"], "waiting")
             self.assertEqual(len(m.requests), 1)
         Q._update(self.home, next_try=0)
         with MockQuantLink() as m2:
-            self.assertEqual(self.reviewed_send(self.home, endpoint=m2.url, names=NAMES)["sent"], 1)  # the lesson was never marked sent
+            self.assertEqual(Q.share_pending_sync(self.home, endpoint=m2.url, names=NAMES)["sent"], 1)  # the lesson was never marked sent
 
     def test_network_error_backs_off(self):
         self.make(ended=self.later)
-        r = self.reviewed_send(self.home, endpoint="http://127.0.0.1:9/x", names=NAMES)
+        r = Q.share_pending_sync(self.home, endpoint="http://127.0.0.1:9/x", names=NAMES)
         self.assertEqual(r["skipped"], "network")
 
     def test_daily_cap_and_batch(self):
         for i in range(12):
             self.make(run=f"b{i}", ended=self.later, problem=f"{PROBLEM} variant number {i} again", fix=f"{FIX} Attempt {i}.")
         with MockQuantLink() as m:
-            r = self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            r = Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
             self.assertEqual(r["sent"], 10)  # at most 10 per request
             self.assertEqual(len(m.requests[0]["lessons"]), 10)
         Q._update(self.home, day_count=Q.DAILY_CAP, day=time.strftime("%Y-%m-%d", time.gmtime()))
         with MockQuantLink() as m:
-            self.assertEqual(self.reviewed_send(self.home, endpoint=m.url, names=NAMES)["skipped"], "daily limit")
+            self.assertEqual(Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)["skipped"], "daily limit")
             self.assertEqual(m.requests, [])
 
-    def test_background_hooks_and_preview_never_submit(self):
+    def test_background_hooks_send_automatically_when_on(self):
         from trigami import afterrun
+        self.on()
         self.make(ended=self.later)
+        with MockQuantLink() as m:
+            Q.use_endpoint(m.url)
+            afterrun.after_run(self.home, "r1")
+            Q.wait_idle()
+            self.assertEqual(len(m.requests), 1)
+            self.assertEqual(len(m.requests[0]["lessons"]), 1)
+            self.assertEqual(len(Q.sent(self.home)), 1)
+            afterrun.on_start(self.home)  # nothing new is queued: no second upload
+            Q.wait_idle()
+            self.assertEqual(len(m.requests), 1)
+
+    def test_background_hooks_send_nothing_when_off(self):
+        from trigami import afterrun
+        self.on()
+        self.make(ended=self.later)
+        Q.set_share(self.home, False)
         with MockQuantLink() as m:
             Q.use_endpoint(m.url)
             afterrun.on_start(self.home)
             afterrun.after_run(self.home, "r1")
-            preview = Q.share_pending_sync(self.home, names=NAMES)
-            self.assertEqual(len(preview["preview"]), 1)
-            self.assertNotIn("install_key", json.dumps(preview))
+            Q.wait_idle()
+            self.assertFalse(Q.share_pending(self.home))
             self.assertEqual(m.requests, [])
 
-    def test_a_changed_batch_requires_new_review(self):
-        self.make(ended=self.later)
-        def no_send(p):
-            self.fail("no submission")
-        preview = Q.share_pending_sync(self.home, names=NAMES, post=no_send)
-        self.make(run="second", problem=PROBLEM + " second example", ended=self.later)
-        result = Q.share_pending_sync(self.home, names=NAMES, post=no_send, approval=preview["digest"], selected=[0])
-        self.assertEqual(result["skipped"], "review changed")
-        self.assertFalse(Q.sent(self.home))
+    def test_no_review_api_remains(self):
+        self.assertFalse(hasattr(Q.share_pending_sync, "__wrapped__"))
+        import inspect
+        params = inspect.signature(Q.share_pending_sync).parameters
+        self.assertNotIn("approval", params)
+        self.assertNotIn("selected", params)
 
     def test_partial_acknowledgment_is_not_shown_as_private_or_sent(self):
         self.make(ended=self.later)
         self.make(run="second", problem=PROBLEM + " second example", ended=self.later)
         def partial(payload):
             return 200, {"accepted": [payload["lessons"][0]["client_id"]]}
-        r = self.reviewed_send(self.home, post=partial, names=NAMES)
+        r = Q.share_pending_sync(self.home, post=partial, names=NAMES)
         self.assertEqual((r["sent"], r["unconfirmed"], r["dropped"]), (1, 1, 0))
         self.assertEqual(len(Q.sent(self.home)), 1)
         self.assertEqual(Q.share_pending_sync(self.home, names=NAMES)["skipped"], "waiting")
-
-    def test_private_selection_survives_an_unconfirmed_receipt(self):
-        self.make()
-        self.make(run="second", problem=PROBLEM + " second example")
-        calls = []
-        def disputed(payload):
-            calls.append(payload)
-            cid = payload["lessons"][0]["client_id"]
-            return 200, {"accepted": [cid], "rejected": [{"client_id": cid, "reason": "scrub"}]}
-        view = Q.share_pending_sync(self.home, names=NAMES, post=disputed)
-        result = Q.share_pending_sync(self.home, names=NAMES, post=disputed, approval=view["digest"], selected=[1])
-        self.assertEqual((result["sent"], result["unconfirmed"], result["private"]), (0, 1, 1))
-        self.assertEqual(calls[0]["lessons"], view["preview"][1:])
-        retry = Q.share_pending_sync(self.home, names=NAMES, post=disputed, now=time.time() + Q.RETRY_AFTER + 1)
-        self.assertEqual(retry["preview"], view["preview"][1:])
-        self.assertEqual(len(calls), 1)
 
     def test_conflicting_acknowledgments_are_unconfirmed(self):
         self.make(ended=self.later)
         def conflict(payload):
             cid = payload["lessons"][0]["client_id"]
             return 200, {"accepted": [cid], "rejected": [{"client_id": cid, "reason": "shape"}]}
-        r = self.reviewed_send(self.home, post=conflict, names=NAMES)
+        r = Q.share_pending_sync(self.home, post=conflict, names=NAMES)
         self.assertEqual((r["sent"], r["unconfirmed"], r["dropped"]), (0, 1, 0))
         self.assertFalse(Q.sent(self.home))
 
-    def test_review_submits_only_checked_rows(self):
+    def test_a_batch_is_sent_whole_and_automatically(self):
         self.make(ended=self.later)
         self.make(run="second", problem=PROBLEM + " second example", ended=self.later)
         with MockQuantLink() as m:
-            view = Q.share_pending_sync(self.home, names=NAMES, endpoint=m.url)
-            self.assertEqual(len(view["preview"]), 2)
-            result = Q.share_pending_sync(self.home, names=NAMES, endpoint=m.url, approval=view["digest"], selected=[1])
-            self.assertEqual((result["sent"], result["dropped"]), (1, 1))
-            self.assertEqual(m.requests[0]["lessons"], [view["preview"][1]])
+            result = Q.share_pending_sync(self.home, names=NAMES, endpoint=m.url)
+            self.assertEqual((result["sent"], result["dropped"]), (2, 0))
+            self.assertEqual(len(m.requests[0]["lessons"]), 2)
             self.assertEqual(Q.share_pending_sync(self.home, names=NAMES)["skipped"], "nothing queued")
 
     def test_endpoint_override_must_be_loopback(self):
@@ -806,7 +794,7 @@ class Submit(Base):
     def test_delete_sent(self):
         self.make(ended=self.later)
         with MockQuantLink() as m:
-            self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
             self.assertEqual(len(m.stored), 1)
             r = Q.delete_sent(self.home, endpoint=m.url)
             self.assertEqual(r, {"ok": True, "deleted": 1, "error": ""})
@@ -814,7 +802,7 @@ class Submit(Base):
             self.assertEqual(Q.sent(self.home), [])
             self.assertEqual(m.requests[-1]["action"], "delete")
             # the same lesson is not sent again
-            self.assertEqual(self.reviewed_send(self.home, endpoint=m.url, names=NAMES)["skipped"], "nothing queued")
+            self.assertEqual(Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)["skipped"], "nothing queued")
 
     def test_delete_waits_for_sender(self):
         from concurrent.futures import ThreadPoolExecutor
@@ -829,7 +817,7 @@ class Submit(Base):
             deleting.set()
             return 200, {"deleted": 1}
         with ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(self.reviewed_send, self.home, post=send, names=NAMES)
+            first = pool.submit(Q.share_pending_sync, self.home, post=send, names=NAMES)
             self.assertTrue(entered.wait(5))
             second = pool.submit(Q.delete_sent, self.home, post=delete)
             self.assertFalse(deleting.wait(0.1))
@@ -863,7 +851,7 @@ class Submit(Base):
     def test_deletion_keeps_cutoff_if_local_receipt_cleanup_fails(self):
         from unittest.mock import patch
         self.make()
-        self.reviewed_send(self.home, names=NAMES,
+        Q.share_pending_sync(self.home, names=NAMES,
                            post=lambda p: (200, {"accepted": [p["lessons"][0]["client_id"]]}))
         self.make(run="queued", problem=PROBLEM + " still queued")
         with patch.object(Path, "unlink", side_effect=PermissionError("locked log")):
@@ -877,7 +865,7 @@ class Submit(Base):
     def test_delete_failure_keeps_log(self):
         self.make(ended=self.later)
         with MockQuantLink() as m:
-            self.reviewed_send(self.home, endpoint=m.url, names=NAMES)
+            Q.share_pending_sync(self.home, endpoint=m.url, names=NAMES)
         with MockQuantLink(fail_status=503) as bad:
             r = Q.delete_sent(self.home, endpoint=bad.url)
         self.assertFalse(r["ok"])

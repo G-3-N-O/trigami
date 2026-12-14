@@ -7,7 +7,6 @@ QuantLink sharing (Free and Pro; collect-only in this release)
   PUT    /api/quantlink          {share: bool}: the Settings switch / "Stop sharing" (turning it off drops anything queued)
   POST   /api/quantlink/notice   the one-time first-start line was shown: records that, and sets the starting choice (on, or off where the
                                  region rule says off) when nothing was decided yet. Nothing is sent before this has been called once.
-  POST   /api/quantlink/review   preview scrubbed lessons or confirm a matching digest and selected indices
   POST   /api/quantlink/delete   "Delete what I sent": asks the server to remove this install's submissions
 PC sync (Pro)
   GET    /api/pcsync             {available, pro, line, folder, status...}
@@ -125,21 +124,6 @@ def post_notice(app, req):
     return 200, _state(app)
 
 
-def post_review(app, req):
-    """Local screen only. The request carries decision indices, never lesson text."""
-    _require_sharing_screen(app)
-    q = _ql()
-    if q is None:
-        raise ApiError(404, "QuantLink is unavailable")
-    body = _body(req)
-    if body and (set(body) != {"digest", "selected"} or not isinstance(body["digest"], str)
-                 or len(body["digest"]) != 64 or not isinstance(body["selected"], list)
-                 or len(body["selected"]) > q.BATCH):
-        raise ApiError(400, "Review the current lessons and try again.")
-    result = q.share_pending_sync(app.home, approval=body.get("digest", ""), selected=body.get("selected"))
-    return 200, result
-
-
 def post_delete(app, req):
     _require_sharing_screen(app)
     q = _ql()
@@ -230,7 +214,6 @@ ROUTES = [
     ("PUT", r"/api/quantlink", put_quantlink),
     ("POST", r"/api/quantlink/notice", post_notice),
     ("POST", r"/api/quantlink/delete", post_delete),
-    ("POST", r"/api/quantlink/review", post_review),
     ("GET", r"/api/pcsync", get_pcsync),
     ("POST", r"/api/pcsync/folder", post_folder),
     ("POST", r"/api/pcsync/sync", post_sync),

@@ -15,7 +15,7 @@ Consent lives in `<home>/quantlink.json` (NOT config.toml, which rejects unknown
     sent / dropped  lesson ids already sent / never to be sent (the queue is derived from Wisdom each time, minus these)
 
 Public API: consent_state, apply_installer_choice, needs_notice, mark_notice_shown, set_share, region_iso2, region_default_for, install_ids,
-eligible_lessons, share_pending_sync (review and exact batch delivery), sent, delete_sent. Nothing here raises into a caller that is running a task."""
+eligible_lessons, share_pending (background), share_pending_sync, sent, delete_sent. Nothing here raises into a caller that is running a task."""
 
 from __future__ import annotations
 
@@ -363,23 +363,22 @@ def _client_id(install_id: str, lesson_id: str) -> str:
 
 
 # ---- sending ----------------------------------------------------------------------------------------------------------------------
-def share_pending_sync(home, *, endpoint: str | None = None, post=None, now: float | None = None, names=None,
-                       approval: str = '', selected: list | None = None) -> dict:
-    """Preview by default. An explicit approval must match the exact current batch before delivery. Returns
+def share_pending_sync(home, *, endpoint: str | None = None, post=None, now: float | None = None, names=None) -> dict:
+    """Send the next scrubbed batch automatically (within the batch and daily limits). Returns
     {"sent": n, "dropped": n, "skipped": reason|""}. Consent is checked again right before the request; switching sharing off stops it."""
     busy = {"sent": 0, "dropped": 0, "skipped": "busy"}
     if not _flight.acquire(blocking=False):
         return busy
     try:
         with exclusive(Path(home) / "quantlink-delivery.lock", timeout=0):
-            return _send_once(home, endpoint=endpoint, post=post, now=now, names=names, approval=approval, selected=selected)
+            return _send_once(home, endpoint=endpoint, post=post, now=now, names=names)
     except (OSError, ValueError):
         return busy
     finally:
         _flight.release()
 
 
-def _send_once(home, *, endpoint, post, now, names, approval, selected):
+def _send_once(home, *, endpoint, post, now, names):
     post = post or (lambda payload: _post(payload, endpoint))
     res = {"sent": 0, "dropped": 0, "skipped": ""}
     gen = _gen
@@ -437,30 +436,6 @@ def _send_once(home, *, endpoint, post, now, names, approval, selected):
         if gen != _gen or consent_state(home) != consent:
             res["skipped"] = "off"
             return res
-        # The browser gets only scrubbed fields and a digest, never the install secret.
-        # Recompute the entire batch locally instead of accepting lesson text from a request.
-        preview = [clean for _, clean in batch]
-        encoded = json.dumps([consent["share_since"], iid, preview], sort_keys=True, separators=(",", ":"))
-        digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-        if not approval:
-            return {**res, "preview": preview, "digest": digest}
-        if (not isinstance(approval, str) or approval != digest or not isinstance(selected, list)
-                or any(type(i) is not int or not 0 <= i < len(batch) for i in selected)):
-            return {**res, "skipped": "review changed"}
-        keep = set(selected)
-        private = {x["id"]: "kept private" for i, (x, _) in enumerate(batch) if i not in keep}
-        if private:
-            with _lock:
-                state = _load(home)
-                state.setdefault("dropped", {}).update(private)
-                _save(home, state)
-            res["dropped"] += len(private)
-            res["private"] = len(private)
-        batch = [item for i, item in enumerate(batch) if i in keep]
-        if not batch:
-            return res
-        if gen != _gen or consent_state(home) != consent:
-            return {**res, "skipped": "off"}
         payload = {"action": "submit", "install_id": iid, "install_key": ikey, "client": _client_version(), "lessons": [c for _x, c in batch]}
         try:
             status, reply = post(payload)
@@ -521,6 +496,32 @@ def _send_once(home, *, endpoint, post, now, names, approval, selected):
     except Exception:
         res["skipped"] = "error"
         return res
+
+
+_thread: threading.Thread | None = None
+
+
+def share_pending(home) -> bool:
+    """Start the sender on a background thread (never blocks the caller or a run). False when one is already running or sharing is off."""
+    global _thread
+    try:
+        if not consent_state(home)["can_send"]:
+            return False
+        with _lock:
+            if _thread is not None and _thread.is_alive():
+                return False
+            _thread = threading.Thread(target=share_pending_sync, args=(home,), name="quantlink-share", daemon=True)
+            _thread.start()
+        return True
+    except Exception:
+        return False
+
+
+def wait_idle(timeout: float = 20.0) -> None:
+    """Tests: wait for the background sender to finish."""
+    t = _thread
+    if t is not None:
+        t.join(timeout)
 
 
 # ---- what was sent, and deleting it ------------------------------------------------------------------------------------------------

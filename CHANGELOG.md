@@ -2,6 +2,16 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.4 build 110 (2026-12-14)
+
+### Why
+Make lesson sharing work on its own again, as in 2.0.1.
+
+### Changes
+- **Automatic sending.** With sharing on, scrubbed eligible lessons are sent automatically in small batches within a daily limit. The review step before each batch is gone.
+- **Still in your hands.** What was sent, Stop sharing and Delete what I sent remain in Settings.
+- **Unchanged from 2.0.3:** the region-based default and the strict clean-run rule for shell tasks.
+
 ## 2.0.3 build 109 (2026-12-14)
 
 ### Why

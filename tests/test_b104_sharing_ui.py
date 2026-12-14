@@ -130,11 +130,8 @@ class QuantLinkRoutes(unittest.TestCase):
         self.assertEqual(len(tags), 20)
         self.assertTrue(all(len(t) <= 400 for t in tags))
 
-    def test_manual_review_is_host_only(self):
-        with mock.patch("trigami.ui.localaccess.physically_remote", return_value=True):
-            with self.assertRaises(ApiError) as cm:
-                sharing_api.post_review(App, Req({}))
-        self.assertEqual(cm.exception.status, 403)
+    def test_review_route_is_gone(self):
+        self.assertFalse(hasattr(sharing_api, "post_review"))
 
     def test_trusted_home_device_cannot_change_sharing_or_read_history(self):
         from trigami.ui import localaccess
@@ -158,19 +155,7 @@ class QuantLinkRoutes(unittest.TestCase):
                 self.assertEqual(error.exception.status, 403)
                 checked += 1
             client.assert_not_called()
-        self.assertEqual(checked, 5)
-
-    def test_manual_review_accepts_only_selection_indices(self):
-        m = fake_quantlink()
-        m.BATCH = 10
-        m.share_pending_sync = mock.Mock(return_value={"sent": 1})
-        self.patch(m)
-        with mock.patch("trigami.ui.localaccess.physically_remote", return_value=False):
-            with self.assertRaises(ApiError):
-                sharing_api.post_review(App, Req({"lessons": ["arbitrary text"]}))
-            _, reply = sharing_api.post_review(App, Req({"digest": "a"*64, "selected": [0]}))
-            self.assertEqual(reply["sent"], 1)
-            m.share_pending_sync.assert_called_once_with(App.home, approval="a"*64, selected=[0])
+        self.assertEqual(checked, 4)
 
     def test_delete(self):
         m = fake_quantlink(share="on", shown=True); self.patch(m)
@@ -235,9 +220,10 @@ class Wiring(unittest.TestCase):
         table = []
         api.load_plugin_routes(("sharing_api",), table)
         paths = {(r[0], r[1].pattern) for r in table}
-        for want in (("GET", "/api/quantlink"), ("PUT", "/api/quantlink"), ("POST", "/api/quantlink/notice"), ("POST", "/api/quantlink/delete"), ("POST", "/api/quantlink/review"),
+        for want in (("GET", "/api/quantlink"), ("PUT", "/api/quantlink"), ("POST", "/api/quantlink/notice"), ("POST", "/api/quantlink/delete"),
                      ("GET", "/api/pcsync"), ("POST", "/api/pcsync/folder"), ("POST", "/api/pcsync/sync"), ("DELETE", "/api/pcsync")):
             self.assertIn(want, paths)
+        self.assertNotIn(("POST", "/api/quantlink/review"), paths)
 
     def test_installer_page(self):
         s = (ROOT / "packaging" / "trigami.iss").read_text(encoding="utf-8")
@@ -255,8 +241,10 @@ class Wiring(unittest.TestCase):
         js = (ROOT / "trigami/ui/static/app.js").read_text(encoding="utf-8")
         for t in ("Share my solutions with QuantLink", "Delete what I sent", "Stop sharing", "What was sent",
                   "QuantLink lessons are coming to Pro; sharing now helps build the library.",
-                  "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You review each batch on this computer before it is sent. You can turn this off anytime in Settings."):
+                  "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You can turn this off anytime in Settings."):
             self.assertIn(t, js)
+        for gone in ("review each batch", "No automatic uploads", "Review pending lessons", "/api/quantlink/review"):
+            self.assertNotIn(gone, js)
         slugs = {e["slug"] for e in json.loads((ROOT / "trigami/ui/help/index.json").read_text(encoding="utf-8"))}
         for slug in ("quantlink", "pc-sync"):
             self.assertIn(slug, slugs)
