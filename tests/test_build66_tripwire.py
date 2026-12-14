@@ -15,6 +15,8 @@ from trigami.registry import ModelEntry
 from trigami.skills import SkillStore
 from trigami.wisdom import Wisdom
 
+from .test_build66_security import old_wisdom_module
+
 NOW = 1_800_000_000.0
 BODY = "# Rotating a log folder\n\nWhen to use: a log folder grows too large.\nSteps\n1. Open the log folder.\n2. Move old files.\n\nHow to check: it is smaller.\n"
 
@@ -228,7 +230,7 @@ class TestNoCryingWolf:
         assert ids(home) == set(), T.notice(home)
 
     def test_a_first_start_baselines_silently_even_with_old_data(self, tmp_path):
-        old = _old_module()
+        old = old_wisdom_module(tmp_path)
         home = tmp_path / "old"
         o = old.Wisdom(home, clock=lambda: NOW)
         o.set_setting("auto_approve", "all")
@@ -270,11 +272,6 @@ class TestNoCryingWolf:
         assert w.get("e2") is None and w.get("e1") is not None
 
 
-def _old_module():
-    from .test_build66_security import old_wisdom_module
-    return old_wisdom_module()
-
-
 class TestRestoreAndOlder:
     def test_a_restored_database_is_one_question_and_yes_rebaselines(self, home, tmp_path):
         import shutil
@@ -314,8 +311,8 @@ class TestRestoreAndOlder:
         T._clear(home)
         assert T.notice(home)["restore"] is True
 
-    def test_changes_made_by_an_older_version_are_one_grouped_question(self, home):
-        old = _old_module()
+    def test_changes_made_by_an_older_version_are_one_grouped_question(self, home, tmp_path):
+        old = old_wisdom_module(tmp_path)
         w = wis(home)
         lid = add_lesson(w)
         assert ids(home) == set()

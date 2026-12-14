@@ -59,7 +59,9 @@ class Card(unittest.TestCase):
         self.assertRegex(APP, r'EVENT_TYPES = \[[^\]]*"skill_draft"')
         self.assertIn('case "skill_draft": placeSkillOffer(p, true)', APP)
         i = APP.index('case "run_end"')
-        self.assertIn("p.skill_offer", APP[i:i + 3700])
+        run_end = APP[i:APP.index('case "queue":', i)]
+        self.assertIn("p.skill_offer", run_end)
+        self.assertIn("placeSkillOffer({ offer: p.skill_offer.offer", run_end)
         self.assertIn('"/api/skills/offers?chat=" + encodeURIComponent(chat)', APP)
         self.assertIn("rec.skill_drafts", APP)        # a reload shows the record first
         self.assertIn("addSkillSlot(t.run_id)", APP)  # a slot under every saved turn

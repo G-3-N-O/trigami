@@ -69,7 +69,8 @@ _PY = re.compile(r"(?i)^(?:python|python3)$")
 _GIT_SUBCMDS = frozenset("status diff log add commit show branch checkout switch stash restore rev-parse init blame tag reset mv rm ls-files "
                          "describe shortlog apply cherry-pick merge rebase clean".split())
 _GIT_VALUE_OPTS = frozenset({"-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"})
-_TOKEN = re.compile(r"""(?:"[^"]*"|'[^']*'|[^\s"'])+""")
+# Preserve the classifier grammar in use in build 106, independently of trigger labels.
+_CLEAN_TOKEN = re.compile(r'''"[^"]*"|'[^']*'|\S+''')
 
 
 def _segments(command: str) -> list[str] | None:
@@ -128,7 +129,7 @@ _PROVIDER = re.compile(r"(?i)(?<![\w\\/.-])[a-z][\w-]+:")  # function:, alias:, 
 
 
 def _segment_clean(seg: str, workspace=None, cd_seen: bool = False, prints: list | None = None) -> bool:
-    toks = _TOKEN.findall(seg)
+    toks = _CLEAN_TOKEN.findall(seg)
     if not toks:
         return True
     for t in toks:
@@ -266,7 +267,7 @@ def shell_is_clean(command: object, workspace: object = None, prints: list | Non
     segs = _segments(c)
     if segs is None or not segs:
         return False
-    cd_seen = any(_program(t[0]) in _CD_WORDS for t in (_TOKEN.findall(sg) for sg in segs) if t)
+    cd_seen = any(_program(t[0]) in _CD_WORDS for t in (_CLEAN_TOKEN.findall(sg) for sg in segs) if t)
     found: list[str] = []
     if not all(_segment_clean(sg, workspace, cd_seen, found) for sg in segs):
         return False
@@ -282,7 +283,7 @@ _PYFILE = re.compile(r"(?i)\.py[wcd]?(?![\w])")
 
 def _writes_python_file(seg: str) -> bool:
     """A segment that writes (redirect, copy, move, rename, delete, tee ...) and names a Python file other than the script it runs."""
-    toks = _TOKEN.findall(seg)
+    toks = _CLEAN_TOKEN.findall(seg)
     if toks and _PY.match(_program(toks[0])):
         for i, t in enumerate(toks[1:], 1):
             if _unquote(t).lower().endswith(".py"):
@@ -973,7 +974,7 @@ def schedule_idle(app, entry, *, delay: float = 2.0) -> bool:
 # ---- what a lesson's trigger is made of (build 67, item 44) ------------------------------------------------------------------
 # The program a failed command ran, and the error line it printed, with none of Trigami's own words in either.
 _SEG_SPLIT = re.compile(r"""("[^"]*"|'[^']*')|(&&|\|\||;|\||\r?\n)""")
-_TOKEN = re.compile(r"""\"[^\"]*\"|'[^']*'|\S+""")
+_LABEL_TOKEN = re.compile(r"""\"[^\"]*\"|'[^']*'|\S+""")
 _PY_NAME = re.compile(r"^(?:python|pythonw|py|python\d+(?:\.\d+)*)$")
 _PIP_NAME = re.compile(r"^pip\d*(?:\.\d+)*$")
 _WRAPPERS = frozenset({"sudo", "call", "time", "nohup", "exec", "command", "builtin", "env", "start", "cmd", "powershell", "pwsh",
@@ -1014,7 +1015,7 @@ def _module_program(mod: str) -> str:
 
 
 def _segment_program(seg: str, depth: int = 0) -> str:
-    toks = _TOKEN.findall(seg)
+    toks = _LABEL_TOKEN.findall(seg)
     i = 0
     while i < len(toks):
         raw = toks[i].strip("\"'")

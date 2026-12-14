@@ -45,7 +45,8 @@ class Broadcaster:
         self._clients: set[Client] = set()
         self._backlog: list[tuple[str, str, str]] = []   # (kind, json text, agent kind) of the run in progress, oldest first
         self._backlog_bytes = 0
-        self._resume_next = False                   # the last run ended with a follow-up scheduled: keep the history going
+        self._backlog_run = ""  # current segment, even when the first entry belongs to an earlier attempt
+        self._resume_from: str | None = None        # keep the history only until this follow-up starts or fails
 
     @property
     def last_id(self) -> int:
@@ -97,17 +98,33 @@ class Broadcaster:
 
     def _note_backlog(self, kind: str, data: dict, text: str) -> None:
         """Called with the lock held. Keeps what a late-joining page needs; bounded in count and bytes (the oldest go first)."""
+        run = str(data.get("run") or "") if isinstance(data, dict) else ""
+        if kind in ("agent", "run_end") and run and self._backlog_run and run != self._backlog_run:
+            return
+        if kind == "resume_failed":
+            if self._resume_from is None or (run and self._resume_from and run != self._resume_from):
+                return
+            self._resume_from = None
+            self._backlog_run = ""
+            self._backlog, self._backlog_bytes = [], 0
+            return
         if kind == "run_end":
-            self._resume_next = bool(isinstance(data, dict) and data.get("pending_resume"))
-            if not self._resume_next:
+            if isinstance(data, dict) and data.get("pending_resume"):
+                self._resume_from = run
+            else:
+                self._resume_from = None
+                self._backlog_run = ""
                 self._backlog, self._backlog_bytes = [], 0
             return
         if kind not in BACKLOG_KINDS or not isinstance(data, dict):
             return
         if kind == "run_start":
-            if not self._resume_next:
+            self._backlog_run = run
+            # A fresh user task can start during the delay before an automatic follow-up.
+            # Older event producers omit resume_from and rely on pending_resume alone.
+            if self._resume_from is None or ("resume_from" in data and data["resume_from"] != self._resume_from):
                 self._backlog, self._backlog_bytes = [], 0
-            self._resume_next = False
+            self._resume_from = None
         ak = ""
         if kind == "agent":
             ak = str(data.get("kind") or "")

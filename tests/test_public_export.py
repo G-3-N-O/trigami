@@ -41,6 +41,8 @@ ALLOW = [
     ("LICENSE", r"^Copyright \(c\) 2026 G3NO SYSTEMS, LLC$", "the copyright holder line is the publisher company"),
 ]
 EXCLUDED_PATHS = [
+    "HANDOFF_FOR_CHATGPT.md", "DASHBOARD_PREVIEW.html", "tests/_scratch66", ".venv",
+    "tools/compare_ql_local.py", "tools/compare_replays_local.py", "tools/check_dashboard_flow.py",
     "docs/NEXT_BUILD.md", "docs/plans", "docs/designs", "docs/research", "docs/matrix", "docs/measurements", "docs/builds",
     "bench", "docs/release", "supabase", "tools/licensing", "packaging/lab", "packaging/clean_pc", "ARCHITECTURE.md",
     "tests/golden/commands/audit_private.jsonl", "tests/test_licensing_functions.py", "tests/test_scoreboard_extend.py",

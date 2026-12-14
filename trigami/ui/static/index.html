@@ -108,7 +108,12 @@
       <button id="hdr-model" class="hdr-model" type="button" title="The model the next run will use. Opens Models."><span class="status-dot" aria-hidden="true"></span><span id="hdr-model-name" class="hdr-model-name">No model yet</span></button>
       <h1 id="screen-title" class="screen-title" tabindex="-1">Chat</h1>
       <span class="bh-wrap"><button id="bh-pill" class="bh-pill" type="button" aria-expanded="false" aria-controls="bh-panel" hidden>Braveheart on</button><div id="bh-panel" class="bh-panel" hidden></div></span>
-      <div id="runlevel" class="runlevel" role="status" aria-live="off" title="What the assistant is doing now"><span class="runlevel-track" aria-hidden="true"><span class="runlevel-bubble"></span></span><span id="runlevel-text" class="runlevel-text">Idle</span></div>
+      <div id="runlevel" class="runlevel" role="status" aria-live="off" title="What the assistant is doing now">
+        <span class="runlevel-track" aria-hidden="true"><span class="runlevel-bubble"></span></span>
+        <span id="runlevel-text" class="runlevel-text">Idle</span>
+        <span id="run-progress" hidden></span>
+        <button type="button" class="btn small" id="run-return" hidden>Open chat</button>
+      </div>
       <div id="topsearch" class="topsearch" role="search">
         <input id="top-search" class="topsearch-input" type="text" role="combobox" aria-expanded="false" aria-controls="top-search-list" aria-autocomplete="list" aria-label="Search screens, settings and commands" placeholder="Search screens, settings and commands" title="Search and commands (Ctrl+K)" autocomplete="off" spellcheck="false">
         <kbd class="topsearch-kbd">Ctrl K</kbd>

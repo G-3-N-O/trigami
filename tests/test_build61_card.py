@@ -44,6 +44,35 @@ class CardFactsTests(unittest.TestCase):
 
 
 class AgentCardTests(GateCase):
+    def test_declining_the_edit_is_not_a_finished_task(self):
+        from trigami.notify.notifier import kind_for
+        provider = ScriptProvider(call("read_file", path="a.txt"),
+                                  call("edit_file", path="a.txt", old_text="hello", new_text="hi"),
+                                  say("The change was not applied."))
+        agent = self.agent(provider)
+        agent.executor.confirm = lambda *args: False
+        res = agent.run("Change hello to hi in a.txt")
+        self.assertEqual(res.status, "done")  # the model answered, so there is no automatic retry
+        self.assertEqual((self.root / "a.txt").read_text(), "hello from a")
+        card = runcard.clean_card(runcard.build_card(res.status, res.steps, 1, {"next_steps": ["Try again"]}, res.facts))
+        self.assertEqual(card["state"], "stopped")
+        self.assertIn("The file change was declined.", card["not_done"])
+        self.assertEqual(kind_for({"status": res.status, "card": card}), "run_stopped")
+
+    def test_later_file_success_and_new_runs_clear_a_decline(self):
+        agent = self.agent(ScriptProvider(say("A new answer.")))
+        agent._card_note("write_file", {"path": "a.txt"}, "declined", "")
+        agent._card_note("read_file", {"path": "a.txt"}, "ok", "hello")
+        agent._card_note("write_file", {"path": "b.txt"}, "ok", "written")
+        agent._card_note("edit_file", {"path": "a.txt"}, "ok", "error: no match")
+        self.assertTrue(agent._card_facts().get("file_change_declined"))
+        agent._card_note("edit_file", {"path": "./a.txt"}, "ok", "edited")
+        self.assertFalse(agent._card_facts().get("file_change_declined"))
+        agent._card_note("edit_file", {"path": "a.txt"}, "declined", "")
+        res = agent.run("Say hello")
+        self.assertFalse(res.facts.get("file_change_declined"))
+        self.assertEqual(runcard.build_card("done", 1, 1, res.card, res.facts)["state"], "finished")
+
     def test_the_agent_reports_what_it_saw_not_what_it_claims(self):
         provider = ScriptProvider(call("plan", action="set", steps="read the file\nwrite the notes"), call("read_file", path="a.txt"),
                                   call("plan", action="done", step=1), say("All done, everything is finished."))

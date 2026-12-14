@@ -68,7 +68,7 @@ test("the full line reads in order, and a missing part leaves no dangling dot", 
 });
 
 test("the speed and the Context meter keep a class that lets the dot sit between them", () => {
-  const doc = { createElement: (tag) => ({ tag, className: "", children: [], attrs: {}, style: {}, textContent: "", appendChild(c) { this.children.push(c); }, setAttribute(k, v) { this.attrs[k] = v; } }) };
+  const { fakeDoc: doc } = require("./fake_dom.js");
   const host = doc.createElement("span");
   M.render(host, { live: false, rate: 41, exact: true }, M.contextView({ pct: 40, window: 1000 }), doc);
   assert.match(host.children[0].className, /\bmeter-gauge\b.*\bhas-next\b/);

@@ -136,6 +136,29 @@ test("render: the gauge and the bar land in the host with accessible attributes 
   assert.doesNotMatch(host.textContent, /33%/);
 });
 
+test("streaming keeps the context control mounted through speed and context changes", () => {
+  const host = fakeDoc.createElement("span");
+  const view = pct => M.contextView({pct, window: 8000, compact_at: 70});
+  M.render(host, null, view(32), fakeDoc);
+  const button = host.firstChild;
+  M.render(host, {live:true, rate:25}, view(32), fakeDoc);
+  const gauge = host.firstChild;
+  assert.equal(host.children[1], button);
+  M.render(host, {live:false, rate:42, exact:true}, view(75), fakeDoc);
+  assert.equal(gauge, host.firstChild);
+  assert.match(gauge.textContent, /Last reply 42/);
+  assert.match(button.className, /near/);
+  assert.match(button.textContent, /75%/);
+  M.render(host, null, view(30), fakeDoc);
+  assert.equal(host.firstChild, button);
+  assert.doesNotMatch(button.className, /near/);
+  M.render(host, null, null, fakeDoc);
+  assert.equal(host.firstChild, null);
+  assert.equal(host.hidden, true);
+  M.render(host, null, view(30), fakeDoc);
+  assert.match(host.textContent, /30%/);
+});
+
 test("compaction marker wording", () => {
   assert.equal(M.COMPACT_NOTE, "Summarized older steps to make room");
 });

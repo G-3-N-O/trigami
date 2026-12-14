@@ -167,13 +167,14 @@ def _upgrade_b69b(conn: sqlite3.Connection) -> None:
 # `runs.ext_read` is 1 when outside content (a web page, the user's browser, the screen) was read anywhere in the chat; `runs.tools` lists the tool
 # names the run called. Nothing here changes how a lesson is matched, ranked or signed.
 B104_KEY = "b104_quantlink"
+QUANTLINK_REVISION = "2"  # older runs have no proof that tool recording was complete
 
 
 def _upgrade_b104(conn: sqlite3.Connection) -> None:
     """Idempotent, additive only. Two processes at once upgrade once (BEGIN IMMEDIATE, then look again)."""
     conn.execute("BEGIN IMMEDIATE")
     try:
-        if conn.execute("SELECT value FROM meta WHERE key=?", (B104_KEY,)).fetchone() is None:
+        if conn.execute("SELECT 1 FROM meta WHERE key=? AND value=?", (B104_KEY, QUANTLINK_REVISION)).fetchone() is None:
             have = {r[1] for r in conn.execute("PRAGMA table_info(lessons)")}
             for col in ("origin_run", "origin_kind"):
                 if col not in have:
@@ -183,7 +184,10 @@ def _upgrade_b104(conn: sqlite3.Connection) -> None:
                 conn.execute("ALTER TABLE runs ADD COLUMN ext_read INTEGER NOT NULL DEFAULT 0")
             if "tools" not in have_runs:
                 conn.execute("ALTER TABLE runs ADD COLUMN tools TEXT NOT NULL DEFAULT ''")
-            conn.execute("INSERT INTO meta(key, value) VALUES(?, '1') ON CONFLICT(key) DO UPDATE SET value=excluded.value", (B104_KEY,))
+            if "evidence_complete" not in have_runs:
+                conn.execute("ALTER TABLE runs ADD COLUMN evidence_complete INTEGER NOT NULL DEFAULT 0")
+            conn.execute("INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         (B104_KEY, QUANTLINK_REVISION))
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
@@ -239,7 +243,7 @@ def connect(home: Path | str) -> sqlite3.Connection:
             _upgrade_b69(conn)
         if conn.execute("SELECT 1 FROM meta WHERE key=?", (B69B_KEY,)).fetchone() is None:
             _upgrade_b69b(conn)
-        if conn.execute("SELECT 1 FROM meta WHERE key=?", (B104_KEY,)).fetchone() is None:
+        if conn.execute("SELECT 1 FROM meta WHERE key=? AND value=?", (B104_KEY, QUANTLINK_REVISION)).fetchone() is None:
             _upgrade_b104(conn)
         return conn
     except BaseException:

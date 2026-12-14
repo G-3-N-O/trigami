@@ -296,11 +296,15 @@ class LicenseManager:
         if is_trial:  # a trial token is fixed; there is nothing to refresh
             return self.snapshot()
         code = st.get("key") or ""
+        original = (code, st["token"])
         try:
             data = self._call("refresh", {"code": code, "mid": self.mid, "name": socket.gethostname()[:60], "app": _version()})
         except LicenseError as exc:
             with self._lock:
                 st = self._read()
+                if (st.get("key") or "", st.get("token")) != original:
+                    # Never apply an old server error to a replacement activation.
+                    raise LicenseError("The license changed during the check. Check again.", "changed") from None
                 if exc.code in ("revoked", "not_activated"):  # the server said no: Pro off, the core is untouched.
                     # (An unknown key, e.g. a wiped or mispointed database, does NOT remove Pro: the grace runs.)
                     st.pop("token", None)
@@ -313,8 +317,9 @@ class LicenseManager:
             raise
         with self._lock:
             st = self._read()
-            self._adopt(data, st)
-            self._write(st)
+            if (st.get("key") or "", st.get("token")) == original:
+                self._adopt(data, st)
+                self._write(st)
         return self.snapshot()
 
     def deactivate(self, target: str = "", code: str = "") -> dict:

@@ -325,19 +325,22 @@ def test_site_manifest_no_github_redirect_while_mirror_off(monkeypatch):
 
 
 # ---- the site's latest.json is in the format the updater expects -------------------------------------------------------
-def test_site_latest_json_format():
+def test_site_latest_json_format(gh):
     path = ROOT / "site" / "update" / "latest.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     # form A (trigami.dev/download, so 1.x copies update themselves) or form B (the GitHub asset); docs/RELEASE_READINESS.md
-    assert data["version"] == "2.0.0"
-    assert data["url"] in (ASSET_URL, "https://trigami.dev/download/Trigami-Setup-2.0.0.exe")
+    version, build = update.current_version()
+    assert (data["version"], str(data["build"])) == (version, build)
+    filename = f"Trigami-Setup-{version}.exe"
+    assert data["url"] in (f"https://github.com/{OWNER}/{REPO}/releases/download/v{version}/{filename}",
+                           f"https://trigami.dev/download/{filename}")
     assert set(data) == {"version", "build", "url", "sha256", "size", "notes", "min_version", "date"}
     if len(str(data["sha256"])) == 64:  # filled in for a release: it must parse
         m = update.parse_manifest(path.read_bytes(), test_mode=False, manifest_url=update.PRODUCTION_URL)
-        assert m.version == "2.0.0"
+        assert (m.version, m.build) == (version, int(build))
     else:  # the placeholders make the file invalid on purpose until the release fills them in
         with pytest.raises(update.ManifestError):
             update.parse_manifest(path.read_bytes(), test_mode=False, manifest_url=update.PRODUCTION_URL)
-    filled = {**data, "sha256": SHA, "size": 123456, "build": "102"}
+    filled = {**data, "sha256": SHA, "size": 123456}
     m = update.parse_manifest(json.dumps(filled).encode(), test_mode=False, manifest_url=update.PRODUCTION_URL)
-    assert m.version == "2.0.0" and m.min_version == "1.19.0"
+    assert (m.version, m.build, m.min_version) == (version, int(build), "1.19.0")

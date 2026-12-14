@@ -5,8 +5,8 @@ Logic lives in trigami/quantlink.py and trigami/pcsync.py (both import-guarded h
 QuantLink sharing (Free and Pro; collect-only in this release)
   GET    /api/quantlink          {available, share: "on"|"off"|null, needs_notice, region_default, count, sent: [...], coming}
   PUT    /api/quantlink          {share: bool}: the Settings switch / "Stop sharing" (turning it off drops anything queued)
-  POST   /api/quantlink/notice   the one-time first-start line was shown: records that, and sets the starting choice (on, or off where the
-                                 region rule says off) when nothing was decided yet. Nothing is sent before this has been called once.
+  POST   /api/quantlink/notice   compatibility acknowledgment only, never grants consent
+  POST   /api/quantlink/review   preview scrubbed lessons or confirm a matching digest and selected indices
   POST   /api/quantlink/delete   "Delete what I sent": asks the server to remove this install's submissions
 PC sync (Pro)
   GET    /api/pcsync             {available, pro, line, folder, status...}
@@ -73,45 +73,64 @@ def _state(app) -> dict:
         sent = list(q.sent(app.home) or [])
     except Exception:
         sent = []
-    region = st.get("quantlink_region_default", st.get("region_default"))
-    if region not in ("on", "off"):
-        # Not decided yet (no installer page): the region rule says what the first-start line offers.
-        try:
-            region = q.region_default_for(q.region_iso2())
-        except Exception:
-            region = "off"
-    return {"available": True, "share": share, "needs_notice": needs, "region_default": "on" if region == "on" else "off",
-            "count": len(sent), "sent": [_clip(x) for x in sent[-SENT_LIMIT:]][::-1], "coming": COMING}
+    return {"available": True, "share": share, "needs_notice": needs, "region_default": "off",
+            "count": len(sent), "sent": [_clip(x) for x in sent[:SENT_LIMIT]], "coming": COMING}
+
+
+def _require_sharing_screen(app) -> None:
+    # The general plug-in gate can permit writes from a trusted home device.
+    from . import localaccess
+    if localaccess.physically_remote(app):
+        raise ApiError(403, "Manage lesson sharing on the computer running Trigami.")
 
 
 def get_quantlink(app, req):
+    _require_sharing_screen(app)
     return 200, _state(app)
 
 
 def put_quantlink(app, req):
+    _require_sharing_screen(app)
     q = _ql()
     if q is None:
         raise ApiError(404, "QuantLink sharing is not in this copy of Trigami")
     want = _body(req).get("share")
     if not isinstance(want, bool):
         raise ApiError(400, "share must be true or false")
-    # set_share records that the person has seen the choice (so a later start does not show the line again). mark_notice_shown is NOT called first:
-    # for an undecided person outside the EU it would briefly save share=on, which a sender thread could read (review L2).
-    q.set_share(app.home, want, "settings")
+    # Only the explicit choice may grant permission.
+    try:
+        q.set_share(app.home, want, "settings")
+    except (OSError, ValueError):
+        raise ApiError(409, "Could not save your choice. Check the local sharing history before trying again.") from None
     return 200, _state(app)
 
 
 def post_notice(app, req):
+    _require_sharing_screen(app)
     q = _ql()
     if q is None:
         return 200, _state(app)
-    # First start without the installer page: mark_notice_shown applies the region rule when nothing was decided yet
-    # (on elsewhere; off for EU/EEA, UK, Switzerland and unknown regions, where the line offers an active yes).
     q.mark_notice_shown(app.home)
     return 200, _state(app)
 
 
+def post_review(app, req):
+    """Local screen only. The request carries decision indices, never lesson text."""
+    _require_sharing_screen(app)
+    q = _ql()
+    if q is None:
+        raise ApiError(404, "QuantLink is unavailable")
+    body = _body(req)
+    if body and (set(body) != {"digest", "selected"} or not isinstance(body["digest"], str)
+                 or len(body["digest"]) != 64 or not isinstance(body["selected"], list)
+                 or len(body["selected"]) > q.BATCH):
+        raise ApiError(400, "Review the current lessons and try again.")
+    result = q.share_pending_sync(app.home, approval=body.get("digest", ""), selected=body.get("selected"))
+    return 200, result
+
+
 def post_delete(app, req):
+    _require_sharing_screen(app)
     q = _ql()
     if q is None:
         raise ApiError(404, "QuantLink sharing is not in this copy of Trigami")
@@ -200,6 +219,7 @@ ROUTES = [
     ("PUT", r"/api/quantlink", put_quantlink),
     ("POST", r"/api/quantlink/notice", post_notice),
     ("POST", r"/api/quantlink/delete", post_delete),
+    ("POST", r"/api/quantlink/review", post_review),
     ("GET", r"/api/pcsync", get_pcsync),
     ("POST", r"/api/pcsync/folder", post_folder),
     ("POST", r"/api/pcsync/sync", post_sync),

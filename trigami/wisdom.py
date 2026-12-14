@@ -1937,7 +1937,7 @@ class Wisdom:
                 c.execute("INSERT OR IGNORE INTO shown_log(run_id, lesson_id, how, family) VALUES(?,?,?,?)", (str(run_id)[:80], str(lid)[:80], how, str(family)[:80]))
 
     def record_run(self, run_id: str, project: str, first_try: bool | int | None, tainted: bool = False, ext_read: bool = False,
-                   tools: str = "") -> None:
+                   tools: str = "", *, evidence_complete: bool = False) -> None:
         """One row per run: first_try 1 (no failed step, no correction or thumbs down), 0, or None (not judged yet). A thumbs down
         already recorded for the run is never turned back into a success."""
         ft = None if first_try is None else (1 if first_try else 0)
@@ -1946,11 +1946,14 @@ class Wisdom:
             prev = c.execute("SELECT tools FROM runs WHERE run_id=?", (str(run_id)[:80],)).fetchone()
             if prev is not None and prev[0]:  # build 104 (review L3): the tools of an earlier turn of this run stay on record
                 tools = ",".join(sorted({t for t in (str(prev[0]).split(",") + str(tools).split(",")) if t}))
-            c.execute("INSERT INTO runs(run_id, project, started, ended, first_try, tainted, ext_read, tools) VALUES(?,?,?,?,?,?,?,?) "
+            c.execute("INSERT INTO runs(run_id, project, started, ended, first_try, tainted, ext_read, tools, evidence_complete) "
+                      "VALUES(?,?,?,?,?,?,?,?,?) "
                       "ON CONFLICT(run_id) DO UPDATE SET project=excluded.project, ended=excluded.ended, "
                       "first_try=CASE WHEN runs.first_try=0 THEN 0 ELSE excluded.first_try END, tainted=MAX(runs.tainted, excluded.tainted), "
-                      "ext_read=MAX(runs.ext_read, excluded.ext_read), tools=excluded.tools",
-                      (str(run_id)[:80], str(project)[:300], now, now, ft, 1 if tainted else 0, 1 if ext_read else 0, str(tools)[:400]))
+                      "ext_read=MAX(runs.ext_read, excluded.ext_read), tools=excluded.tools, "
+                      "evidence_complete=MIN(runs.evidence_complete, excluded.evidence_complete)",
+                      (str(run_id)[:80], str(project)[:300], now, now, ft, 1 if tainted else 0, 1 if ext_read else 0,
+                       str(tools)[:400], int(evidence_complete and bool(tools) and len(tools) <= 400)))
 
     def first_try_share(self, days: int = 7) -> dict:
         """{"days", "runs", "first_try", "share"}: judged runs that ended in the last `days` days; share is None with no runs."""
@@ -2911,7 +2914,9 @@ class WisdomRun:
         self.failed_calls = 0  # tool calls that did not succeed in this run (first_try = none)
         self.ext_read = False  # build 104: outside content was read in this chat (the agent sets it at run end from the policy's ext_read_hosts)
         self._sync_roots: list[str] | None = None  # the cloud-synced folders of this PC, read once per run (build 104, review M2)
-        self.tools_used: set[str] = set()  # build 104: the tool names this run called (stored with the run; QuantLink shares only file/shell/code runs)
+        self.tools_used: set[str] = set()
+        self.evidence_incomplete = False  # export only, independent of local Wisdom's eligibility
+        self._pending_tool: str | None = None
         self.tainted = origin not in CLEAN_ORIGINS  # wisdom_learn's taint rule: set, never reset, by any call that is not clean
         self.corrected = False  # the user typed a hint or a correction during the run (the self-review looks at this)
         self.review_notes: list[tuple[str, str, str]] = []  # (tool, command, error) of the first failed calls, for the self-review
@@ -3013,6 +3018,15 @@ class WisdomRun:
             self.used, self.calls, self._uses, self._records = set(), 0, [], []
             self.shown, self.tokens, self._retried, self._judge, self._arm = set(), 0, set(), {}, []
         self.run_id = run_id
+        # An earlier completed turn must not authorize delivery while this ID is in use again.
+        if run_id and not self.private:
+            try:
+                with self.w._conn() as c:
+                    if c.execute("SELECT 1 FROM runs WHERE run_id=? AND evidence_complete=1", (run_id[:80],)).fetchone():
+                        with self.w._txn(track=False) as tx:
+                            tx.execute("UPDATE runs SET evidence_complete=0 WHERE run_id=?", (run_id[:80],))
+            except Exception:
+                self.evidence_incomplete = True
 
     def _held_set(self):
         """The lessons the tripwire holds back, read once per STAMP_TTL_S in a real run (reading it checks the whole table)."""
@@ -3368,6 +3382,14 @@ class WisdomRun:
         fingerprint kept; note_call judges again afterwards and the two must match, so a script cannot change itself (or what it
         imports) during the run and then be judged on its new text. Never raises."""
         self._pre_prints = None
+        if self._pending_tool is not None:
+            self.evidence_incomplete = True
+        if isinstance(tool, str) and tool:
+            self.tools_used.add(tool[:40])
+            # The agent intentionally skips local learning callbacks for bookkeeping.
+            self._pending_tool = None if tool in BOOKKEEPING_TOOLS else tool
+        else:
+            self.evidence_incomplete = True
         try:
             if tool == "shell" and isinstance(args, dict) and self.workspace and not self.tainted:
                 from . import wisdom_learn
@@ -3375,10 +3397,14 @@ class WisdomRun:
                 if wisdom_learn.call_is_clean(tool, args, self.workspace, prints) and prints:
                     self._pre_prints = prints
         except Exception:
+            self.evidence_incomplete = True
             self._pre_prints = None
 
     def note_call(self, tool: str, args: object, ok: bool, text: str) -> None:
         """Bookkeeping after each tool call: untrusted output for the copy check, failures and fixes, helped / did not help."""
+        if self._pending_tool != tool:
+            self.evidence_incomplete = True
+        self._pending_tool = None
         command = args.get("command") if isinstance(args, dict) else ""
         machine = str(args.get("host") or "") if isinstance(args, dict) else ""
         if machine not in self.machines:
@@ -3478,7 +3504,9 @@ class WisdomRun:
         if self.private or not self.active or not self.run_id:
             return
         first_try = None if status == "canceled" else self.failed_calls == 0
-        self.w.record_run(self.run_id, self.project, first_try, tainted=self.tainted, ext_read=self.ext_read, tools=",".join(sorted(self.tools_used)))
+        complete = status == "done" and not self.evidence_incomplete and self._pending_tool is None
+        self.w.record_run(self.run_id, self.project, first_try, tainted=self.tainted or self.evidence_incomplete,
+                          ext_read=self.ext_read, tools=",".join(sorted(self.tools_used)), evidence_complete=complete)
         self.flush()  # build 69: the counters, the shown log and the per-run records, in one write
         if self.skills is not None:  # build 65: helped / unhelped for the skills this run viewed, after the run was judged (not inside Wisdom's transaction)
             try:

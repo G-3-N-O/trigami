@@ -681,7 +681,31 @@
     };
   }
 
+  // Derive all dashboard numbers from the same redacted rows shown below them.
+  function activityGroup(e) {
+    var row = plainRow(e);
+    if (row.cls === "bad") return "attention";
+    if (e && e.confirmed === true) return "approved";
+    return row.cls === "ok" ? "allowed" : "other";
+  }
+  function runSnapshot(v) {
+    var lost = v.lost, active = v.running && !lost, waiting = v.waiting && !lost;
+    var label = lost ? "Disconnected" : waiting ? "Answer needed" : active ? (v.thinking ? "Thinking" : "Working") : "Idle";
+    var elapsed = active && v.started > 0 ? Math.floor(Math.max(0, v.now - v.started) / 1000) : null;
+    var rate = active && v.speed && v.speed.rate;
+    return {
+      state: label, tone: lost ? "lost" : waiting ? "wait" : active ? "active" : "idle",
+      model: lost ? "Live data unavailable" : v.model || "No model selected",
+      step: active && v.step > 0 ? String(v.step) + (v.limit > 0 ? " / " + v.limit : "") : "—",
+      elapsed: elapsed == null ? "—" : Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0"),
+      speed: rate > 0 && isFinite(rate) ? (v.speed.exact ? "" : "≈") + Number(rate.toFixed(1)) + " tok/s" : "—",
+      speedLabel: active && v.speed && !v.speed.live ? "Last reply" : "Generation",
+      context: active && v.context ? Math.round(v.context.pct) + "%" : "—"
+    };
+  }
+
   var api = {
+    activityGroup: activityGroup, runSnapshot: runSnapshot,
     hideEnvelopes: hideEnvelopes, isBudgetWarning: isBudgetWarning, describe: describe, formatSize: formatSize,
     renderChecklist: renderChecklist, createSimpleLog: createSimpleLog, foldDetail: foldDetail, createPrefs: createPrefs,
     plainTool: plainTool, plainRow: plainRow, editSizes: editSizes, approvalWords: approvalWords, commandOf: commandOf, visibleText: visibleText, approvalReason: approvalReason,

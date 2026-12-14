@@ -18,6 +18,14 @@ class FakeNode {
     return c;
   }
   get firstChild() { return this.children.length ? this.children[0] : null; }
+  insertBefore(c, ref) {
+    if (!ref) return this.appendChild(c);
+    const index = this.children.indexOf(ref);
+    if (index < 0) throw Error("Reference node is not a child");
+    this._text = null;
+    this.children.splice(index, 0, c);
+    return c;
+  }
   removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); return c; }
   addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
   /* test helper: run the handlers registered for an event */

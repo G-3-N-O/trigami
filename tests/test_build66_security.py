@@ -2,7 +2,6 @@
 
 conftest.py patches a test key into trigami.wisdom._KEY; nothing here calls a model."""
 import importlib.util
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -15,7 +14,6 @@ from trigami.wisdom import Wisdom
 
 NOW = 1_800_000_000.0
 ROOT = Path(__file__).parent.parent
-SCRATCH = Path("C:/tmp/trigami-scratch/b66/w4") if Path("E:/").exists() else ROOT / "tests" / "_scratch66"
 
 
 def sql(home, query, *args):
@@ -33,13 +31,12 @@ def meta(home, key):
     return r[0][0] if r else None
 
 
-def old_wisdom_module():
+def old_wisdom_module(tmp_path):
     """The 1.12.0 wisdom.py (git show 3fb7f26:trigami/wisdom.py), loaded as a sibling module so its relative imports work."""
     out = subprocess.run(["git", "show", "3fb7f26:trigami/wisdom.py"], capture_output=True, cwd=str(ROOT))
     if out.returncode != 0:
         pytest.skip("git history for 1.12.0 not available")
-    SCRATCH.mkdir(parents=True, exist_ok=True)
-    path = SCRATCH / f"wisdom_1_12_0_{os.getpid()}.py"  # one file per xdist worker
+    path = tmp_path / "wisdom_1_12_0.py"  # keep the historical source out of the public export
     path.write_bytes(out.stdout)
     spec = importlib.util.spec_from_file_location("trigami.wisdom_1_12_0", path)
     mod = importlib.util.module_from_spec(spec)
@@ -62,8 +59,8 @@ class TestSettingsMac:
         s = w.settings()
         assert s["auto_approve"] == "all" and not s["tampered"]
 
-    def test_rollback_read_by_1_12_0(self, w):
-        old = old_wisdom_module()
+    def test_rollback_read_by_1_12_0(self, w, tmp_path):
+        old = old_wisdom_module(tmp_path)
         w.set_setting("auto_approve", "all")
         w.set_setting("self_review", True)
         w.set_enabled(True)
@@ -108,7 +105,7 @@ class TestSettingsMac:
         assert w.settings()["tampered"] and w.settings()["auto_approve"] == "off"
 
     def test_first_open_migrates_an_old_only_row(self, tmp_path):
-        old = old_wisdom_module()
+        old = old_wisdom_module(tmp_path)
         home = tmp_path / "m"
         o = old.Wisdom(home, clock=lambda: NOW)
         o.set_setting("auto_approve", "all")  # quant-like
@@ -122,7 +119,7 @@ class TestSettingsMac:
         assert old.Wisdom(home).settings()["auto_approve"] == "all"  # and the old MAC is still there for a rollback
 
     def test_first_open_does_not_migrate_a_row_whose_old_mac_fails(self, tmp_path):
-        old = old_wisdom_module()
+        old = old_wisdom_module(tmp_path)
         home = tmp_path / "m"
         o = old.Wisdom(home, clock=lambda: NOW)
         o.set_setting("auto_approve", "off")

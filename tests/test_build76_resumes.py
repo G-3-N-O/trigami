@@ -87,6 +87,35 @@ class ResumeCapTests(unittest.TestCase):
         self.assertIsNotNone(self.decide(2))  # strike 1 again, not a stop
         self.assertEqual(self.stop_text(), "")
 
+    def decide_steps(self, *steps):
+        rows = [{"text": text, "done": done} for text, done in steps]
+        return self.r._decide_resume(self.app, dict(BUDGET),
+                                     {"steps": rows, "total": len(rows), "done": sum(s["done"] for s in rows)})
+
+    def test_reordering_and_reticking_the_same_step_is_not_new_work(self):
+        self.assertIsNotNone(self.decide_steps(("Read files", True), ("Run checks", False)))
+        self.assertIsNotNone(self.decide_steps(("Run checks", False), ("Read files", False)))
+        self.assertIsNone(self.decide_steps(("Run checks", False), ("READ FILES.", True)))
+        self.assertEqual(self.r._auto_resumes["c1"], 2)
+        self.assertIn("it is stuck", self.stop_text())
+
+    def test_count_only_plan_cannot_oscillate_until_the_cap(self):
+        self.assertIsNotNone(self.decide(1))
+        self.assertIsNotNone(self.decide(0))
+        self.assertIsNone(self.decide(1))
+
+    def test_newly_completed_step_counts_when_plan_length_changes(self):
+        self.decide_steps(("Read files", True), ("Run checks", False), ("Review", False))
+        self.decide_steps(("Read files", True), ("Run checks", False), ("Review", False))
+        self.assertIsNotNone(self.decide_steps(("Run checks", True), ("Review", False)))
+        self.assertEqual(self.r._resume_progress["c1"][1], 0)
+        self.r.app = self.app
+        self.r.note_user_start()
+        self.decide_steps(("Read files", False), ("Run checks", False))
+        self.decide_steps(("Read files", False), ("Run checks", False))
+        self.assertIsNotNone(self.decide_steps(("Read files", True), ("Run checks", False)))
+        self.assertEqual(self.r._resume_progress["c1"][1], 0)
+
     def test_extra_turn_count_no_longer_stops_resumes(self):
         self.r._extra_turns = MAX_EXTRA_TURNS
         self.assertIsNotNone(self.decide(1))
@@ -99,6 +128,43 @@ class ResumeCapTests(unittest.TestCase):
         self.assertEqual((self.r._extra_turns, self.r._goldfish_done), (0, False))
         self.assertNotIn("c1", self.r._auto_resumes)
         self.assertIsNotNone(self.decide(1))
+
+
+class FollowUpStartTests(unittest.TestCase):
+    def setUp(self):
+        from trigami.ui.runner import _Resume
+        self.follow = _Resume("first", "c1", [{"text": "Review files", "done": False}])
+        self.chat = SimpleNamespace(record={"id": "c1"}, context=unittest.mock.Mock(return_value="prior turns"),
+                                    begin=unittest.mock.Mock(return_value=("before",)), restore=unittest.mock.Mock())
+        self.r = Runner.__new__(Runner)
+        self.r.app = SimpleNamespace(chats=self.chat, last_run={"run": "first"}, pending_resume=True, run_id=None)
+        self.r._lock = threading.Lock()
+        self.r._job_thread = self.r._resume_plan = None
+        self.r._cancel_requested = threading.Event()
+        self.r._build = unittest.mock.Mock(side_effect=RuntimeError("fixture refused setup"))
+
+    def test_a_failed_setup_restores_the_chat_and_does_not_leave_a_plan(self):
+        with self.assertRaisesRegex(RuntimeError, "fixture refused setup"):
+            self.r.start("continue", origin="ui", _resume=self.follow)
+        self.chat.begin.assert_called_once_with("continue")
+        self.chat.restore.assert_called_once_with(("before",))
+        self.assertIsNone(self.r._resume_plan)
+
+    def test_stale_or_canceled_follow_up_never_begins_a_turn(self):
+        from trigami.ui.store import ApiError
+        for chat, run, pending, canceled in [("c2", "first", True, False), ("c1", "other", True, False),
+                                            ("c1", "first", False, False), ("c1", "first", True, True)]:
+            with self.subTest(chat=chat, run=run, pending=pending, canceled=canceled):
+                self.chat.record["id"] = chat
+                self.r.app.last_run["run"] = run
+                self.r.app.pending_resume = pending
+                if canceled:
+                    self.r._cancel_requested.set()
+                with self.assertRaises(ApiError):
+                    self.r.start("continue", origin="ui", _resume=self.follow)
+        self.chat.context.assert_not_called()
+        self.chat.begin.assert_not_called()
+        self.r._build.assert_not_called()
 
 
 class GoldfishAfterResumesTests(unittest.TestCase):

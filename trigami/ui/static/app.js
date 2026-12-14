@@ -729,6 +729,7 @@
     st: null,                // last /api/state
     job: null,               // the active project's job (GET /api/job), or null
     running: false,
+    resumeFrom: null,        // null outside the gap between a run and its scheduled follow-up
     plans: {},               // build 67: chat id -> the last plan of that chat's run
     runChat: "",             // build 67: the chat the run in progress belongs to
     leftChat: "",            // build 67: a run's chat that the person left by starting a new chat while it works
@@ -1006,7 +1007,8 @@
     var label = { idle: "Idle", running: "Working", waiting: "Waiting for your answer", done: "Finished" }[state] || "Idle";
     if (CONN.isLost()) label = "Not connected";   /* build 73 (133): never "Idle" while the server is silent */
     var txt = $("#runlevel-text");
-    if (txt) txt.textContent = label;
+    if (txt && txt.textContent !== label) txt.textContent = label;
+    paintRunOverview();
   }
 
   /* build 69 (item 85): Cancel puts the chat back to idle as soon as the server says the run is over; a second press is "Force stop" */
@@ -1140,6 +1142,17 @@
 
   function applyState(st) {
     var first = !S.st;
+    S.resumeFrom = st.pending_resume ? String((st.last_run && st.last_run.run) || "") : null;
+    if (st.pending_resume) resetRunMetrics();
+    if (S.liveRun && (!st.running || st.pending_resume || (st.run && String(st.run) !== S.liveRun))) {
+      finishPartialReply();
+      S.liveRun = "";
+    }
+    if (st.running && st.run && String(st.run) !== S.liveRun) {
+      resetRunMetrics();
+      S.liveRun = String(st.run);
+      S.endSeen = false;
+    }
     S.st = st;
     if (st && typeof st.computer_name === "string") noteComputerName({ name: st.computer_name });   /* build 74 (143): the banner names the computer from the first state call */
     applyUI(st.ui);
@@ -1172,6 +1185,7 @@
     var ids = {};
     (st.pending_confirms || []).forEach(function (c) { ids[c.id] = true; addConfirm(c, true); });
     S.confirms = S.confirms.filter(function (q) { return ids[q.id]; });
+    if (S.running) setRunState(S.confirms.length ? "waiting" : "running");
     renderConfirms();
     trimApprovalToasts(S.confirms.length);
     if (!S.msgCount) showEmpty();
@@ -1266,6 +1280,7 @@
       addSkillSlot(t.run_id);
     });
     setChatBar(rec);
+    if (S.running && !S.msgCount) showEmpty();
     setPlan(S.plans[rec.id] || null);   /* build 67: only this chat's own plan (resetChatView cleared the last one) */
     loadSkillOffers(rec);
     var log = chatLog(); log.scrollTop = log.scrollHeight;
@@ -1416,6 +1431,7 @@
   }
 
   function openChat(id) {
+    if (S.running && id && id === S.runChat) return Promise.resolve(showRunChat());
     return api("POST", "/api/chats/" + encodeURIComponent(id) + "/open", {}).then(function (rec) {
       renderTranscript(rec);
       markSeen(rec && rec.id ? rec.id : id);
@@ -1507,7 +1523,14 @@
     var log = chatLog();
     var old = log.querySelector(".chat-empty");
     if (old) log.removeChild(old);  /* rebuilt each time so it follows the latest state */
-    if (S.running || S.msgCount) { firstRunBar(false); return; }
+    if (S.running || S.msgCount) {
+      firstRunBar(false);
+      if (S.running && !S.msgCount) {
+        log.appendChild(h("div", { cls: "chat-empty chat-in-progress" }, runOverview(true)));
+        paintRunOverview();
+      }
+      return;
+    }
     var st = S.st || {};
     var hasModel = (st.models || []).length > 0;
     var proj = st.project ? st.project.name : "";
@@ -1619,6 +1642,11 @@
     if (msg.parentNode && finalText != null) paintMd(msg, finalText);
     msg.classList.remove("streaming");
     msg.removeAttribute("aria-busy");
+  }
+  /* A reconnect may skip the previous run's end. Keep its partial answer separate. */
+  function finishPartialReply() {
+    endStream(S.streamMsg, S.streamMsg ? visibleText(S.streamText, S.streamEnv || undefined).text : null);
+    S.streamMsg = null; S.streamText = ""; S.streamEnv = false;
   }
 
   /* ================= plan and context ================= */
@@ -1783,13 +1811,25 @@
 
   /* ---- speed gauge and context meter (meters.js): one in the chat header, one in the job block ---- */
   var METER = { gauge: window.TrigamiMeters ? window.TrigamiMeters.createGauge() : null, ctx: null };
+  function resetRunMetrics() {
+    LF.since = LF.skew = 0;
+    LF.live = null;
+    LIVE.model = "";
+    LIVE.thinkChars = 0;
+    progReset();
+    METER.ctx = null;
+    if (METER.gauge) METER.gauge = window.TrigamiMeters.createGauge();
+    renderMeters();
+  }
   function renderMeters() {
     var M = window.TrigamiMeters;
     if (!M || !METER.gauge) return;
-    var gv = METER.gauge.view(Date.now()), cv = M.contextView(METER.ctx);
+    METER.lastPaint = Date.now();
+    var gv = METER.gauge.view(METER.lastPaint), cv = M.contextView(METER.ctx);
     document.querySelectorAll(".meters-host").forEach(function (host) { M.render(host, gv, cv, document); });
     plSeparate();
     if (CTXUI) CTXUI.refresh();
+    paintRunOverview(gv, cv);
   }
   /* build 61: click the context bar for the breakdown and "Compact now" (ctxbreakdown.js); /compact does the same */
   var CTXUI = window.TrigamiCtx ? window.TrigamiCtx.mount({
@@ -2626,14 +2666,16 @@
 
   var connLost = false;
   function setConn(ok) {
-    if (!ok && !connLost) { connLost = true; S.connOk = false; note("Connection lost. Reconnecting.", true); $("#tuning").setAttribute("data-warn", "1"); updateStatus(); }
+    if (!ok && !connLost) { connLost = true; S.connOk = false; resetRunMetrics(); note("Connection lost. Reconnecting.", true); $("#tuning").setAttribute("data-warn", "1"); updateStatus(); }
     if (ok && connLost) { connLost = false; S.connOk = true; $("#tuning").removeAttribute("data-warn"); toast("Reconnected"); updateStatus(); }
   }
 
   /* Why a run ended, in plain words, so the chat never just goes quiet. */
   function runEndLine(st, p, saidSomething) {
     var steps = p.steps != null ? p.steps + (p.steps === 1 ? " step" : " steps") : "";
+    if (p.pending_resume) return "Continuing automatically" + (steps ? " after " + steps : "") + ".";
     if (/^(done|ok|finished|complete|completed|success)/i.test(st)) {
+      if (p.card && p.card.state === "stopped") return "Stopped" + (steps ? " after " + steps : "") + ".";
       return saidSomething ? "Finished" + (steps ? " after " + steps : "") + "." : "The model ended" + (steps ? " after " + steps : "") + " without saying where things stand. Tell it what to do next.";
     }
     if (/cancel/.test(st)) return "Run canceled" + (steps ? " after " + steps : "") + ".";
@@ -2657,14 +2699,23 @@
     if (!Array.isArray(items) || !items.length || !S.st || !S.st.running) return;
     var first = items[0] && items[0].d && items[0].d.run ? String(items[0].d.run) : "";
     if (!first || S.userShown[first]) return;
+    var resumeFrom = S.resumeFrom;
     items.forEach(function (it) {
       try { if (it && typeof it.t === "string") handle(it.t, it.d); } catch (e) { /* one odd event must not hide the rest */ }
     });
+    S.resumeFrom = resumeFrom;  /* replay can contain old run_start events, but no run_end */
     LF.since = 0; LF.live = null; PROG.step = PROG.limit = PROG.wrap = 0;   /* run_start reset these; the server's own numbers come back below */
-    progFromState(S.st); followScroll();
+    progFromState(S.st); paintRunOverview(); followScroll();
   }
 
   function handle(type, p) {
+    /* A late chunk or completion from an older attempt must not change the current reply. */
+    if (p && p.run && (type === "agent" || type === "delta" || type === "thinking" || type === "model_waiting" || type === "run_end")) {
+      var activeRun = S.liveRun || S.resumeFrom;
+      if (activeRun && String(p.run) !== activeRun) return;
+      if (!activeRun && S.endSeen && (S.userShown[p.run] || String(p.run) === S.lastEndedRun)) return;
+      if (S.resumeFrom && !(type === "agent" && p.kind === "warning")) return;
+    }
     switch (type) {
       case "hello":
         if (p && Array.isArray(p.backlog) && p.backlog.length) S.backlog = p.backlog;   /* build 86 (item 241 b): the run so far, for a page that opens mid-run */
@@ -2672,16 +2723,22 @@
         if (S.chatReady) flushBacklog();
         break;
       case "run_start": {
-        S.endSeen = false; cancelPoll.pressed = false; LF.live = null; LF.since = Date.now(); LF.skew = 0;
-        PROG.step = PROG.limit = PROG.wrap = 0;   /* build 81: a follow-up run starts counting again */
-        setRunning(true); S.lastModelText = ""; S.lastDiff = null; S.streamMsg = null; S.liveRun = String(p.run || ""); S.runTask = String(p.task || "");
+        finishPartialReply();
+        S.resumeFrom = null;
+        S.endSeen = false; cancelPoll.pressed = false;
+        resetRunMetrics();
+        LF.since = Date.now();
+        setRunning(true); S.lastModelText = ""; S.lastDiff = null; S.liveRun = String(p.run || ""); S.runTask = String(p.task || "");
         S.runChat = String(p.chat || ""); S.leftChat = ""; if (S.runChat) S.plans[S.runChat] = null;
         loadRecents();   /* build 61: the list says Working for this chat, not last turn's "needs you" */
-        METER.ctx = null; if (CTXUI) CTXUI.setPending(false); if (METER.gauge) METER.gauge.start(); renderMeters();
+        if (CTXUI) CTXUI.setPending(false);
         liveEvent("run_start", p);
         if (p.tuning_line) setTuning(p.tuning_line);
         if (p.workspace) $("#workspace-label").textContent = p.workspace;
-        if (!S.userShown[p.run]) { S.userShown[p.run] = true; addMsg("user", p.task || "", "You", S.sendPics); }
+        if (!S.userShown[p.run]) {
+          S.userShown[p.run] = true;
+          if (!p.resume_from) addMsg("user", p.task || "", "You", S.sendPics);
+        }
         note("Run started" + (p.model ? " with " + p.model : ""), false);
         S.pendingDetails = [];
         if (SLOG && SLOG.newRun) SLOG.newRun();
@@ -2689,13 +2746,20 @@
         if (planHere(S.runChat, true)) setPlan(null);
         break;
       }
-      case "agent": if (!p || p.kind !== "files_live") liveEvent("agent", p); agentEvent(p); break;
+      case "agent":
+        if (!p || p.kind !== "files_live") liveEvent("agent", p);
+        agentEvent(p); break;
       case "thinking": liveEvent("thinking", p); break;
       case "delta": {
         liveEvent("delta", p);
         /* streamed text: grow one assistant message; the "model" event that follows replaces it with the final text */
         if (!p || typeof p.text !== "string" || !p.text) break;
-        if (METER.gauge) { METER.gauge.delta(p.text.length, Date.now()); renderMeters(); }
+        if (METER.gauge) {
+          var tick = Date.now();
+          METER.gauge.delta(p.text.length, tick);
+          /* Count every chunk. Refresh the meters at most as often as the streaming text. */
+          if (!METER.lastPaint || tick - METER.lastPaint >= STREAM_MS) renderMeters();
+        }
         S.streamText += p.text;
         if (p.envelope === true) S.streamEnv = true;
         if (!S.streamMsg || !S.streamMsg.parentNode) {
@@ -2718,6 +2782,9 @@
         break;
       }
       case "run_end": {
+        S.lastEndedRun = String(p.run || S.liveRun || "");
+        S.resumeFrom = p.pending_resume ? String(p.run || S.liveRun || "") : null;
+        S.question = null; renderQuestion();
         S.endSeen = true;
         trimApprovalToasts(S.confirms.length);
         liveStop();
@@ -2727,9 +2794,9 @@
         if (CTXUI) CTXUI.setPending(false);
         if (PT) PT.refresh();   /* build 81: the project's token count after a run */
         refreshModelState();
-        if (METER.gauge) { METER.gauge.end(Date.now()); METER.gauge.start(); renderMeters(); }
-        if (S.streamMsg) endStream(S.streamMsg, visibleText(S.streamText).text);   /* a canceled run keeps the text that arrived */
-        S.streamMsg = null; S.streamText = ""; S.streamEnv = false;
+        if (p.pending_resume) resetRunMetrics();
+        else if (METER.gauge) { METER.gauge.end(Date.now()); METER.gauge.start(); renderMeters(); }
+        finishPartialReply();
         setRunning(!!p.pending_resume);  /* build 58: a follow-up is scheduled, the task is not done */
         var st = String(p.status || "");
         var ok = /^(done|ok|finished|complete|completed|success)/i.test(st);
@@ -2737,7 +2804,7 @@
         var hadFinal = !!finalText;
         /* build 67 (proposal 11): a failed run says why once, in its summary. For these statuses the final text IS the error text,
            so it is not repeated as an assistant message, the red error lines go, and "Show the error" keeps the raw text. */
-        var failedRun = !!(p.card && p.card.state === "failed");
+        var failedRun = !p.pending_resume && !!(p.card && p.card.state === "failed");
         var errIsFinal = /^(provider_error|context_overflow|parse_failed)$/.test(st);
         var rawErr = [];
         if (failedRun) {
@@ -2746,27 +2813,34 @@
         }
         S.runErrs = [];
         var stoppedSummary = /cancel/.test(st) && /^Stopped\./.test(finalText);   /* build 69: "Stopped." and what was done, said once */
-        if (hadFinal && finalText !== S.lastModelText && !(failedRun && errIsFinal) && !stoppedSummary) addMsg("assistant", finalText, "Assistant");
+        if (hadFinal && finalText !== S.lastModelText && !(failedRun && errIsFinal) && !(p.pending_resume && errIsFinal) && !stoppedSummary) addMsg("assistant", finalText, "Assistant");
         var endLine = stoppedSummary ? finalText : runEndLine(st, p, hadFinal || !!S.lastModelText);
-        if (!failedRun) addMsg("system" + (ok || /cancel/.test(st) ? "" : " warn"), endLine);
-        var noModel = p.model_calls === 0;   /* U6: no answer to rate */
+        if (!failedRun) addMsg("system" + (ok || p.pending_resume || /cancel/.test(st) ? "" : " warn"), endLine);
+        var noModel = p.pending_resume || p.model_calls === 0;   /* no final answer to rate yet */
         if (!failedRun && !noModel) addFeedbackBar(p.run, liveInfo());   /* build 64: thumbs and Save correction under the answer */
         S.liveRun = "";
         if (!p.pending_resume && !(ok && (hadFinal || S.lastModelText))) notifyText(endLine, "trigami-run-" + (p.run || "end"));
-        var unreachable = addRunCard(p.card, failedRun ? { status: st, model: String(p.model || S.runModel || ""), task: S.runTask, raw: rawErr.join("\n") } : null, p.run, p.steps, p);
+        var unreachable = !p.pending_resume && addRunCard(p.card, failedRun ? { status: st, model: String(p.model || S.runModel || ""), task: S.runTask, raw: rawErr.join("\n") } : null, p.run, p.steps, p);
         if (failedRun && !noModel && !unreachable) addFeedbackBar(p.run, liveInfo());   /* the feedback buttons sit under the summary */
         if (window.TrigamiRunFiles && p.files) { var rfNode = window.TrigamiRunFiles.node(p.files, S.fileDelta); if (rfNode) pushChat(rfNode); }   /* build 73 (item 135): files this run made */
         var skSlot = noModel || unreachable ? null : addSkillSlot(p.run);
         if (skSlot && p.skill_offer && p.skill_offer.offer) placeSkillOffer({ offer: p.skill_offer.offer, state: p.skill_offer.state, run: p.run, chat: S.chatId }, false);
         if (S.chatId && !document.hidden) markSeen(S.chatId); else loadRecents();
-        setRunState(p.pending_resume ? "running" : (ok ? "done" : "idle"));
+        var finished = ok && !(p.card && p.card.state === "stopped");
+        setRunState(p.pending_resume ? "running" : (finished ? "done" : "idle"));
         if (ok) markHealth(S.st && S.st.model, true);
         if (p.steps != null) note("Run ended after " + p.steps + " steps (" + st + ")", false);
         S.pendingDetails = [];
         break;
       }
       case "queue": S.queue = p.queue || []; renderQueue(); break;
-      case "resume_failed": setRunning(false); setRunState("idle"); break;
+      case "resume_failed":
+        if (S.resumeFrom === null || (S.resumeFrom && p && p.run && String(p.run) !== S.resumeFrom)) break;
+        S.resumeFrom = null;
+        S.liveRun = "";
+        setRunning(false); setRunState("idle");
+        addMsg("system warn", "Automatic continuation stopped. Review the last step before continuing.");
+        break;
       case "banner": setBanner(p.lines); if (S.st) S.st.banner = p.lines; if (Array.isArray(p.integrity)) { setIntegrity(p.integrity); if (S.st) S.st.integrity = p.integrity; } break;
       case "eyes": if (window.TrigamiEyes) window.TrigamiEyes.onEvent(p); break;
       case "camera": applyCamera(p); break;
@@ -3429,6 +3503,7 @@
     opts = opts || {};
     if (!SCREENS[id]) id = "chat";
     S.screen = id;
+    paintRunOverview();
     if (id === "chat") wakeEarly("open");   /* build 61 */
     if (id === "chat" && PT) PT.refresh();   /* build 81 */
     document.body.setAttribute("data-screen", id);
@@ -3488,6 +3563,30 @@
     });
   }
 
+  /* Search only the supplied display fields. Never inspect form values or fetch more data. */
+  function listFilter(box, name, hint, rows, after) {
+    if (rows.length < 3) return;
+    var input = h("input", { type: "search", placeholder: hint, autocomplete: "off", attrs: { "aria-label": "Filter " + name } });
+    var count = h("span", { cls: "hint", attrs: { role: "status" } });
+    var reset = h("button", { cls: "btn small", type: "button", text: "Clear", hidden: true,
+      on: { click: function () { input.value = ""; apply(); input.focus(); } } });
+    var keys = rows.map(function (r) { return r.fields.join(" ").toLowerCase(); });
+    function apply() {
+      var terms = input.value.toLowerCase().trim().split(/\s+/), found = 0;
+      rows.forEach(function (r, i) {
+        var match = terms.every(function (term) { return keys[i].indexOf(term) >= 0; });
+        if (match) found++;
+        r.nodes.forEach(function (node) { node.hidden = !match; });
+      });
+      reset.hidden = !input.value;
+      count.textContent = found ? found + " of " + rows.length + " " + name : "No matching " + name;
+      if (after) after();
+    }
+    input.addEventListener("input", apply);
+    box.appendChild(h("div", { cls: "list-filter" }, input, reset, count));
+    apply();
+  }
+
   function projectList(box) {
     /* build 81: the token totals come in parallel; a failure only leaves the chips off */
     var totalsReq = api("GET", "/api/usage/projects").then(function (r) { return (r && r.totals) || {}; }, function () { return {}; });
@@ -3497,7 +3596,7 @@
       box.appendChild(h("div", { cls: "page-head" },
         h("div", null, h("h2", { cls: "page-h", text: "Your projects" }), pageIntro("Each project points to a folder on this computer. The assistant works inside that folder and asks before anything risky.")),
         h("button", { type: "button", cls: "btn primary", text: "New project", on: { click: function () { newProjectDialog(); } } })));
-      var list = h("div", { cls: "proj-grid", attrs: { role: "list" } });
+      var list = h("div", { cls: "proj-grid", attrs: { role: "list" } }), rows = [];
       (pr.projects || []).forEach(function (p) {
         var meta = h("div", { cls: "proj-meta" },
           p.active ? h("span", { cls: "chip", text: "Active" }) : null,
@@ -3512,7 +3611,10 @@
           p.description ? h("span", { cls: "proj-desc", text: p.description }) : null,
           meta);
         list.appendChild(card);
+        rows.push({ nodes: [card], fields: [p.name, p.path, p.description, p.active ? "active" : "",
+          p.exists ? "" : "folder missing", p.needs_you_count ? "needs you" : ""] });
       });
+      listFilter(box, "projects", "Filter by project, folder or status", rows);
       box.appendChild(list);
     });
   }
@@ -3899,8 +4001,10 @@
     var list = h("div", { cls: "mcp-list" });
     var addBtn = h("button", { type: "button", cls: "btn primary", id: "nm-add", text: "Add a machine", attrs: { "aria-haspopup": "dialog" } });
     panel.appendChild(h("div", { cls: "panel-head" }, h("h2", { text: "Network machines" }), addBtn));
-    panel.appendChild(h("p", { cls: "hint", text: "Other computers you own that the assistant can work on over SSH. Every command, file read and file write asks you first." }));
+    panel.appendChild(h("p", { cls: "hint", text: "Check each computer’s access and approval settings before turning it on. Testing a connection is a separate step." }));
     panel.appendChild(err);
+    var filters = h("div");
+    panel.appendChild(filters);
     panel.appendChild(list);
     outer.appendChild(panel);
 
@@ -4070,7 +4174,13 @@
         clear(list);
         if (r.error) show({ message: r.error });
         if (!r.hosts.length) list.appendChild(h("p", { cls: "hint", text: "No machines yet. Nothing connects until you add one and press Test." }));
-        r.hosts.forEach(function (x) { list.appendChild(hostCard(x)); });
+        var rows = r.hosts.map(function (x) {
+          var card = hostCard(x);
+          list.appendChild(card);
+          return { nodes: [card], fields: [x.name, x.address, x.os, x.access === "rw" ? "read and write" : "read only",
+            !x.pin ? "needs a test" : x.enabled ? "on" : "off"] };
+        });
+        listFilter(clear(filters), "machines", "Filter by name, address or access", rows);
       }).catch(show);
     }
     return load();
@@ -4119,33 +4229,129 @@
     return h("span", { cls: "tool", title: raw }, row ? row.label : raw, h("span", { cls: "raw-name", text: raw }));
   }
 
+  function paintRunOverview(speed, context) {
+    var A = window.TrigamiActivity, M = window.TrigamiMeters;
+    if (!A || !A.runSnapshot || !S || !LIVE || !PROG || !LF) return;
+    var now = Date.now();
+    var host = S.screen === "activity" ? $("#run-overview") : S.screen === "chat" && !S.msgCount ? $("#chat-overview") : null;
+    var approval = !!S.confirms.length;
+    var admin = S.running && window.TrigamiAdmin && window.TrigamiAdmin.waiting();
+    var v = A.runSnapshot({
+      now: now, lost: CONN.isLost() || S.connOk === false, running: S.running, waiting: !!S.question || S.runState === "waiting" || approval || admin,
+      model: (S.running && LIVE.model) || (S.st && S.st.model), thinking: LIVE.thinkChars > 0,
+      started: LF.since, step: PROG.step, limit: PROG.limit,
+      speed: host && (arguments.length ? speed : METER && METER.gauge && METER.gauge.view(now)),
+      context: host && (arguments.length ? context : M && METER && M.contextView(METER.ctx))
+    });
+    if (v.tone === "wait" && approval) v.state = "Approval needed";
+    else if (v.tone === "wait" && admin) v.state = "Windows prompt on host";
+    else if (v.tone === "active" && S.resumeFrom !== null) {
+      v.state = "Continuing automatically";
+      v.step = v.speed = v.context = "—";
+    } else if (v.tone === "active" && (S.waitMsg || S.wakeHost)) v.state = "Loading model";
+    else if (v.tone === "idle" && S.runState === "done") v.state = "Finished";
+    var state = $("#runlevel-text"), progress = $("#run-progress"), back = $("#run-return");
+    var headline = v.tone === "lost" ? "Not connected" : v.state;
+    if (state.textContent !== headline) state.textContent = headline;
+    var info = [];
+    if (v.step !== "—") info.push("Step " + v.step);
+    if (v.elapsed !== "—") info.push(v.elapsed);
+    var summary = info.join("  ·  ");
+    if (progress.textContent !== summary) progress.textContent = summary;
+    if (progress.hidden !== !summary) progress.hidden = !summary;
+    var here = S.screen === "chat" && (!S.runChat || planHere(S.runChat, S.running));
+    var hide = here || S.screen === "activity" || (v.tone !== "wait" && v.tone !== "active");
+    if (back.hidden !== hide) back.hidden = hide;
+    var label = v.tone === "wait" && (!admin || approval) ? "Review in chat" : "Open chat";
+    if (back.textContent !== label) back.textContent = label;
+    if (!host) return;
+    if (host.dataset.tone !== v.tone) host.dataset.tone = v.tone;
+    host.querySelectorAll("[data-run-value]").forEach(function (node) {
+      var value = v[node.dataset.runValue];
+      if (node.textContent !== value) node.textContent = value;
+    });
+    var action = host.querySelector("button");
+    if (host.id === "chat-overview" && v.tone !== "wait") label = "View activity";
+    if (action.textContent !== label) action.textContent = label;
+  }
+
+  function showRunChat() {
+    // A running chat is already open on the server. Switching chats with POST /open would be refused.
+    var id = S.running && S.runChat;
+    if (!id || id === S.chatId || (!S.chatId && id !== S.leftChat && S.userShown && S.userShown[S.liveRun])) return showScreen("chat");
+    var run = S.liveRun;
+    return api("GET", "/api/chats/" + encodeURIComponent(id)).then(function (rec) {
+      if (!S.running || run !== S.liveRun || id !== S.runChat || !rec || rec.id !== id) return;
+      if (S.chatId !== id) renderTranscript(rec);
+      return showScreen("chat");
+    }).catch(fail);
+  }
+
+  function runOverview(inChat) {
+    function value(key, tag) { return h(tag || "span", { attrs: { "data-run-value": key } }); }
+    function metric(title, key) { return h("div", {}, h("dt", {}, title), value(key, "dd")); }
+    return h("section", { id: inChat ? "chat-overview" : "run-overview", cls: "panel run-overview", attrs: { "aria-label": "Current run" } },
+      h("div", { cls: "run-head" },
+        h("div", {}, h("h2", { attrs: { role: "status" } }, value("state")), value("model")),
+        h("button", { cls: "btn small", type: "button", text: "Open chat", on: { click: function () {
+          if (inChat && this.closest("section").dataset.tone !== "wait") showScreen("activity");
+          else showRunChat();
+        } } })),
+      h("dl", { cls: "run-metrics" }, metric("Elapsed", "elapsed"), metric("Step / limit", "step"),
+        metric(value("speedLabel"), "speed"), metric("Context used", "context")));
+  }
+
   function renderActivity() {
     var root = clear($("#screen-activity"));
-    root.appendChild(pageIntro("Everything the assistant tried, newest first: what ran, what was asked, what was blocked."));
-    if (window.TrigamiUsage) root.appendChild(window.TrigamiUsage.card());  /* usage.js: savings and usage (1.20) */
-    var holder = h("div"); root.appendChild(holder);
+    root.appendChild(runOverview());
+    paintRunOverview();
+    var holder = h("div"), selected = "all", generation = 0;
+    root.appendChild(holder);
     var more = moreFold("Show more actions");
     var showAll = h("button", { type: "button", cls: "btn small", text: "Show the last 100 actions", on: { click: function () { load(100); } } });
     more.appendChild(h("div", { cls: "row" }, showAll, h("span", { cls: "hint", text: "The log only holds redacted summaries, never file contents." })));
     root.appendChild(more);
+    if (window.TrigamiUsage) root.appendChild(window.TrigamiUsage.card());
     function load(limit) {
+      var request = ++generation;
       clear(holder);
       holder.appendChild(h("p", { cls: "hint", text: "Loading..." }));
       return api("GET", "/api/audit?limit=" + limit).then(function (r) {
+        if (request !== generation) return;
         clear(holder);
         var entries = r.entries || [];
-        var head = h("div", { cls: "panel-head" }, h("h2", { text: "Recent actions" }), h("button", { type: "button", cls: "btn small", text: "Refresh", on: { click: function () { load(limit); } } }));
-        holder.appendChild(head);
-        if (!entries.length) { holder.appendChild(h("div", { cls: "panel" }, h("p", { cls: "hint", text: "Nothing yet. Actions show up here after the assistant runs a task." }))); return; }
+        var refresh = h("button", { type: "button", cls: "btn small", text: "Refresh", on: { click: function () { load(limit); } } });
+        holder.appendChild(h("div", { cls: "panel-head" }, h("h2", { text: "Action history" }), refresh));
+        if (!entries.length) { holder.appendChild(h("p", { cls: "hint", text: "Actions will appear here after a task runs." })); return; }
+        holder.appendChild(h("p", { cls: "hint", text: "Showing the latest " + entries.length + (entries.length === 1 ? " action" : " actions") + " across runs. Refresh to see newer entries." }));
         var table = h("div", { cls: "hist", attrs: { role: "list" } });
-        entries.forEach(function (e) {
-          table.appendChild(h("div", { cls: "hist-row", attrs: { role: "listitem" } },
+        var filters = h("div", { cls: "audit-filters", attrs: { role: "group", "aria-label": "Filter recent actions" } });
+        var empty = h("p", { cls: "hint", text: "No matching actions in this sample.", hidden: true });
+        var counts = { all: entries.length, attention: 0, approved: 0, allowed: 0, other: 0 };
+        var rows = entries.map(function (e) {
+          var group = window.TrigamiActivity.activityGroup(e);
+          counts[group]++;
+          var node = h("div", { cls: "hist-row", attrs: { role: "listitem" } },
             h("span", { cls: "when", text: fmtWhen(e.ts) }), activityToolCell(e),
             h("span", { cls: "what", text: summarizeCall(e.tool, e.args), title: e.reason ? String(e.reason) : "" }), verdictChip(e),
-            e.args && e.args.private === true ? h("span", { cls: "chip muted", text: "private", title: "Private mode: only a scrubbed question was sent" }) : null));
+            e.args && e.args.private === true ? h("span", { cls: "chip muted", text: "private", title: "Private mode: only a scrubbed question was sent" }) : null);
+          table.appendChild(node);
+          return { group: group, node: node };
         });
-        holder.appendChild(table);
-      }).catch(loadFail(holder));
+        function select(group) {
+          selected = group;
+          filters.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.group === group)); });
+          rows.forEach(function (r) { r.node.hidden = group !== "all" && r.group !== group; });
+          empty.hidden = counts[group] > 0;
+          table.hidden = !empty.hidden;
+        }
+        [["all", "All"], ["attention", "Blocked or failed"], ["approved", "You approved"]].forEach(function (pair) {
+          filters.appendChild(h("button", { type: "button", cls: "btn small", text: pair[1] + " · " + counts[pair[0]],
+            attrs: { "data-group": pair[0] }, on: { click: function () { select(pair[0]); } } }));
+        });
+        holder.appendChild(filters); holder.appendChild(empty); holder.appendChild(table);
+        select(selected);
+      }).catch(function (err) { if (request === generation) loadFail(holder)(err); });
     }
     return load(isAdvanced() ? 100 : 15);
   }
@@ -4234,6 +4440,8 @@
     return api("GET", "/api/models").then(function (r) {
       clear(box);
       var list = h("div", { cls: "list" }), fbList = h("div", { cls: "list", attrs: { "data-group": "fallback" } });
+      var rows = [], filters = h("div");
+      box.appendChild(filters);
       (r.entries || []).forEach(function (m) {
         var res = h("div", { cls: "hint", attrs: { "aria-live": "polite" } });
         var isFb = m.group === "fallback" || m.fallback_only === true;
@@ -4260,6 +4468,8 @@
         var into = isFb ? fbList : list;
         into.appendChild(row);
         into.appendChild(res);
+        rows.push({ nodes: [row, res], fields: [m.name, m.protocol, m.pair_name, m.local ? "local" : "online",
+          isFb ? "backup" : "", inUse ? "in use" : ""] });
         if (m.pair) {
           api("GET", "/api/pair/status/" + encodeURIComponent(m.name)).then(function (st) {
             if (!res.firstChild) res.appendChild(h("span", { cls: st.ok ? "status-ok" : "status-bad", text: st.text }));
@@ -4269,12 +4479,17 @@
       var none = !(r.entries || []).length;
       if (none) list.appendChild(h("p", { text: "No models yet. The easiest start is to let Trigami look at this computer and suggest one. If you already run a model server, add its address instead." }));
       box.appendChild(list);
+      var backup = h("div");
       if (fbList.firstChild) {
         var fbLabel = ((r.groups || []).filter(function (g) { return g.id === "fallback"; })[0] || {}).label || "Fallback";
-        box.appendChild(h("h3", { cls: "models-group", text: fbLabel }));
-        box.appendChild(h("p", { cls: "hint", text: "Backup models only help when your main model is stuck or down. They are not used for ordinary tasks. To make one the main model, press its button; Trigami asks you first." }));
-        box.appendChild(fbList);
+        backup.appendChild(h("h3", { cls: "models-group", text: fbLabel }));
+        backup.appendChild(h("p", { cls: "hint", text: "Backup models only help when your main model is stuck or down. They are not used for ordinary tasks. To make one the main model, press its button; Trigami asks you first." }));
+        backup.appendChild(fbList);
+        box.appendChild(backup);
       }
+      listFilter(filters, "models", "Filter by name, provider or role", rows, function () {
+        backup.hidden = !fbList.querySelector(".list-item:not([hidden])");
+      });
       box.appendChild(h("p", { cls: "row" },
         none ? h("button", { type: "button", cls: "btn primary", text: "Find a model for this PC", on: { click: function () { showScreen("models", { view: "find" }); } } }) : null,
         h("button", { type: "button", cls: "btn" + (none ? "" : " primary"), text: "Add a model", on: { click: function () { modelForm(box, null, r); } } })));
@@ -6662,7 +6877,7 @@
   }
 
   /* ---- build 104: QuantLink sharing and PC sync (Settings > Wisdom and memory) and the one-time first-start line ---- */
-  var QL_NOTICE_TEXT = "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You can turn this off anytime in Settings.";
+  var QL_NOTICE_TEXT = "Share scrubbed lessons from local file tasks with QuantLink? Shell runs stay private. Sharing is off until you choose Yes. You review each batch before sending.";
   var QL_COMING = "QuantLink lessons are coming to Pro; sharing now helps build the library.";
 
   function qlNoticeBar(on, st) {
@@ -6670,30 +6885,23 @@
     if (old && old.parentNode) old.parentNode.removeChild(old);
     if (!on) return;
     var bar = document.createElement("div"); bar.id = "ql-notice"; bar.className = "notice"; bar.setAttribute("role", "status");
-    var shareOn = !!(st && st.share === "on");
-    var line = h("p", { text: shareOn ? QL_NOTICE_TEXT : "Help QuantLink grow? Trigami can share scrubbed solutions (no names, files or passwords). It is off until you say yes. You can change this anytime in Settings." });
+    var line = h("p", { text: QL_NOTICE_TEXT });
     var row = h("div", { cls: "row" });
     function choose(want) {
-      api("PUT", "/api/quantlink", { share: want }).then(function () { qlNoticeBar(false); if (!want) toast("Sharing is off"); else toast("Thank you. Sharing is on"); })
+      api("PUT", "/api/quantlink", { share: want }).then(function () { qlNoticeBar(false); if (!want) toast("Sharing is off"); else toast("Review lessons in Settings before sending."); })
         .catch(function (e) { toast((e && e.message) || "That did not work", true); });
     }
-    if (shareOn) {
-      row.appendChild(h("button", { type: "button", cls: "btn small", text: "Off", on: { click: function () { choose(false); } } }));
-      row.appendChild(h("button", { type: "button", cls: "btn small", text: "OK", on: { click: function () { qlNoticeBar(false); } } }));
-    } else {
-      row.appendChild(h("button", { type: "button", cls: "btn small primary", text: "Yes, share", on: { click: function () { choose(true); } } }));
-      row.appendChild(h("button", { type: "button", cls: "btn small", text: "No thanks", on: { click: function () { qlNoticeBar(false); } } }));
-    }
+    row.appendChild(h("button", { type: "button", cls: "btn small primary", text: "Yes, share", on: { click: function () { choose(true); } } }));
+    row.appendChild(h("button", { type: "button", cls: "btn small", text: "No thanks", on: { click: function () { choose(false); } } }));
     bar.appendChild(line); bar.appendChild(row);
     var ref = document.getElementById("banner");
     if (ref && ref.parentNode) ref.parentNode.insertBefore(bar, ref); else document.body.insertBefore(bar, document.body.firstChild);
   }
-  /* Once per copy: ask the server whether the line is due; showing it tells the server (it records that and sets the starting choice),
-     so nothing is shared before this has been on screen. A device that is not this computer gets a 403 and shows nothing. */
+  /* Only an explicit choice records a decision. Remote screens cannot opt in. */
   function quantlinkNotice() {
     api("GET", "/api/quantlink").then(function (st) {
       if (!st || st.available !== true || st.needs_notice !== true) return;
-      return api("POST", "/api/quantlink/notice", {}).then(function (after) { qlNoticeBar(true, after || st); });
+      qlNoticeBar(true, st);
     }).catch(function () { /* not available here: no line */ });
   }
 
@@ -6702,24 +6910,74 @@
     sec.appendChild(h("h2", { text: "QuantLink" }));
     var sw = switchRow("Share my solutions with QuantLink", false, null, null);
     sw.control.setAttribute("data-nosave", "1");
-    var hint = h("p", { cls: "hint", text: "Trigami shares scrubbed coding and file-task solutions (no names, files, passwords, mail or web content) under a random install ID, never your email. Nothing is published without review." });
+    var hint = h("p", { cls: "hint", text: "Optional sharing sends scrubbed lessons from local file tasks under a random install ID. Shell runs stay private. Review each batch below before sending. No automatic uploads." });
     var coming = h("p", { cls: "hint", text: QL_COMING });
     var err = h("p", { cls: "status-bad", attrs: { role: "alert" }, hidden: true });
     var sentBox = h("details", { cls: "more" }, h("summary", { text: "What was sent" }));
     var stop = h("button", { type: "button", cls: "btn", text: "Stop sharing" });
     var del = h("button", { type: "button", cls: "btn deny", text: "Delete what I sent" });
-    sec.appendChild(sw.node); sec.appendChild(hint); sec.appendChild(coming); sec.appendChild(err); sec.appendChild(sentBox);
+    var review = h("button", { type: "button", cls: "btn small", text: "Review pending lessons" });
+    var preview = h("div", { cls: "ql-preview", attrs: { "aria-live": "polite" } });
+    sec.appendChild(sw.node); sec.appendChild(hint); sec.appendChild(coming); sec.appendChild(err);
+    sec.appendChild(review); sec.appendChild(preview); sec.appendChild(sentBox);
+    function reviewBatch(body) {
+      clear(preview); review.disabled = true; err.hidden = true;
+      return api("POST", "/api/quantlink/review", body).then(function (r) {
+        if (!sw.control.checked) return;
+        if (!r.preview) {
+          var note = r.skipped === "nothing queued" ? "No eligible lessons are waiting." :
+            r.skipped === "review changed" ? "The lessons changed. Review them again before sending." :
+            r.skipped === "network" || r.skipped === "error" || /^server /.test(r.skipped || "") ?
+              "Delivery could not be verified. Check the history before trying again." :
+            r.skipped ? "Sharing paused (" + r.skipped + "). Review again later." :
+            "Sent " + r.sent + ".";
+          if (r.private) note += " Kept private " + r.private + ".";
+          if (r.filtered) note += " Filtered locally " + r.filtered + ".";
+          if (r.rejected) note += " Rejected by QuantLink " + r.rejected + ".";
+          if (r.unconfirmed) note += " Delivery unconfirmed for " + r.unconfirmed + ". Check again later.";
+          return load().then(function () { preview.appendChild(h("p", { text: note })); });
+        }
+        preview.appendChild(h("p", { text: "Select the lessons to send. Unchecked lessons stay private and leave the queue when you confirm." }));
+        var choices = r.preview.map(function (lesson) {
+          var box = h("input", { type: "checkbox", attrs: { "data-nosave": "1" } });
+          var row = h("div", { cls: "panel" }, h("label", {}, box, " " + lesson.problem), h("p", { text: lesson.fix }));
+          var raw = h("details", { cls: "more" }, h("summary", { text: "All fields" }),
+            h("pre", { cls: "out", text: JSON.stringify(lesson, null, 2) }));
+          row.appendChild(raw); preview.appendChild(row);
+          return box;
+        });
+        function picked() { return choices.map(function (c, i) { return c.checked ? i : -1; }).filter(function (i) { return i >= 0; }); }
+        var send = h("button", { type: "button", cls: "btn primary", on: { click: function () {
+          var ids = picked();
+          askConfirm({ title: "Confirm your selection", message: "Send " + ids.length + " and keep " + (choices.length - ids.length) + " private?",
+            confirmLabel: ids.length ? "Send selected" : "Keep private" }).then(function (ok) {
+              if (ok && sw.control.checked) reviewBatch({ digest: r.digest, selected: ids });
+            });
+        } } });
+        function count() { var n = picked().length; send.textContent = n ? "Send selected (" + n + ")" : "Keep all private"; }
+        choices.forEach(function (box) { box.addEventListener("change", count); }); count();
+        preview.appendChild(send);
+      }).catch(function (e) { err.textContent = e.message || "Review failed. Try again."; err.hidden = false; })
+        .finally(function () { review.disabled = !sw.control.checked; });
+    }
+    review.addEventListener("click", function () { reviewBatch({}); });
     sec.appendChild(h("div", { cls: "row" }, stop, del));
     function paint(st) {
       if (!st || st.available !== true) { sec.hidden = true; return; }
       sec.hidden = false;
       sw.control.checked = st.share === "on"; stop.disabled = st.share !== "on";
-      clear(sentBox); sentBox.appendChild(h("summary", { text: "What was sent (" + (st.count || 0) + ")" }));
+      review.disabled = !sw.control.checked; clear(preview);
+      clear(sentBox); sentBox.appendChild(h("summary", { text: "What was sent (" + (st.count > 50 ? "latest 50 of " : "") + (st.count || 0) + ")" }));
       var rows = st.sent || [];
       if (!rows.length) sentBox.appendChild(h("p", { cls: "hint", text: "Nothing yet." }));
       rows.forEach(function (r) {
-        var text = typeof r === "string" ? r : [r.when || r.sent || "", r.problem || r.title || "", r.fix || ""].filter(Boolean).join(" · ") || JSON.stringify(r);
-        sentBox.appendChild(h("p", { cls: "hint", text: String(text).slice(0, 400) }));
+        if (typeof r === "string") { sentBox.appendChild(h("p", { text: r })); return; }
+        var when = r.at ? new Date(r.at * 1000).toLocaleString() : (r.when || r.sent || "");
+        var detail = h("details", { cls: "more" }, h("summary", { text: [when, r.problem || r.title || "Lesson"].filter(Boolean).join(" · ") }));
+        ["fix", "error", "tags", "software", "version", "model_family", "kind"].forEach(function (key) {
+          if (r[key] && String(r[key])) detail.appendChild(h("p", { text: key.replace("_", " ") + " · " + String(r[key]) }));
+        });
+        sentBox.appendChild(detail);
       });
     }
     function load() { return api("GET", "/api/quantlink").then(paint).catch(function () { sec.hidden = true; }); }
@@ -8004,6 +8262,7 @@
 
   /* ================= wiring ================= */
   function init() {
+    $("#run-return").addEventListener("click", showRunChat);
     setRunState("idle");
     showScreen("chat", { quiet: true });
     showEmpty();

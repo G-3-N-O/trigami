@@ -161,7 +161,10 @@ class PriceEditTests(unittest.TestCase):
     def test_prices_are_labeled_and_dated(self):
         self.assertRegex(usage.DEFAULT_PRICES["updated"], r"^\d{4}-\d\d-\d\d$")
         self.assertTrue(any("estimate" in n.lower() for n in usage.METHOD_NOTES))
-        self.assertTrue(any("Nothing leaves" in n for n in usage.METHOD_NOTES))
+        notes = " ".join(usage.METHOD_NOTES)
+        self.assertIn("settings folder on the computer running the app", notes)
+        self.assertIn("engine runs on another PC", notes)
+        self.assertNotIn("Nothing leaves this PC", notes)
 
 
 class PriceLookupTests(unittest.TestCase):

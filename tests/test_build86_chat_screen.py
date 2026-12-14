@@ -51,6 +51,47 @@ class BacklogTests(unittest.TestCase):
         b.publish("run_start", {"run": "r3", "task": "t"})
         self.assertEqual([g["d"]["run"] for g in b.backlog()], ["r2", "r3"])
 
+    def test_failed_follow_up_does_not_carry_history_into_the_next_task(self):
+        b = self.bus()
+        b.publish("run_start", {"run": "r1", "task": "first"})
+        b.publish("run_end", {"run": "r1", "pending_resume": True})
+        b.publish("agent", {"run": "r1", "kind": "warning", "data": {"message": "canceled"}})
+        b.publish("resume_failed", {"run": "r1"})
+        self.assertEqual(b.backlog(), [])
+        b.publish("run_start", {"run": "r2", "task": "new task"})
+        b.publish("resume_failed", {"run": "r1"})
+        self.assertEqual([g["d"]["run"] for g in b.backlog()], ["r2"])
+        b.publish("run_end", {"run": "r2", "pending_resume": True})
+        b.publish("resume_failed", {"run": "r1"})
+        b.publish("run_start", {"run": "r3", "task": "continue"})
+        self.assertEqual([g["d"]["run"] for g in b.backlog()], ["r2", "r3"])
+
+    def test_late_events_do_not_replace_a_continuations_plan_or_clear_its_history(self):
+        b = self.bus()
+        b.publish("run_start", {"run": "a", "task": "original"})
+        b.publish("run_end", {"run": "a", "pending_resume": True})
+        b.publish("run_start", {"run": "b", "resume_from": "a"})
+        b.publish("agent", {"run": "b", "kind": "plan", "data": {"steps": ["new"]}})
+        wanted = b.backlog()
+        b.publish("agent", {"run": "a", "kind": "plan", "data": {"steps": ["stale"]}})
+        b.publish("run_end", {"run": "a", "status": "canceled"})
+        self.assertEqual(b.backlog(), wanted)
+        b.publish("run_end", {"run": "b", "pending_resume": True})
+        b.publish("run_end", {"run": "a", "pending_resume": True})
+        b.publish("run_start", {"run": "c", "resume_from": "b"})
+        self.assertEqual(b.backlog()[:-1], wanted)
+        b.publish("run_end", {"run": "c", "status": "done"})
+        self.assertEqual(b.backlog(), [])
+
+    def test_only_the_scheduled_follow_up_inherits_the_previous_segments(self):
+        for source, expected in [("r1", ["r1", "r2"]), ("", ["r2"]), ("other", ["r2"])]:
+            with self.subTest(source=source):
+                b = self.bus()
+                b.publish("run_start", {"run": "r1", "task": "first"})
+                b.publish("run_end", {"run": "r1", "pending_resume": True})
+                b.publish("run_start", {"run": "r2", "task": "next", "resume_from": source})
+                self.assertEqual([g["d"]["run"] for g in b.backlog()], expected)
+
     def test_it_is_bounded_in_count_and_keeps_the_task(self):
         b = self.bus()
         b.publish("run_start", {"run": "r1", "task": "the task"})

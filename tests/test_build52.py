@@ -377,10 +377,10 @@ class StorePackageTests(unittest.TestCase):
 
     def test_the_version_everywhere_is_1_9_1_build_52(self):
         from trigami import __version__
-        self.assertEqual((__version__, brand.BUILD), ("2.0.1", "106"))
+        self.assertEqual((__version__, brand.BUILD), ("2.0.2", "108"))
         m = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual((m["version"], m["version_name"]), ("2.0.1", "2.0.1 (build 106)"))
-        self.assertIn('version = "2.0.1"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual((m["version"], m["version_name"]), ("2.0.2", "2.0.2 (build 108)"))
+        self.assertIn('version = "2.0.2"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertLessEqual(len(m["description"]), 132)                      # the Chrome Web Store limit
 
     def test_the_listing_document_covers_what_the_stores_ask(self):

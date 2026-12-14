@@ -121,40 +121,63 @@
     return n;
   }
 
-  /* Rebuild one host element from the two views. Hidden when both are empty. */
+  /* Keep the context button mounted while text streams so keyboard focus survives. */
+  var mounted = new WeakMap();
   function render(host, gv, cv, doc) {
     doc = doc || (typeof document !== "undefined" ? document : null);
-    host.textContent = "";
+    var nodes = mounted.get(host);
+    if (!nodes) { nodes = {}; mounted.set(host, nodes); }
     var text = gaugeText(gv);
     if (text) {
-      var g = el(doc, "span", "meter-gauge" + (gv.live ? " live" : "") + (cv ? " has-next" : ""), text);
-      g.setAttribute("data-meter", "speed");
-      g.setAttribute("title", gaugeTip(gv));
-      host.appendChild(g);
+      var g = nodes.speed, cls = "meter-gauge" + (gv.live ? " live" : "") + (cv ? " has-next" : "");
+      if (!g) {
+        g = nodes.speed = el(doc, "span");
+        g.setAttribute("data-meter", "speed");
+        host.insertBefore(g, host.firstChild);
+      }
+      if (g.textContent !== text) g.textContent = text;
+      if (g.className !== cls) g.className = cls;
+      if (g.getAttribute("title") !== gaugeTip(gv)) g.setAttribute("title", gaugeTip(gv));
+    } else if (nodes.speed) {
+      host.removeChild(nodes.speed);
+      nodes.speed = null;
     }
-    if (cv) {
-      var c = el(doc, "span", "meter-ctx" + (cv.near ? " near" : ""));
+    if (cv && !nodes.context) {
+      var c = nodes.context = el(doc, "span");
       c.setAttribute("data-meter", "context");
-      c.setAttribute("title", cv.tip + " Click for the breakdown.");
       c.setAttribute("role", "button");
       c.setAttribute("tabindex", "0");
       c.setAttribute("aria-haspopup", "dialog");
-      var bar = el(doc, "span", "meter-bar");
+      var bar = nodes.bar = el(doc, "span", "meter-bar");
       bar.setAttribute("role", "progressbar");
       bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100");
-      bar.setAttribute("aria-valuenow", String(Math.round(cv.pct)));
       bar.setAttribute("aria-label", "Context used");
-      var fill = el(doc, "span", "meter-fill");
-      fill.setAttribute("data-pct", String(Math.round(cv.pct)));
+      var fill = nodes.fill = el(doc, "span", "meter-fill");
       if (!fill.style) fill.style = {};
-      fill.style.width = cv.pct + "%";
       bar.appendChild(fill);
       c.appendChild(el(doc, "span", "meter-label", "Context"));
       c.appendChild(bar);
-      c.appendChild(el(doc, "span", "meter-pct", Math.round(cv.pct) + "%"));
+      nodes.label = c.appendChild(el(doc, "span", "meter-pct"));
       host.appendChild(c);
     }
-    host.hidden = !text && !cv;
+    if (cv) {
+      var prev = nodes.view;
+      if (!prev || prev.tip !== cv.tip) nodes.context.setAttribute("title", cv.tip + " Click for the breakdown.");
+      if (!prev || prev.near !== cv.near) nodes.context.className = "meter-ctx" + (cv.near ? " near" : "");
+      if (!prev || prev.pct !== cv.pct) {
+        var pct = String(Math.round(cv.pct));
+        nodes.bar.setAttribute("aria-valuenow", pct);
+        nodes.fill.setAttribute("data-pct", pct);
+        nodes.fill.style.width = cv.pct + "%";
+        nodes.label.textContent = pct + "%";
+      }
+      nodes.view = cv;
+    } else if (nodes.context) {
+      host.removeChild(nodes.context);
+      nodes.context = nodes.view = nodes.bar = nodes.fill = nodes.label = null;
+    }
+    var hide = !text && !cv;
+    if (host.hidden !== hide) host.hidden = hide;
     return host;
   }
 

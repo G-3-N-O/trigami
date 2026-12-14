@@ -7,7 +7,8 @@ Gate, the real finish check, goldfish reader and compaction) and a REAL provider
     the scripted replies cannot drift when a helper call (finish check, goldfish, summary) sits between two main calls;
   * the shell tool: a function with fixed results (a real shell is not the same on every machine); web_search: a fixed list;
   * the fallback model (run "stuck"): a fake that records what it was asked;
-  * the clock: a fake one patched into `trigami.track`, so the no-progress time rules never depend on how fast the machine is.
+  * the clock: the tracker and the agent's compaction stopwatch use a fixed clock. Otherwise a busy PC can cross
+    the 50 ms reporting threshold and add a wait to the timing event. The outer benchmark still uses real time.
 
 The output of a run is the exact sequence of request bodies sent to the model (the stub's view, after JSON decoding, key order kept)
 and the events the loop emitted. `record()` turns that into the stored form; the test compares a fresh run to the stored one.
@@ -32,6 +33,7 @@ import hashlib
 import json
 import re
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -231,7 +233,8 @@ def run_scenario(name: str, base: Path) -> Replay:
         with mock.patch.dict("os.environ", env), \
                 mock.patch("trigami.tools.IS_WINDOWS", True), \
                 mock.patch("trigami.installscope.tools_folder", lambda: "<TOOLS>"), \
-                mock.patch("trigami.track.time", SimpleNamespace(monotonic=(clock := Clock()))):
+                mock.patch("trigami.track.time", SimpleNamespace(monotonic=(clock := Clock()))), \
+                mock.patch("trigami.agent.time", SimpleNamespace(monotonic=time.monotonic, perf_counter=clock)):
             hooks.clear()
             tb = Toolbox(ws, trust_env=False)
             for _n in ("make_spreadsheet", "make_document", "make_slides"):

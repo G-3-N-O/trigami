@@ -29,11 +29,9 @@ def fake_quantlink(share=None, shown=False, region="off", sent=None):
     m.calls = []
     m.consent_state = lambda home: {"quantlink_share": st["share"], "quantlink_region_default": region}
     m.needs_notice = lambda home: not st["shown"]
-    def mark(home):  # like trigami.quantlink: an undecided choice becomes the region default
+    def mark(home):
         m.calls.append("shown")
         st.update(shown=True)
-        if st["share"] not in ("on", "off"):
-            st["share"] = region
     m.mark_notice_shown = mark
     m.set_share = lambda home, on, how: (m.calls.append(("share", on, how)), st.update(share="on" if on else "off"))
     m.sent = lambda home: list(sent or [])
@@ -51,16 +49,16 @@ class QuantLinkRoutes(unittest.TestCase):
         q.start()
         self.addCleanup(q.stop)
 
-    def test_notice_sets_starting_choice_on_and_marks_shown(self):
+    def test_notice_never_enables_sharing(self):
         m = fake_quantlink(region="on"); self.patch(m)
         code, out = sharing_api.post_notice(App, Req({}))
-        self.assertEqual((code, out["share"], out["needs_notice"]), (200, "on", False))
+        self.assertEqual((code, out["share"], out["needs_notice"]), (200, None, False))
         self.assertEqual(m.calls, ["shown"])
 
-    def test_notice_in_eu_leaves_it_off(self):
+    def test_notice_leaves_undecided_off(self):
         m = fake_quantlink(region="off"); self.patch(m)
         _, out = sharing_api.post_notice(App, Req({}))
-        self.assertEqual(out["share"], "off")
+        self.assertIsNone(out["share"])
 
     def test_notice_keeps_an_earlier_choice(self):
         m = fake_quantlink(share="off", region="on"); self.patch(m)
@@ -88,34 +86,66 @@ class QuantLinkRoutes(unittest.TestCase):
         sharing_api.put_quantlink(App, Req({"share": False}))
         self.assertEqual(m.calls, [("share", False, "settings")])
 
-    def test_the_off_region_list_is_the_same_in_the_app_and_the_installer(self):
-        """Review L1: the EU outermost regions and nearby territories start off, in both lists."""
-        import re
-        from pathlib import Path
-        from trigami import quantlink as Q
-        iss = (Path(__file__).resolve().parent.parent / "packaging" / "trigami.iss").read_text(encoding="utf-8")
-        listed = set(re.search(r"'(\|AT\|[A-Z|]+\|)'", iss).group(1).strip("|").split("|"))
-        self.assertEqual(listed, set(Q.OFF_REGIONS))
-        for code in "RE GP MQ GF YT MF AX GI JE GG IM".split():
-            self.assertEqual(Q.region_default_for(code), "off", code)
-
     def test_sent_list_is_clipped_and_newest_first(self):
         rows = [{"problem": "p%d" % i, "fix": "x" * 5000} for i in range(80)]
-        m = fake_quantlink(sent=rows); self.patch(m)
+        m = fake_quantlink(sent=rows[::-1]); self.patch(m)
         _, out = sharing_api.get_quantlink(App, Req())
         self.assertEqual(out["count"], 80)
         self.assertEqual(len(out["sent"]), sharing_api.SENT_LIMIT)
         self.assertEqual(out["sent"][0]["problem"], "p79")
         self.assertLessEqual(len(out["sent"][0]["fix"]), 400)
+        self.assertEqual(out["sent"][-1]["problem"], "p30")
 
     def test_sent_rows_with_a_tag_list_are_clipped(self):
         """The sent log stores tags as a list since the H2 fix; the route must keep clipping every item of it."""
         rows = [{"problem": "p", "fix": "f", "tags": ["python"] + ["t" * 900] * 30}]
-        m = fake_quantlink(sent=rows); self.patch(m)
+        m = fake_quantlink(sent=rows[::-1]); self.patch(m)
         _, out = sharing_api.get_quantlink(App, Req())
         tags = out["sent"][0]["tags"]
         self.assertEqual(len(tags), 20)
         self.assertTrue(all(len(t) <= 400 for t in tags))
+
+    def test_manual_review_is_host_only(self):
+        with mock.patch("trigami.ui.localaccess.physically_remote", return_value=True):
+            with self.assertRaises(ApiError) as cm:
+                sharing_api.post_review(App, Req({}))
+        self.assertEqual(cm.exception.status, 403)
+
+    def test_trusted_home_device_cannot_change_sharing_or_read_history(self):
+        from trigami.ui import localaccess
+        table = []
+        api.load_plugin_routes(("sharing_api",), table)
+        checked = 0
+        with (mock.patch.object(localaccess, "physically_remote", return_value=True),
+              mock.patch.object(localaccess, "switch_on", return_value=True),
+              mock.patch.object(localaccess.console_link, "request_on_home_network", return_value=True),
+              mock.patch.object(localaccess, "_default_audit"),
+              mock.patch.object(sharing_api, "_ql") as client):
+            for method, path, handler, _ in table:
+                if not path.pattern.startswith("/api/quantlink"):
+                    continue
+                req = Req({"share": True} if method == "PUT" else {})
+                req.path = path.pattern
+                with (self.subTest(method=method, path=req.path),
+                      mock.patch.object(localaccess.console_link, "request_method", return_value=method),
+                      self.assertRaises(ApiError) as error):
+                    handler(App, req)
+                self.assertEqual(error.exception.status, 403)
+                checked += 1
+            client.assert_not_called()
+        self.assertEqual(checked, 5)
+
+    def test_manual_review_accepts_only_selection_indices(self):
+        m = fake_quantlink()
+        m.BATCH = 10
+        m.share_pending_sync = mock.Mock(return_value={"sent": 1})
+        self.patch(m)
+        with mock.patch("trigami.ui.localaccess.physically_remote", return_value=False):
+            with self.assertRaises(ApiError):
+                sharing_api.post_review(App, Req({"lessons": ["arbitrary text"]}))
+            _, reply = sharing_api.post_review(App, Req({"digest": "a"*64, "selected": [0]}))
+            self.assertEqual(reply["sent"], 1)
+            m.share_pending_sync.assert_called_once_with(App.home, approval="a"*64, selected=[0])
 
     def test_delete(self):
         m = fake_quantlink(share="on", shown=True); self.patch(m)
@@ -180,27 +210,22 @@ class Wiring(unittest.TestCase):
         table = []
         api.load_plugin_routes(("sharing_api",), table)
         paths = {(r[0], r[1].pattern) for r in table}
-        for want in (("GET", "/api/quantlink"), ("PUT", "/api/quantlink"), ("POST", "/api/quantlink/notice"), ("POST", "/api/quantlink/delete"),
+        for want in (("GET", "/api/quantlink"), ("PUT", "/api/quantlink"), ("POST", "/api/quantlink/notice"), ("POST", "/api/quantlink/delete"), ("POST", "/api/quantlink/review"),
                      ("GET", "/api/pcsync"), ("POST", "/api/pcsync/folder"), ("POST", "/api/pcsync/sync"), ("DELETE", "/api/pcsync")):
             self.assertIn(want, paths)
 
     def test_installer_page(self):
         s = (ROOT / "packaging" / "trigami.iss").read_text(encoding="utf-8")
-        self.assertIn("Help QuantLink grow: share scrubbed solutions with Trigami (no names, files or passwords). You can turn this off anytime in Settings.", s)
-        self.assertIn("GetUserGeoID", s)
-        self.assertIn("GetGeoInfoW", s)
+        self.assertIn("QuantLinkPage.Values[0] := False", s)
+        self.assertIn('"explicit_opt_in": true', s)
         self.assertIn("installer-choices.json", s)
-        self.assertRegex(s, r"if WizardSilent then Exit;")
-        self.assertIn("not RegionDefaultsOff(RegionCode)", s)   # ticked unless the region rule says off
-        eu = re.search(r"'\|AT\|[^']*'", s).group(0)
-        for code in "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH".split():
-            self.assertIn("|" + code + "|", eu)
+        self.assertIn("if WizardSilent then Exit;", s)
 
     def test_ui_text_and_help_pages(self):
         js = (ROOT / "trigami/ui/static/app.js").read_text(encoding="utf-8")
         for t in ("Share my solutions with QuantLink", "Delete what I sent", "Stop sharing", "What was sent",
                   "QuantLink lessons are coming to Pro; sharing now helps build the library.",
-                  "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You can turn this off anytime in Settings."):
+                  "Sharing is off until you choose Yes."):
             self.assertIn(t, js)
         slugs = {e["slug"] for e in json.loads((ROOT / "trigami/ui/help/index.json").read_text(encoding="utf-8"))}
         for slug in ("quantlink", "pc-sync"):

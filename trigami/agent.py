@@ -584,7 +584,7 @@ class Agent:
         try:  # build 104 (QuantLink): outside content read anywhere in this chat keeps the run's lessons at home
             wr.ext_read = bool(wr.ext_read or getattr(getattr(self.executor, "policy", None), "ext_read_hosts", None))  # the run's own calls (shell with curl or Graph, a synced folder) may have set it already
         except Exception:
-            pass
+            wr.evidence_incomplete = True
         try:
             wr.finish(getattr(result, "status", "") or "")
         except Exception:
@@ -684,6 +684,7 @@ class Agent:
             pass
         out["written"] = sorted({str(k[0]) for k in getattr(self, "_written", ()) if k})[:20]
         log = getattr(self, "_card_log", None) or {}
+        out["file_change_declined"] = bool(log.get("declined_files"))
         out["remote_written"] = sorted(log.get("remote_written", ()))[:20]
         out["jobs_running"] = [f"{h}: {c}" for (h, _j), c in sorted((log.get("jobs") or {}).items())][:10]
         return out
@@ -729,10 +730,19 @@ class Agent:
             pass
 
     def _card_note(self, name: str, args: object, status: str, text: str) -> None:
-        """Bookkeeping for _card_facts: remote files written and background jobs started and not yet finished or stopped."""
-        if not isinstance(args, dict) or status != "ok" or str(text).startswith("error"):
+        """Record file outcomes and remote jobs for the end-of-run card."""
+        if not isinstance(args, dict):
             return
         log = self.__dict__.setdefault("_card_log", {"remote_written": set(), "jobs": {}})
+        # Remember declines per file for this run only. Keep paths out of the card.
+        if name in ("edit_file", "write_file") and isinstance(args.get("path"), str):
+            path = Path(args["path"])
+            if status == "declined":
+                log.setdefault("declined_files", set()).add(path)
+            elif status == "ok" and not str(text).startswith("error") and log.get("declined_files"):
+                log["declined_files"].discard(path)
+        if status != "ok" or str(text).startswith("error"):
+            return
         host = str(args.get("host") or "")[:40]
         if name == "remote_write_file" and args.get("path"):
             log["remote_written"].add(f"{host}: {str(args['path'])[:120]}")
@@ -2274,7 +2284,11 @@ class Agent:
             return "", ""
         try:
             gate.widen_suite = self._no_ceiling()  # build 88 review: the whole-folder rerun and its confirmation are for no-ceiling runs only
-            return gate.end_check(lambda cmd: self.executor.run("shell", {"command": cmd}))
+            def check_command(cmd):
+                self._note_shell_attempt()
+                return self.executor.run("shell", {"command": cmd})
+
+            return gate.end_check(check_command)
         except Exception:
             return "", ""
 
@@ -3113,6 +3127,11 @@ class Agent:
             code = shell_exit_code(t)
             ok = status == "ok" and not t.startswith("error") and (code is None or code == 0)
             wr.note_call(name, args, ok, t)
+        except Exception:
+            # Keep the task running but do not let incomplete evidence authorize export.
+            wr.evidence_incomplete = True
+            return
+        try:
             if ok and wr.fixed_help and not wr.help_saved:  # build 69 round 2: help that worked becomes Wisdom (made from the agent's own command)
                 got = wr.save_from_help()
                 if got:
@@ -3231,6 +3250,8 @@ class Agent:
                 messages.append({"role": "tool", "tool_call_id": tc.id, "is_error": True, "content": f"not run: {why}."})
                 continue
             if tc.parse_error:
+                if tc.name == "shell":
+                    self._note_shell_attempt()
                 text = f"error: {tc.parse_error}. Call the tool again with valid arguments."
                 status, kind = "invalid", "bad_args"
             else:
@@ -3278,8 +3299,16 @@ class Agent:
         self._after_tool(hooks, step, tool, args, res.status, res.text, getattr(res, "kind", ""))
         return res
 
+    def _note_shell_attempt(self):
+        # Even a held command or a final suite check stays local. Neither gets a normal tool callback.
+        wr = getattr(self, "wisdom_run", None)
+        if wr is not None:
+            wr.tools_used.add("shell")
+
     def _timed_run(self, tool: str, args: object):
         """executor.run with its wall time added to the run's tool time."""
+        if tool == "shell":
+            self._note_shell_attempt()
         if tool == "write_file" and isinstance(args, dict) and speed.is_placeholder(args.get("content")):
             # The note that stands for an old file's text in the history: never file content.
             return ToolResult("ok", "error: that text is a note about an earlier write, not the file's content. First read_file the file, "
@@ -3297,7 +3326,7 @@ class Agent:
             try:
                 wr.before_call(tool, args)  # a local script run is judged now and again after the call (same fingerprint required)
             except Exception:
-                pass
+                wr.evidence_incomplete = True
         try:
             res = self.executor.run(tool, args)  # build 61: the executor defuses imitations of our tags in the raw output
             return self._with_retry_lesson(tool, args, res)
@@ -3439,6 +3468,8 @@ class Agent:
                 results.append(self._result_message(tc.name, "not run: the harness stopped the run before this call."))
                 continue
             if tc.parse_error:
+                if tc.name == "shell":
+                    self._note_shell_attempt()
                 self._attempt("malformed")
                 results.append(f"Your call to {tc.name} could not be used: {tc.parse_error}.\n{textmode.FORMAT_HELP}")
                 continue
@@ -3455,6 +3486,8 @@ class Agent:
         if turn.tool_calls and not parsed.is_call:
             return self._native_calls_in_text_mode(turn, messages, hooks, step)
         if parsed.error:
+            if self.wisdom_run is not None:
+                self.wisdom_run.evidence_incomplete = True
             self._attempt("unknown_tool" if parsed.kind == "unknown_tool" else "malformed")
             self.health.check()
             messages.append({"role": "assistant", "content": turn.text})

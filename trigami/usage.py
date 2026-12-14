@@ -60,7 +60,7 @@ DEFAULT_PRICES: dict = {
 METHOD_NOTES = (
     "Everything on this page is an estimate, not a bill. The prices come from the table in Settings > Advanced and "
     "are dated; edit them and every figure changes.",
-    "Local tokens are what the model on this PC read and wrote. A step re-reads the whole conversation, so the "
+    "Local tokens are what your local model read and wrote, even when its engine runs on another PC. A step re-reads the whole conversation, so the "
     "reading side is large; the part the server reused from its cache is priced at the cheap cached rate.",
     "Dollars saved = what those local tokens would have cost on the comparison model, minus what actually went to "
     "cloud models (hand-offs when the local model was stuck or down), minus what the manager (Claude Code or Codex) "
@@ -69,8 +69,7 @@ METHOD_NOTES = (
     "token) and marked as estimated.",
     "Electricity = watts x the time the local model ran x your price per kWh. Both numbers are guesses until you "
     "set your own.",
-    "Nothing leaves this PC: the records are two files in the settings folder, which the model cannot read or "
-    "change.",
+    "Trigami stores usage records in two files in the settings folder on the computer running the app.",
 )
 
 _locks: dict[str, threading.Lock] = {}

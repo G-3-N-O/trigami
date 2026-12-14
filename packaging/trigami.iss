@@ -111,45 +111,17 @@ begin
 end;
 
 { ---- QuantLink sharing choice (build 104) ----
-  A page with one pre-ticked box. Unticked by default for the EU/EEA, the UK, Switzerland or an unknown region (Windows
-  GetUserGeoID + GetGeoInfoW). The answer goes to %USERPROFILE%\.trigami\installer-choices.json for the app to read once.
+  Optional lesson sharing starts unchecked on every installation.
   A silent install (/SILENT, /VERYSILENT: the update path) shows no page and writes nothing, so the app shows its own one-time line. }
 type
   TSysTime = record
     Year, Month, DayOfWeek, Day, Hour, Minute, Second, Milliseconds: Word;
   end;
 
-function GetUserGeoID(GeoClass: Cardinal): Integer; external 'GetUserGeoID@kernel32.dll stdcall';
-function GetGeoInfoW(Location: Integer; GeoType: Cardinal; GeoData: String; cchData: Integer; LangId: Word): Integer; external 'GetGeoInfoW@kernel32.dll stdcall';
 procedure GetSystemTime(var T: TSysTime); external 'GetSystemTime@kernel32.dll stdcall';
 
 var
   QuantLinkPage: TInputOptionWizardPage;
-  RegionCode: String;
-
-function RegionDefaultsOff(const Iso2: String): Boolean;
-begin
-  { EU/EEA (AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO), GB, CH, the EU outermost regions and nearby territories (RE GP MQ GF YT MF AX GI JE GG IM); unknown -> off. }
-  Result := (Iso2 = '') or (Pos('|' + Iso2 + '|',
-    '|AT|BE|BG|HR|CY|CZ|DK|EE|FI|FR|DE|GR|HU|IE|IT|LV|LT|LU|MT|NL|PL|PT|RO|SK|SI|ES|SE|IS|LI|NO|GB|CH|RE|GP|MQ|GF|YT|MF|AX|GI|JE|GG|IM|') > 0);
-end;
-
-function DetectRegion(): String;
-var
-  Id, N: Integer;
-  Buf: String;
-begin
-  Result := '';
-  try
-    Id := GetUserGeoID(16);  { GEOCLASS_NATION }
-    if Id <= 0 then Exit;
-    SetLength(Buf, 16);
-    N := GetGeoInfoW(Id, 4, Buf, 16, 0);  { GEO_ISO2 }
-    if N >= 3 then Result := Uppercase(Copy(Buf, 1, 2));
-  except
-    Result := '';
-  end;
-end;
 
 function EpochNow(): Integer;
 var
@@ -174,12 +146,11 @@ end;
 
 procedure InitializeWizard();
 begin
-  RegionCode := DetectRegion();
   QuantLinkPage := CreateInputOptionPage(wpSelectTasks, 'Help QuantLink grow', 'Share what worked, never what is yours',
-    'Trigami can share scrubbed solutions with QuantLink so other people''s Trigami learns from them. Nothing personal is sent.',
+    'Optional. Share scrubbed lessons from local file tasks. Runs that used the shell stay on this computer.',
     False, False);
-  QuantLinkPage.Add('Help QuantLink grow: share scrubbed solutions with Trigami (no names, files or passwords). You can turn this off anytime in Settings.');
-  QuantLinkPage.Values[0] := not RegionDefaultsOff(RegionCode);
+  QuantLinkPage.Add('I agree to share scrubbed lessons with QuantLink. I can turn this off in Settings.');
+  QuantLinkPage.Values[0] := False;
 end;
 
 procedure WriteQuantLinkChoice();
@@ -188,7 +159,7 @@ var
 begin
   if WizardSilent then Exit;  { the update path: no file, so the app shows its own first-start line }
   if QuantLinkPage.Values[0] then Choice := 'on' else Choice := 'off';
-  Json := '{"quantlink_share": "' + Choice + '", "shown_at": ' + IntToStr(EpochNow()) + ', "region": "' + RegionCode + '"}';
+  Json := '{"quantlink_share": "' + Choice + '", "shown_at": ' + IntToStr(EpochNow()) + ', "explicit_opt_in": true}';
   Dir := SettingsDir();
   ForceDirectories(Dir);
   SaveStringToFile(Dir + '\installer-choices.json', Json, False);

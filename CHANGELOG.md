@@ -2,6 +2,19 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.2 build 108 (2026-12-14)
+
+### Why
+Follow the work live from any screen, answer simple file questions from your phone, and make lesson sharing strictly opt-in.
+
+### Changes
+- **Live dashboard.** The browser dashboard shows the current step, elapsed time, speed, context use and recent actions. Reconnecting restores the reply in progress, and past chats stay separate from the running task.
+- **File questions from other devices.** Ordinary file confirmations, such as overwriting a file, can be answered from another signed-in device on your network. Shared-lesson review and Braveheart stay on the host computer.
+- **Lesson sharing starts off.** QuantLink sharing starts off on every new installation, in every region. You review scrubbed lessons on the host before they are sent, and runs that used the shell or have incomplete evidence stay private.
+- **Clearer run summaries.** Real file changes are listed apart from read-only checks.
+- **Faster lesson selection** with large lesson libraries.
+- **Account refresh fix.** A late refresh no longer replaces newer license details.
+
 ## 2.0.1 build 106 (2026-12-08)
 
 ### Why

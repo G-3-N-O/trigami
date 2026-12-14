@@ -254,7 +254,10 @@ def build_card(status: str, steps: int, seconds: float, model_card: dict | None 
         not_verified = not_verified[:MAX_LINES - 1] + [f"and {more} more not verified"]
     verified = list(dict.fromkeys(verified))[:MAX_LINES]
 
-    if status == "done":
+    if status == "done" and facts.get("file_change_declined") is True:
+        state = "stopped"
+        not_done.insert(0, "The file change was declined.")
+    elif status == "done":
         state = "needs_you" if next_steps else "finished"
     elif status in _FAILED:
         state = "failed"

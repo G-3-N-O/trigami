@@ -222,6 +222,34 @@ class ManagerTests(unittest.TestCase):
         self.mgr = LicenseManager(Path(self.tmp.name), post=self.server, clock=lambda: self.clock[0], mid=MID,
                                   release_date="2026-11-03")
 
+    def test_refresh_does_not_restore_a_forgotten_license(self):
+        code = sign({"v": 1, "typ": "license", "lid": "L1", "plan": "pro"}, KEY_PREFIX, self.priv)
+        self.mgr.activate(code)
+        call = self.mgr._call
+
+        def delayed(*args, **kw):
+            data = call(*args, **kw)
+            self.mgr.forget()
+            return data
+
+        with mock.patch.object(self.mgr, "_call", side_effect=delayed):
+            self.assertFalse(self.mgr.refresh(force=True)["pro_on"])
+        self.assertNotIn("token", self.mgr._read())
+
+    def test_old_refresh_error_does_not_clear_replacement(self):
+        code = sign({"v": 1, "typ": "license", "lid": "L1", "plan": "pro"}, KEY_PREFIX, self.priv)
+        self.mgr.activate(code)
+
+        def stale_error(*args, **kwargs):
+            state = self.mgr._read()
+            self.mgr._write(dict(state, key="new-state"))
+            raise LicenseError("Old activation revoked", "revoked")
+
+        with mock.patch.object(self.mgr, "_call", side_effect=stale_error), self.assertRaises(LicenseError) as caught:
+            self.mgr.refresh(force=True)
+        self.assertEqual(caught.exception.code, "changed")
+        self.assertTrue(self.mgr._read().get("token"))
+
     def test_free_to_active_to_deactivated(self):
         self.assertEqual(self.mgr.snapshot()["plan"], "free")
         code = sign({"v": 1, "typ": "license", "lid": "L1", "plan": "pro"}, KEY_PREFIX, self.priv)

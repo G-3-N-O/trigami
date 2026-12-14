@@ -107,7 +107,7 @@
         var t = v.totals;
         body.appendChild(tabs("Period", [["day", "Today"], ["week", "This week"], ["month", "This month"]], UI.period, function (p) { UI.period = p; load(); }));
         var grid = h("div", { cls: "usage-grid" });
-        grid.appendChild(stat("Done on this PC", tok(t.local_tokens) + " tokens", t.local_calls + " model calls"));
+        grid.appendChild(stat("Local model", tok(t.local_tokens) + " tokens", t.local_calls + " model calls"));
         grid.appendChild(stat("Went to the cloud", tok(t.cloud_tokens) + " tokens", t.cloud_calls + " calls, about " + usd(t.cloud_usd)));
         grid.appendChild(stat("Frontier tokens saved", "about " + tok(t.saved_tokens), "estimate"));
         grid.appendChild(stat("Dollars saved", "about " + usd(t.net_usd), usd(t.gross_saved_usd) + " gross, estimate vs " + v.compare_to));
@@ -123,7 +123,7 @@
         if (t.prefill_tok_s || t.decode_tok_s) body.appendChild(h("p", { cls: "hint", text: "Local speed: " + (t.prefill_tok_s ? "reads " + t.prefill_tok_s + " tokens/s" : "") + (t.prefill_tok_s && t.decode_tok_s ? ", " : "") + (t.decode_tok_s ? "writes " + t.decode_tok_s + " tokens/s" : "") + "." }));
         if (t.estimated) body.appendChild(h("p", { cls: "hint", text: "Some counts are estimated from text length because the server did not report them." }));
         body.appendChild(chart(v.series));
-        body.appendChild(h("p", { cls: "hint", text: "Teal: done on this PC. Coral: sent to the cloud." }));
+        body.appendChild(h("p", { cls: "hint", text: "Teal shows local model use. Coral shows cloud use." }));
         body.appendChild(tabs("Group by", [["model", "Model"], ["project", "Project"], ["caller", "Caller"], ["job", "Job"]], UI.slice, function (s) { UI.slice = s; load(); }));
         var table = h("table", { cls: "usage-table" });
         var thead = h("tr");
@@ -145,7 +145,7 @@
         var ul = h("ul");
         v.notes.forEach(function (n) { ul.appendChild(h("li", { text: n })); });
         body.appendChild(ul);
-      }).catch(function (e) { head.textContent = (e && e.message) || "Could not load the usage numbers."; });
+      }).catch(function (e) { head.textContent = "Usage is unavailable. Reopen Activity to try again."; });
     }
     load();
     return box;

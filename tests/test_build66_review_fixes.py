@@ -13,7 +13,8 @@ from trigami.registry import ModelEntry
 from trigami.skills import SkillStore
 from trigami.wisdom import Wisdom
 
-from .test_build66_tripwire import BODY, NOW, _hash_of, _old_module, add_lesson, home, ids, sql, wis  # noqa: F401
+from .test_build66_security import old_wisdom_module
+from .test_build66_tripwire import BODY, NOW, _hash_of, add_lesson, home, ids, sql, wis  # noqa: F401
 
 ROOT = Path(__file__).parent.parent
 
@@ -253,8 +254,8 @@ class TestLows:
         r = T.scan(home)
         assert r["older"] is False and r["items"] == []
 
-    def test_the_older_group_shows_each_item_with_a_hash_and_delete_works(self, home):
-        old = _old_module()
+    def test_the_older_group_shows_each_item_with_a_hash_and_delete_works(self, home, tmp_path):
+        old = old_wisdom_module(tmp_path)
         w = wis(home)
         add_lesson(w)
         o = old.Wisdom(home, clock=lambda: NOW + 3600)
@@ -279,8 +280,8 @@ class TestLows:
         assert wis(home).settings()["self_review"] is True  # reads as the last value Trigami wrote
         assert T.held(home, "setting")["self_review"] == "changed"
 
-    def test_a_setting_an_older_version_made_is_signed_again_by_the_group_when_it_is_not_looser(self, home):
-        old = _old_module()
+    def test_a_setting_an_older_version_made_is_signed_again_by_the_group_when_it_is_not_looser(self, home, tmp_path):
+        old = old_wisdom_module(tmp_path)
         w = wis(home)
         w.set_setting("self_review", True)
         o = old.Wisdom(home, clock=lambda: NOW + 3600)

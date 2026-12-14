@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from trigami.setup import detect
 from trigami.ui import runner as R
@@ -214,7 +215,9 @@ class ForceEndTests(unittest.TestCase):
 
 
 class WakeProgressTests(unittest.TestCase):
-    def test_elapsed_counts_while_waking_and_resets(self):
+    # The synthetic clock has its own epoch. Keep prior wakes out and restore them on exit.
+    @patch.object(wake_api, "_WAKE_SINCE", new_callable=dict)
+    def test_elapsed_counts_while_waking_and_resets(self, wake_times):
         class E:
             name, wake_start = "m", ()
         t = [100.0]
@@ -224,6 +227,7 @@ class WakeProgressTests(unittest.TestCase):
         t[0] = 145.0
         self.assertEqual(wake_api._with_progress(E, {"state": "waking"}, clock)["elapsed_s"], 45)
         self.assertNotIn("elapsed_s", wake_api._with_progress(E, {"state": "ready"}, clock))
+        self.assertNotIn(E.name, wake_times)
         t[0] = 300.0
         self.assertEqual(wake_api._with_progress(E, {"state": "waking"}, clock)["elapsed_s"], 0)
 

@@ -360,7 +360,8 @@ class UpdateManager:
             self.phase = "downloading"
             self.progress = (0, int(m.size))
             cancel = self._cancel
-        threading.Thread(target=self._work, args=(m, mode, cancel), name="trigami-update-install", daemon=True).start()
+        self.install_worker = threading.Thread(target=self._work, args=(m, mode, cancel), name="trigami-update-install", daemon=True)
+        self.install_worker.start()
 
     def _wait_loop(self, m, mode, cancel: threading.Event) -> None:
         """Build 83 security review: when the task ends this does NOT start the update. It goes back to idle with the offer shown

@@ -615,6 +615,8 @@ def test_busy_again_after_the_download_stops_before_launch(env, monkeypatch):
     at_screen()
     update_api.post_install(env.app, None, env.body(m))
     env.wait_phase("failed")
+    env.mgr.install_worker.join(timeout=5)
+    assert not env.mgr.install_worker.is_alive()
     assert env.calls["launch"] == 0 and env.app.update_launching is False
     assert env.locked[0].closed and not list((env.home / update_api.update.UPDATES_DIR).iterdir())
     assert env.mgr.message.startswith("The update was not installed: a task started") and env.mgr.message.endswith("Nothing was changed.")

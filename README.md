@@ -106,6 +106,7 @@ Trigami has two plans. Nothing in Pro makes the free version less safe.
 - Full web browsing (clicking, filling in and submitting forms, downloads)
 - The administrator helper
 - Model catalog updates
+- PC sync for skills, lessons and settings
 
 ## FAQ
 

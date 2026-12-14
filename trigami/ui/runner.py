@@ -13,7 +13,7 @@ from typing import NamedTuple
 from ..cli import _recall, clean, workspace_problem
 from ..config import ConfigError, audit_log_path, banner_lines
 from ..agent import MAX_AUTO_RESUMES
-from ..gate import asks_the_user, reports_budget_out, says_finished
+from ..gate import asks_the_user, plan_key, reports_budget_out, says_finished
 from ..history import call_path
 from ..runcard import build_card
 from . import mcp_api, remote_api
@@ -296,6 +296,13 @@ class _Abandoned(Exception):
     """This run was force-ended while it was stuck; it stops without touching shared state."""
 
 
+class _Resume(NamedTuple):
+    """A follow-up belongs to exactly one finished run, even if another start races it."""
+    run: str
+    chat: str | None
+    steps: list
+
+
 class _Built(NamedTuple):
     """What `Runner._build` hands back: a session ready to run, with the run lock held."""
     run_id: str
@@ -344,7 +351,7 @@ class Runner:
         self._deadline: tuple[float, float] | None = None  # build 57: (start, seconds) on time.monotonic of the task's time limit
         self._last_time_limit = None
         self._auto_resumes: dict[str, int] = {}  # chat id -> resumes done on its own for this task
-        self._resume_progress: dict[str, tuple[int, int]] = {}  # chat id -> (plan steps done at the last resume, strikes)
+        self._resume_progress: dict[str, tuple[int, int]] = {}  # chat id -> (highest completed count, strikes)
         self._last_stream = False
         self._last_spec_off = False  # build 76: the request asked to skip the finish check for this task
         self._last_max_steps = None  # a resume keeps the step limit the user chose for the task
@@ -352,7 +359,6 @@ class Runner:
         self._run_chat_id: str | None = None  # build 89 review: the chat id captured when the run started
         self._kept_plan: tuple | None = None  # build 89: (chat id, plan steps) of a run that ended provider_error with steps open; the owner's next message in that chat starts from it
         self._start_plan: list | None = None  # build 89: ... moved here by start() for the run it starts
-        self._resuming = False  # the run now starting was started by the resume, not the user
         self.run_origins: dict = {}  # run id -> who started it (raw: ui, telegram, remote_ui, job); the Telegram watcher answers only its own
         self.chat_record = None  # the TUI sets this to its own chat record getter
         self._desktop_carry: tuple = (False, False)  # (desktop control ended in the task, a screen read happened): an automatic resume keeps both
@@ -412,12 +418,13 @@ class Runner:
     # ---- start -------------------------------------------------------------------
     def start(self, task: object, model: object = None, max_steps: object = None,
               tools_off: object = None, stream: object = False, context: str = "", attachments=(), pre_start=None,
-              time_limit_s: object = None, *, origin: str, spec_check: object = None, request: str | None = None) -> str:
+              time_limit_s: object = None, *, origin: str, spec_check: object = None, request: str | None = None,
+              _resume: _Resume | None = None) -> str:
         """`pre_start`, when given, is called with the run lock held after the "already running" checks and before the run
         is built; what it returns (a string) replaces `context`. A front end that must change the chat only if its run really
         starts (the Clip key, build 51) does it there, so a run the user starts at the same moment cannot be mixed up with it."""
         app = self.app
-        resuming = self._resuming
+        resuming = _resume is not None
         origin = origin if isinstance(origin, str) and origin else "remote_ui"  # no default: a caller that does not say is not the screen
         # Build 76 (item 153): only a JSON false changes anything (that one run skips the finish check, as a Rig Score run does);
         # missing or true keeps what Settings says. It can never switch the check on.
@@ -443,9 +450,6 @@ class Runner:
                         raise ApiError(400, "time_limit_s must be a number of seconds from 60 to 86400")
                     self._deadline = (time.monotonic(), float(time_limit_s))
 
-        if pre_start is None:
-            prepare()
-        self._resuming = False
         if not isinstance(task, str) or not task.strip():
             raise ApiError(400, "task must be a non-empty string")
         if len(task) > MAX_TASK_CHARS:
@@ -460,12 +464,25 @@ class Runner:
                 raise ApiError(409, self.STOPPING_WORDS if self.stopping else "a run is already active")
             if self.job_active and threading.current_thread() is not self._job_thread:
                 raise ApiError(409, "a job is running in this window. Stop it first (Stop in the Job box), then start a run.")
-            if pre_start is not None:
+            if _resume is not None:
+                if (self._cancel_requested.is_set() or not app.pending_resume
+                        or (app.last_run or {}).get("run") != _resume.run
+                        or (_resume.chat is not None and self._chat_key() != _resume.chat)):
+                    raise ApiError(409, "The automatic follow-up no longer belongs to the active task.")
+                context = app.chats.context()
+            elif pre_start is not None:
                 got = pre_start()
                 if isinstance(got, str):
                     context = got
-                prepare()  # only now: a refused start (a run is going) must not reset that run's resume count or pictures
-            b = self._build(model, max_steps, tools_off, stream, origin=origin)
+            prepare()  # a refused start must not reset the active task's progress or pictures
+            previous = app.chats.begin(task) if resuming else None
+            try:
+                b = self._build(model, max_steps, tools_off, stream, origin=origin)
+            except Exception:
+                if previous is not None:
+                    app.chats.restore(previous)
+                raise
+            self._resume_plan = _resume.steps if _resume is not None else None
             self._agent = None
             self.run_origins[b.run_id] = origin
             for old in list(self.run_origins)[:-20]:
@@ -481,6 +498,7 @@ class Runner:
                 target=self._run, name=f"trigami-run-{b.run_id}", daemon=True,
                 args=(b.run_id, b.session, b.entry, task, b.max_steps, b.compact_at, b.ws, bool(b.adv["probe_recall"]),
                       stream, context, b.instructions), kwargs={"cancel": b.cancel, "origin": origin, "queue_secs": queue_secs,
+                        "resume_from": _resume.run if _resume is not None else "",
                         "spec_check": not self._last_spec_off,
                         "request": request if isinstance(request, str) and request.strip() else None})
             self._thread.start()
@@ -579,7 +597,8 @@ class Runner:
     # ---- the run thread ----------------------------------------------------------------
     def _run(self, run_id, session, entry, task, max_steps, compact_at, ws, probe_recall, stream=False,
              context="", instructions="", *, job: bool = False, display: str = "", milestones=None, cancel=None,
-             origin: str = "remote_ui", queue_secs: float = 0.0, spec_check: bool = True, request: str | None = None) -> dict:
+             origin: str = "remote_ui", queue_secs: float = 0.0, spec_check: bool = True, request: str | None = None,
+             resume_from: str = "") -> dict:
         """The whole run on the calling thread. `job` marks a run the job loop asked for: no auto-resume, no phone
         line (the job reports for itself), the page is shown `display` instead of the long milestone task, the
         milestones go into PLAN.md, and the return value is the summary the loop judges."""
@@ -610,6 +629,7 @@ class Runner:
             app.set_tuning(tuning)
             app.bus.publish("run_start", {
                 "run": run_id, "task": clean(display or task), "model": entry.name, "workspace": str(ws),
+                "resume_from": resume_from,
                 "tuning_line": clean(tuning_line(tuning)), "chat": str(getattr(app, "plan_chat", "") or "")})
             if not job:
                 context = self._chat_stack(run_id, task, context, ws, session.audit, cancel)
@@ -947,6 +967,7 @@ class Runner:
         self._resume_progress.pop(key, None)
         self.__dict__.setdefault("_resume_files", {}).pop(key, None)  # build 75
         self._task_passed, self._new_passes = frozenset(), False
+        self._task_completed = frozenset()
         self._carry = None
         self._desktop_carry = (False, False)
         self._extra_turns, self._goldfish_done = 0, False
@@ -1083,6 +1104,7 @@ class Runner:
 
     _new_passes = False  # build 75: the run that just ended had a check pass for the first time in this task
     _task_passed: frozenset = frozenset()
+    _task_completed: frozenset[str] = frozenset()
 
     # Read-only aliases of the growth constants (growth.workspace_content_map reads its own; setting these changes nothing).
     PROGRESS_FILES_MAX = growth.PROGRESS_FILES_MAX  # build 75 (item 156): at most this many task files are looked at per decision
@@ -1175,11 +1197,16 @@ class Runner:
         rec = app.chats.record
         chat_id = rec["id"] if rec else ""
         n = self._auto_resumes.get(chat_id, 0)
-        last_done, strikes = self._resume_progress.get(chat_id, (-1, 0))
+        best_done, strikes = self._resume_progress.get(chat_id, (-1, 0))
         moved = self._moved_since_last_resume(app, chat_id)  # build 75 (item 156): always called, so the baseline moves on
-        # No plan step finished since the last resume AND no project file changed AND no check newly passed: a strike.
-        strikes = strikes + 1 if done <= last_done and not moved else 0
-        self._resume_progress[chat_id] = (done, strikes)
+        # An edited plan can lose a tick and later regain it. Count a step only the first time
+        # it finishes in this task, even if it moves. Count-only plans use their high-water mark.
+        completed = {plan_key(s["text"]) for s in plan.get("steps") or ()
+                     if isinstance(s, dict) and s.get("done") and s.get("text")}
+        advanced = bool(completed - self._task_completed) if completed else done > best_done
+        self._task_completed |= completed
+        strikes = 0 if best_done < 0 or advanced or moved else strikes + 1
+        self._resume_progress[chat_id] = (max(done, best_done), strikes)
         if strikes >= self.MAX_NO_PROGRESS or n >= self.MAX_AUTO_RESUMES:
             if strikes >= self.MAX_NO_PROGRESS:
                 msg = (f"stopped: no plan step was finished and no project file changed in the last {strikes} resumes, "
@@ -1217,11 +1244,13 @@ class Runner:
     def _launch_resume(self, app, summary: dict, plan: dict, resume: dict) -> None:
         """Build 58: start the scheduled follow-up (`app.pending_resume` is already set, so `running` stayed true)."""
         task, why, n = resume["task"], resume["why"], resume["n"]
+        source = _Resume(str(summary.get("run") or ""), self._run_chat_id, list(plan.get("steps") or ()))
         app.bus.publish("agent", {"run": summary.get("run"), "kind": "warning", "data": {
             "message": f"resuming on its own (resume {n + 1}): {why}"}})
 
         def fail(text: str) -> None:
-            self._resuming = False
+            if getattr(app, "run_id", None) is not None or (getattr(app, "last_run", None) or {}).get("run", source.run) != source.run:
+                return  # another task already owns the window
             app.clear_pending_resume()
             app.bus.publish("agent", {"run": summary.get("run"), "kind": "warning", "data": {"message": text}})
             app.bus.publish("resume_failed", {"run": summary.get("run")})
@@ -1240,14 +1269,10 @@ class Runner:
                 fail("the automatic follow-up was canceled")
                 return
             try:
-                context = app.chats.context()
-                app.chats.begin(task)
-                self._resuming = True
-                self._resume_plan = list(plan.get("steps") or [])
                 # The same model the run used: without it the resume went to whatever model the window had selected
                 # (in the engine comparison a llama.cpp run resumed on Basalt, which had no graphics memory left).
                 self.start(task, model=str(summary.get("model") or "") or None, max_steps=self._last_max_steps,
-                           stream=self._last_stream, context=context, origin=getattr(self, "_last_origin", "remote_ui"),
+                           stream=self._last_stream, _resume=source, origin=getattr(self, "_last_origin", "remote_ui"),
                            request=getattr(self, "_user_request", "") or None)  # build 95: the checks judge the work against what the person asked
             except Exception as exc:
                 fail(f"could not resume on its own: {clean(exc)}")
