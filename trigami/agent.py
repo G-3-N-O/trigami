@@ -3251,7 +3251,7 @@ class Agent:
                 continue
             if tc.parse_error:
                 if tc.name == "shell":
-                    self._note_shell_attempt()
+                    self._note_shell_attempt(unjudged=True)
                 text = f"error: {tc.parse_error}. Call the tool again with valid arguments."
                 status, kind = "invalid", "bad_args"
             else:
@@ -3299,11 +3299,14 @@ class Agent:
         self._after_tool(hooks, step, tool, args, res.status, res.text, getattr(res, "kind", ""))
         return res
 
-    def _note_shell_attempt(self):
-        # Even a held command or a final suite check stays local. Neither gets a normal tool callback.
+    def _note_shell_attempt(self, unjudged: bool = False):
+        # Record that the run used the shell. A malformed shell call never reaches the clean-run check (no before_call /
+        # note_call), so it marks the run's export evidence incomplete: the run stays on this computer.
         wr = getattr(self, "wisdom_run", None)
         if wr is not None:
             wr.tools_used.add("shell")
+            if unjudged:
+                wr.evidence_incomplete = True
 
     def _timed_run(self, tool: str, args: object):
         """executor.run with its wall time added to the run's tool time."""
@@ -3469,7 +3472,7 @@ class Agent:
                 continue
             if tc.parse_error:
                 if tc.name == "shell":
-                    self._note_shell_attempt()
+                    self._note_shell_attempt(unjudged=True)
                 self._attempt("malformed")
                 results.append(f"Your call to {tc.name} could not be used: {tc.parse_error}.\n{textmode.FORMAT_HELP}")
                 continue

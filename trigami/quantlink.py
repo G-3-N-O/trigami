@@ -1,6 +1,6 @@
 """QuantLink sharing client (build 104). COLLECT ONLY in this release: Trigami can send scrubbed lessons to QuantLink; nothing is downloaded.
 
-What is shared: coding and file-task lessons that Wisdom rates worthwhile and that a run learned while it only used project file and bookkeeping tools
+What is shared: coding and file-task lessons that Wisdom rates worthwhile and that a run learned while it only used file, shell, code and test tools
 on this PC. Never: lessons from mail, Teams, SharePoint, OneDrive, web or document runs (any run flagged tainted or that read outside content),
 typed, imported or synced lessons, lessons with no known source run, skills, code, memory facts, chats. Every field is scrubbed on this PC
 (`quantlink_scrub`) and a lesson that is in doubt is dropped, not sent.
@@ -8,13 +8,13 @@ typed, imported or synced lessons, lessons with no known source run, skills, cod
 Consent lives in `<home>/quantlink.json` (NOT config.toml, which rejects unknown keys, and never synced between PCs):
     share           "on" | "off" | missing (missing = not decided = never send)
     notice_shown    epoch seconds when the installer page or the first-start line was shown (0 = never; nothing is sent before)
-    share_how       only a deliberate choice can enable uploads, including on upgrade
+    region_default  "on" | "off": what the region rule gave (UI text only)
     share_since     epoch seconds when sharing was last switched on; only lessons from runs that ENDED after this are ever sent, so switching
                     off and on again never sends a backlog
     install_id / install_key   random anonymous ids (never the license, e-mail or machine id)
     sent / dropped  lesson ids already sent / never to be sent (the queue is derived from Wisdom each time, minus these)
 
-Public API: consent_state, apply_installer_choice, needs_notice, mark_notice_shown, set_share, install_ids,
+Public API: consent_state, apply_installer_choice, needs_notice, mark_notice_shown, set_share, region_iso2, region_default_for, install_ids,
 eligible_lessons, share_pending_sync (review and exact batch delivery), sent, delete_sent. Nothing here raises into a caller that is running a task."""
 
 from __future__ import annotations
@@ -46,10 +46,15 @@ TIMEOUT = 15
 SOURCES_OK = ("retry", "review", "ladder")   # learned by a run (not typed, hinted, corrected, imported, built in or synced)
 KINDS_OK = ("ui", "tui")                       # runs a person started and typed (job, mcp, bot, schedule runs stay home)
 FILE_TOOLS = frozenset({"read_file", "write_file", "edit_file"})
-EXPORT_TOOLS = FILE_TOOLS | {"plan", "decide", "remember", "forget", "save_lesson"}
+# shell is allowed here: a run that called it is tainted (and so never exported) unless EVERY shell call passed the strict clean-run
+# check (wisdom_learn.shell_is_clean / call_is_clean), so the tool list alone never decides.
+EXPORT_TOOLS = FILE_TOOLS | {"shell", "plan", "decide", "remember", "forget", "save_lesson"}
 FINAL_REASONS = ("scrub",)                     # a server rejection that is never retried (its privacy scan); anything else ("shape", "too_big") is tried again, up to MAX_TRIES
 MAX_TRIES = 5                                  # ... up to this many times, then the lesson is let go
 CHECKED_BY = ("test", "retry")                 # verified_by values that mean a check passed (the user's own OK is not a check)
+
+# EU/EEA, UK and Switzerland (and the EU outermost regions and nearby territories, review L1): sharing starts OFF and needs an active yes. Unknown region is treated the same way.
+OFF_REGIONS = frozenset("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH RE GP MQ GF YT MF AX GI JE GG IM".split())
 
 _lock = threading.RLock()
 _flight = threading.Lock()          # one sender at a time
@@ -93,6 +98,33 @@ def _update(home, **kw) -> dict:
         return d
 
 
+# ---- region -----------------------------------------------------------------------------------------------------------------------
+def region_iso2() -> str:
+    """The two-letter country code Windows has for this user (GetUserGeoID + GetGeoInfoW), or "" when it cannot be read."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import ctypes
+        k = ctypes.windll.kernel32
+        geo = k.GetUserGeoID(16)  # GEOCLASS_NATION
+        if geo in (0, -1, 0xFFFFFFFF):
+            return ""
+        buf = ctypes.create_unicode_buffer(8)
+        if not k.GetGeoInfoW(geo, 4, buf, 8, 0):  # GEO_ISO2
+            return ""
+        return buf.value.strip().upper()
+    except Exception:
+        return ""
+
+
+def region_default_for(iso2: object) -> str:
+    """"on" or "off": the default for a region. EU/EEA, UK, Switzerland and an unknown region start off."""
+    code = str(iso2 or "").strip().upper()
+    if len(code) != 2 or not code.isalpha() or code in OFF_REGIONS:
+        return "off"
+    return "on"
+
+
 # ---- consent ----------------------------------------------------------------------------------------------------------------------
 def consent_state(home) -> dict:
     """A waiting installer file is applied first (so the first-start line never races the app-start hook). {"share": "on"|"off"|"", "decided", "notice_shown", "region_default", "share_since", "can_send"}. can_send is True only when sharing is on
@@ -109,12 +141,8 @@ def _view(home) -> dict:
         d = {}  # read-only display fails closed, writes must still report the problem
     share = d.get("share") if d.get("share") in ("on", "off") else ""
     shown = _num(d.get("notice_shown"))
-    since = _num(d.get("share_since"))
-    # Pre-opt-in installers could preselect Yes. Keep explicit refusals and in-app choices.
-    if share == "on" and (d.get("share_how") not in ("settings", "notice", "installer_opt_in") or not since):
-        share, shown, since = "", 0.0, 0.0
-    return {"share": share, "decided": bool(share), "notice_shown": shown, "region_default": "off",
-            "share_since": since, "can_send": share == "on" and shown > 0}
+    return {"share": share, "decided": bool(share), "notice_shown": shown, "region_default": d.get("region_default") if d.get("region_default") in ("on", "off") else "",
+            "share_since": _num(d.get("share_since")), "can_send": share == "on" and shown > 0}
 
 
 def _num(v: object) -> float:
@@ -126,17 +154,26 @@ def _num(v: object) -> float:
 
 
 def needs_notice(home) -> bool:
-    """Show first-start choices until a decision or a legacy acknowledgment exists."""
+    """True until the installer page or the first-start line has been shown once (the UI shows the line, then calls mark_notice_shown)."""
     return consent_state(home)["notice_shown"] <= 0
 
 
 def mark_notice_shown(home) -> dict:
-    """Compatibility with earlier desktop clients. Display never grants permission."""
+    """The first-start line was shown. Sets the time; when nothing was decided yet, the choice becomes the region default (off for EU/EEA, UK,
+    Switzerland and unknown regions; on elsewhere). Returns the consent state."""
     with _lock:
         d = _load(home)
+        now = time.time()
         if _num(d.get("notice_shown")) <= 0:
-            d["notice_shown"] = time.time()
-            _save(home, d)
+            d["notice_shown"] = now
+        if d.get("share") not in ("on", "off"):
+            default = region_default_for(region_iso2())
+            d["region_default"] = default
+            d["share"] = default
+            if default == "on":
+                d["share_since"] = now
+            d["share_how"] = "region"
+        _save(home, d)
     return consent_state(home)
 
 
@@ -147,9 +184,9 @@ def set_share(home, on: bool, how: str = "settings") -> dict:
     with _lock:
         d = _load(home)
         now = time.time()
-        was = _view(home)["share"]
+        was = d.get("share")
         d["share"] = "on" if on else "off"
-        d["share_how"] = "notice" if how == "notice" else "settings"
+        d["share_how"] = str(how)[:20]
         if on and was != "on":
             d["share_since"] = now
         if _num(d.get("notice_shown")) <= 0:
@@ -186,17 +223,16 @@ def apply_installer_choice(home) -> dict | None:
     shown = _num(doc.get("shown_at"))
     if shown <= 0 or shown > now + 60:
         shown = now
-    if doc["quantlink_share"] == "on" and doc.get("explicit_opt_in") is not True:
-        return _view(home)  # a legacy preselected installer value cannot enable uploads
+    region = str(doc.get("region") or "")[:2].upper()
     with _lock:
         d = _load(home)
-        decided = _view(home)["decided"]
+        decided = d.get("share") in ("on", "off")
         if doc["quantlink_share"] == "on" and decided and _num(d.get("notice_shown")) > 0:
             return _view(home)  # an installer "yes" never overrides a choice already made here; an installer "no" always does (below)
         if doc["quantlink_share"] == "off":
             global _gen
             _gen += 1  # stops a sender that is already running
-        d.update(share=doc["quantlink_share"], notice_shown=shown, share_how="installer_opt_in", region_default="off")
+        d.update(share=doc["quantlink_share"], notice_shown=shown, share_how="installer", region_default=region_default_for(region))
         if doc["quantlink_share"] == "on":
             d["share_since"] = shown
         _save(home, d)
@@ -218,7 +254,7 @@ def install_ids(home) -> tuple[str, str]:
 def eligible_lessons(home, *, since: float | None = None, exclude=()) -> list[dict]:
     """The Wisdom lessons that may be shared (before scrubbing), oldest first. The exact rule: verified and signed; learned by a run (source in
     SOURCES_OK, never typed, edited, imported, packed or synced; origin MAC valid); helped at least once OR a test or retry check passed; global
-    scope; the source run is KNOWN, started by a person (ui/tui), not tainted, read no outside content, and used only project file and bookkeeping
+    scope; the source run is KNOWN, started by a person (ui/tui), not tainted, read no outside content, and used only file, shell, code and test
     tools; and it ended after sharing was switched on. Anything unsure is left out. The rule itself is `select_eligible` (shared with the
     seed-export tool, so the two cannot drift apart)."""
     from . import wisdom as W
@@ -263,10 +299,8 @@ def select_eligible(c, *, since: float = 0, signatures=None, exclude=()) -> list
     for r in rows:
         x = W._to_dict(r)
         tools = set(str(x.get("_tools") or "").split(","))
-        if tools.isdisjoint(FILE_TOOLS) or not tools <= EXPORT_TOOLS:
-            continue
-        if (x.get("trigger") or {}).get("tool") == "shell":
-            continue  # an inconsistent or incomplete older run record stays local
+        if tools.isdisjoint(FILE_TOOLS | {"shell"}) or not tools <= EXPORT_TOOLS:
+            continue  # nothing but bookkeeping, or a tool that never leaves this PC; an unclean shell call tainted the run already
         if (x.get("trigger") or {}).get("help"):
             continue  # made with help from the web or a fallback model: not this PC's own work
         if int(x.get("helped") or 0) < 1 and str(x.get("verified_by") or "") not in CHECKED_BY:

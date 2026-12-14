@@ -6877,7 +6877,7 @@
   }
 
   /* ---- build 104: QuantLink sharing and PC sync (Settings > Wisdom and memory) and the one-time first-start line ---- */
-  var QL_NOTICE_TEXT = "Share scrubbed lessons from local file tasks with QuantLink? Shell runs stay private. Sharing is off until you choose Yes. You review each batch before sending.";
+  var QL_NOTICE_TEXT = "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You review each batch on this computer before it is sent. You can turn this off anytime in Settings.";
   var QL_COMING = "QuantLink lessons are coming to Pro; sharing now helps build the library.";
 
   function qlNoticeBar(on, st) {
@@ -6885,23 +6885,30 @@
     if (old && old.parentNode) old.parentNode.removeChild(old);
     if (!on) return;
     var bar = document.createElement("div"); bar.id = "ql-notice"; bar.className = "notice"; bar.setAttribute("role", "status");
-    var line = h("p", { text: QL_NOTICE_TEXT });
+    var shareOn = !!(st && st.share === "on");
+    var line = h("p", { text: shareOn ? QL_NOTICE_TEXT : "Help QuantLink grow? Trigami can share scrubbed solutions (no names, files or passwords). It is off until you say yes. You review each batch on this computer before it is sent. You can change this anytime in Settings." });
     var row = h("div", { cls: "row" });
     function choose(want) {
-      api("PUT", "/api/quantlink", { share: want }).then(function () { qlNoticeBar(false); if (!want) toast("Sharing is off"); else toast("Review lessons in Settings before sending."); })
+      api("PUT", "/api/quantlink", { share: want }).then(function () { qlNoticeBar(false); if (!want) toast("Sharing is off"); else toast("Thank you. Sharing is on. You review each batch in Settings before it is sent."); })
         .catch(function (e) { toast((e && e.message) || "That did not work", true); });
     }
-    row.appendChild(h("button", { type: "button", cls: "btn small primary", text: "Yes, share", on: { click: function () { choose(true); } } }));
-    row.appendChild(h("button", { type: "button", cls: "btn small", text: "No thanks", on: { click: function () { choose(false); } } }));
+    if (shareOn) {
+      row.appendChild(h("button", { type: "button", cls: "btn small", text: "Off", on: { click: function () { choose(false); } } }));
+      row.appendChild(h("button", { type: "button", cls: "btn small", text: "OK", on: { click: function () { qlNoticeBar(false); } } }));
+    } else {
+      row.appendChild(h("button", { type: "button", cls: "btn small primary", text: "Yes, share", on: { click: function () { choose(true); } } }));
+      row.appendChild(h("button", { type: "button", cls: "btn small", text: "No thanks", on: { click: function () { qlNoticeBar(false); } } }));
+    }
     bar.appendChild(line); bar.appendChild(row);
     var ref = document.getElementById("banner");
     if (ref && ref.parentNode) ref.parentNode.insertBefore(bar, ref); else document.body.insertBefore(bar, document.body.firstChild);
   }
-  /* Only an explicit choice records a decision. Remote screens cannot opt in. */
+  /* Once per copy: ask the server whether the line is due; showing it tells the server (it records that and sets the starting choice by
+     region), so nothing is shared before this has been on screen. A device that is not this computer gets a 403 and shows nothing. */
   function quantlinkNotice() {
     api("GET", "/api/quantlink").then(function (st) {
       if (!st || st.available !== true || st.needs_notice !== true) return;
-      qlNoticeBar(true, st);
+      return api("POST", "/api/quantlink/notice", {}).then(function (after) { qlNoticeBar(true, after || st); });
     }).catch(function () { /* not available here: no line */ });
   }
 
@@ -6910,7 +6917,7 @@
     sec.appendChild(h("h2", { text: "QuantLink" }));
     var sw = switchRow("Share my solutions with QuantLink", false, null, null);
     sw.control.setAttribute("data-nosave", "1");
-    var hint = h("p", { cls: "hint", text: "Optional sharing sends scrubbed lessons from local file tasks under a random install ID. Shell runs stay private. Review each batch below before sending. No automatic uploads." });
+    var hint = h("p", { cls: "hint", text: "Optional sharing sends scrubbed coding and file-task lessons under a random install ID. Runs that used the shell are shared only when every shell command passed a strict safety check. Review each batch below before sending. No automatic uploads." });
     var coming = h("p", { cls: "hint", text: QL_COMING });
     var err = h("p", { cls: "status-bad", attrs: { role: "alert" }, hidden: true });
     var sentBox = h("details", { cls: "more" }, h("summary", { text: "What was sent" }));

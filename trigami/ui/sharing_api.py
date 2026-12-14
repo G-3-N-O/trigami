@@ -5,7 +5,8 @@ Logic lives in trigami/quantlink.py and trigami/pcsync.py (both import-guarded h
 QuantLink sharing (Free and Pro; collect-only in this release)
   GET    /api/quantlink          {available, share: "on"|"off"|null, needs_notice, region_default, count, sent: [...], coming}
   PUT    /api/quantlink          {share: bool}: the Settings switch / "Stop sharing" (turning it off drops anything queued)
-  POST   /api/quantlink/notice   compatibility acknowledgment only, never grants consent
+  POST   /api/quantlink/notice   the one-time first-start line was shown: records that, and sets the starting choice (on, or off where the
+                                 region rule says off) when nothing was decided yet. Nothing is sent before this has been called once.
   POST   /api/quantlink/review   preview scrubbed lessons or confirm a matching digest and selected indices
   POST   /api/quantlink/delete   "Delete what I sent": asks the server to remove this install's submissions
 PC sync (Pro)
@@ -73,7 +74,14 @@ def _state(app) -> dict:
         sent = list(q.sent(app.home) or [])
     except Exception:
         sent = []
-    return {"available": True, "share": share, "needs_notice": needs, "region_default": "off",
+    region = st.get("quantlink_region_default", st.get("region_default"))
+    if region not in ("on", "off"):
+        # Not decided yet (no installer page): the region rule says what the first-start line offers.
+        try:
+            region = q.region_default_for(q.region_iso2())
+        except Exception:
+            region = "off"
+    return {"available": True, "share": share, "needs_notice": needs, "region_default": "on" if region == "on" else "off",
             "count": len(sent), "sent": [_clip(x) for x in sent[:SENT_LIMIT]], "coming": COMING}
 
 
@@ -97,7 +105,8 @@ def put_quantlink(app, req):
     want = _body(req).get("share")
     if not isinstance(want, bool):
         raise ApiError(400, "share must be true or false")
-    # Only the explicit choice may grant permission.
+    # set_share records that the person has seen the choice (so a later start does not show the line again). mark_notice_shown is NOT called first:
+    # for an undecided person outside the EU it would briefly save share=on, which a sender thread could read (review L2).
     try:
         q.set_share(app.home, want, "settings")
     except (OSError, ValueError):
@@ -110,6 +119,8 @@ def post_notice(app, req):
     q = _ql()
     if q is None:
         return 200, _state(app)
+    # First start without the installer page: mark_notice_shown applies the region rule when nothing was decided yet
+    # (on elsewhere; off for EU/EEA, UK, Switzerland and unknown regions, where the line offers an active yes).
     q.mark_notice_shown(app.home)
     return 200, _state(app)
 

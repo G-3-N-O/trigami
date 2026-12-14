@@ -29,9 +29,11 @@ def fake_quantlink(share=None, shown=False, region="off", sent=None):
     m.calls = []
     m.consent_state = lambda home: {"quantlink_share": st["share"], "quantlink_region_default": region}
     m.needs_notice = lambda home: not st["shown"]
-    def mark(home):
+    def mark(home):  # like trigami.quantlink: an undecided choice becomes the region default
         m.calls.append("shown")
         st.update(shown=True)
+        if st["share"] not in ("on", "off"):
+            st["share"] = region
     m.mark_notice_shown = mark
     m.set_share = lambda home, on, how: (m.calls.append(("share", on, how)), st.update(share="on" if on else "off"))
     m.sent = lambda home: list(sent or [])
@@ -49,16 +51,16 @@ class QuantLinkRoutes(unittest.TestCase):
         q.start()
         self.addCleanup(q.stop)
 
-    def test_notice_never_enables_sharing(self):
+    def test_notice_sets_starting_choice_on_and_marks_shown(self):
         m = fake_quantlink(region="on"); self.patch(m)
         code, out = sharing_api.post_notice(App, Req({}))
-        self.assertEqual((code, out["share"], out["needs_notice"]), (200, None, False))
+        self.assertEqual((code, out["share"], out["needs_notice"]), (200, "on", False))
         self.assertEqual(m.calls, ["shown"])
 
-    def test_notice_leaves_undecided_off(self):
+    def test_notice_in_eu_leaves_it_off(self):
         m = fake_quantlink(region="off"); self.patch(m)
         _, out = sharing_api.post_notice(App, Req({}))
-        self.assertIsNone(out["share"])
+        self.assertEqual(out["share"], "off")
 
     def test_notice_keeps_an_earlier_choice(self):
         m = fake_quantlink(share="off", region="on"); self.patch(m)
@@ -85,6 +87,29 @@ class QuantLinkRoutes(unittest.TestCase):
         m = fake_quantlink(share=None, region="on"); self.patch(m)
         sharing_api.put_quantlink(App, Req({"share": False}))
         self.assertEqual(m.calls, [("share", False, "settings")])
+
+    def test_the_off_region_list_is_the_same_in_the_app_and_the_installer(self):
+        """Review L1: the EU outermost regions and nearby territories start off, in both lists."""
+        import re
+        from pathlib import Path
+        from trigami import quantlink as Q
+        iss = (Path(__file__).resolve().parent.parent / "packaging" / "trigami.iss").read_text(encoding="utf-8")
+        listed = set(re.search(r"'(\|AT\|[A-Z|]+\|)'", iss).group(1).strip("|").split("|"))
+        self.assertEqual(listed, set(Q.OFF_REGIONS))
+        for code in "RE GP MQ GF YT MF AX GI JE GG IM".split():
+            self.assertEqual(Q.region_default_for(code), "off", code)
+
+    def test_region_default_on_outside_the_off_regions_and_off_when_unknown(self):
+        from trigami import quantlink as Q
+        for code in ("US", "CA", "JP", "AU", "BR", "us"):
+            self.assertEqual(Q.region_default_for(code), "on", code)
+        for code in ("DE", "FR", "GB", "CH", "NO", "", None, "X", "123", "USA"):
+            self.assertEqual(Q.region_default_for(code), "off", code)
+
+    def test_state_reports_the_region_default_when_nothing_was_decided(self):
+        m = fake_quantlink(region="on"); m.region_iso2 = lambda: "US"; m.region_default_for = lambda c: "on"; self.patch(m)
+        _, out = sharing_api.get_quantlink(App, Req())
+        self.assertEqual(out["region_default"], "on")
 
     def test_sent_list_is_clipped_and_newest_first(self):
         rows = [{"problem": "p%d" % i, "fix": "x" * 5000} for i in range(80)]
@@ -216,16 +241,21 @@ class Wiring(unittest.TestCase):
 
     def test_installer_page(self):
         s = (ROOT / "packaging" / "trigami.iss").read_text(encoding="utf-8")
-        self.assertIn("QuantLinkPage.Values[0] := False", s)
-        self.assertIn('"explicit_opt_in": true', s)
+        self.assertIn("Help QuantLink grow: share scrubbed solutions with Trigami (no names, files or passwords). You can turn this off anytime in Settings.", s)
+        self.assertIn("GetUserGeoID", s)
+        self.assertIn("GetGeoInfoW", s)
         self.assertIn("installer-choices.json", s)
-        self.assertIn("if WizardSilent then Exit;", s)
+        self.assertRegex(s, r"if WizardSilent then Exit;")
+        self.assertIn("not RegionDefaultsOff(RegionCode)", s)   # ticked unless the region rule says off
+        eu = re.search(r"'\|AT\|[^']*'", s).group(0)
+        for code in "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH".split():
+            self.assertIn("|" + code + "|", eu)
 
     def test_ui_text_and_help_pages(self):
         js = (ROOT / "trigami/ui/static/app.js").read_text(encoding="utf-8")
         for t in ("Share my solutions with QuantLink", "Delete what I sent", "Stop sharing", "What was sent",
                   "QuantLink lessons are coming to Pro; sharing now helps build the library.",
-                  "Sharing is off until you choose Yes."):
+                  "Help QuantLink grow: Trigami shares scrubbed solutions (no names, files or passwords). You review each batch on this computer before it is sent. You can turn this off anytime in Settings."):
             self.assertIn(t, js)
         slugs = {e["slug"] for e in json.loads((ROOT / "trigami/ui/help/index.json").read_text(encoding="utf-8"))}
         for slug in ("quantlink", "pc-sync"):

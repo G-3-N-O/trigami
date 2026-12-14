@@ -2,6 +2,16 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.3 build 109 (2026-12-14)
+
+### Why
+Put lesson sharing back the way it worked in 2.0.1, keeping the review step added in 2.0.2.
+
+### Changes
+- **Region-based default restored.** Sharing starts on for new installations outside the EU/EEA, the UK and Switzerland, and off there and in unknown regions. The installer shows the choice again.
+- **Review stays.** Scrubbed lessons are still reviewed on the host computer before they are sent.
+- **Clean shell runs can be shared again.** A task that used the shell counts only when every command passed the strict check from 2.0.1. A shell call that could not be read keeps the task private.
+
 ## 2.0.2 build 108 (2026-12-14)
 
 ### Why
