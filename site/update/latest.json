@@ -1,10 +1,10 @@
 {
-  "build": "108",
+  "build": "109",
   "date": "2026-12-14",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.0.2\n\nFollow your work live, answer simple questions from your phone, and lesson sharing now starts off.\n\nWatching and answering\n- The browser dashboard shows the work as it happens: the current step, elapsed time, speed, how full the model's context is, and recent actions.\n- If the connection drops, reconnecting brings back the reply in progress. Past chats stay separate from the task that is running.\n- Ordinary file questions, such as whether to overwrite a file, can now be answered from another signed-in device on your network, such as your phone. Reviewing shared lessons and Braveheart still have to be done on the computer that runs Trigami.\n\nLessons you share (QuantLink)\n- Sharing now starts off on every new installation, everywhere. To share, tick the box in the installer or turn it on in Settings > Wisdom and memory > QuantLink.\n- Before anything is sent, you review the scrubbed lessons on the computer that runs Trigami.\n- Lessons from runs that used the shell, or whose evidence is incomplete, stay on your computer.\n\nOther improvements\n- Run summaries now tell real file changes apart from checks that only read files.\n- Picking which lessons to use is much faster when you have thousands of them.\n- A late account refresh no longer replaces newer license details.\n\nYour Braveheart settings and the restricted shell are unchanged.\n",
-  "sha256": "b98ecb95bd6d2464032f7eb7ed9700eaebbb50e0c13a331e81fbba4c952d6e29",
-  "size": 83534096,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.0.2.exe",
-  "version": "2.0.2"
+  "notes": "New in Trigami 2.0.3\n\nLesson sharing goes back to how it worked in 2.0.1, with the review step from 2.0.2 kept.\n\nLessons you share (QuantLink)\n- Sharing starts on again for new installations outside the EU/EEA, the UK and Switzerland. There, and wherever Trigami cannot tell your region, it starts off and asks for a clear yes. The installer shows the choice, and you can change it anytime in Settings > Wisdom and memory > QuantLink.\n- You still review the scrubbed lessons on the computer that runs Trigami before anything is sent.\n- A task that used the shell can be shared again, but only when every command it ran passed the strict check from 2.0.1. A shell call Trigami could not read keeps the task on your computer.\n\nEverything else works as in 2.0.2, including the live dashboard and answering file questions from your phone. Your Braveheart settings and the restricted shell are unchanged.\n",
+  "sha256": "f88d0bb814bbdb5cf42e429dc6bae8d52f283ff4da7acf9111a194de7caafb2a",
+  "size": 83541408,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.0.3.exe",
+  "version": "2.0.3"
 }
