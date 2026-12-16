@@ -462,5 +462,19 @@ FINISH_TICK = " Mark the remaining wrap-up plan step done first, then answer."
 BATCH_HELP = (' You may add up to 3 more calls to run right after it, in order, by putting them in an "also" list: '
               '{"tool": "write_file", "args": {...}, "also": [{"tool": "shell", "args": {"command": "..."}}]}. '
               "The list stops at the first call that fails. Use it to write a file and run it in one reply.")
+JSON_PLAN_HELP = (
+    "For one focused change, work directly and verify it. For multiple milestones or a requested checklist, "
+    "use plan first. Mark completed steps together in order after seeing evidence "
+    '(e.g. plan action="done", steps="1,2"). Report after the work is done. '
+    "Use the supplied test command. Run the full suite once after changes and again only after a fix. "
+    "Do not repeat a successful check on unchanged code."
+)
+BATCH_READ_HELP = (
+    ' Combine independent reads of known files in ONE reply, e.g. '
+    '{"tool":"read_file","args":{"path":"a.txt"},"also":[{"tool":"read_file","args":{"path":"b.txt"}}]}. '
+    'You may add up to 3 calls in "also". They run in order and stop at the first failure. '
+    'Include the requested test command or readback immediately after the edit in the same reply when known. '
+    'Wait for results before acting on them or claiming success.'
+)
 BATCH_NATIVE = (" You may call several tools in one reply when the calls do not depend on what an earlier one prints "
                 "(for example write a file and then run it). They run in order and stop at the first failure.")

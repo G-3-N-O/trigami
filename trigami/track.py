@@ -510,12 +510,30 @@ def context_event(used: int, cfg: TrackConfig) -> dict:
             "context_window": cfg.context_window, "compact_at": cfg.compact_at}
 
 
-def estimate_tokens(messages: list[dict]) -> int:
+def message_json(message: dict, previous: dict | None = None, current: dict | None = None) -> str:
+    """Reuse only an exact, ordered snapshot of a flat text message from this agent's last request.
+
+    Messages can be edited in place. Never key by object identity or cache mutable
+    nested values (tool calls, images). The serialized form also drives prefix diagnostics.
+    """
+    if (previous is not None or current is not None) and type(message) is dict and len(message) == 2:
+        if all(type(k) is str and type(v) is str for k, v in message.items()):
+            key = tuple(message.items())
+            encoded = previous.get(key) if previous else None
+            if encoded is None:
+                encoded = json.dumps(message, default=str)
+            if current is not None:
+                current[key] = encoded
+            return encoded
+    return json.dumps(message, default=str)
+
+
+def estimate_tokens(messages: list[dict], *, previous: dict | None = None) -> int:
     """Rough size when the provider reports no usage: characters / 4."""
     total = 0
     for m in messages:
         try:
-            total += len(json.dumps(m, default=str))
+            total += len(message_json(m, previous))
         except (TypeError, ValueError):
             total += len(str(m))
     return tkn.floor(total)

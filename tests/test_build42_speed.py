@@ -248,6 +248,52 @@ class BatchRunTests(GateCase):
         self.assertTrue(sent[1:], "constrained output stayed on after the batch schema was refused")
         self.assertFalse(agent._schema_refused)
 
+    def test_always_json_instructions_and_retry_agree(self):
+        prov = TextProvider('{"tool":"no_such_tool","args":{}}', '{"final":"done"}')
+        prov.schema_ok = True
+        agent = self.text_agent(prov, constrain_always=True)
+        self.assertEqual(agent.run("t").status, "done")
+        system = prov.calls[0][0][0]["content"]
+        self.assertIn(textmode.CONSTRAINED_HELP, system)
+        self.assertIn(textmode.runcard.CARD_HELP, system)
+        self.assertIn(speed.BATCH_READ_HELP, system)
+        self.assertIn(speed.JSON_PLAN_HELP, system)
+        self.assertNotIn(speed.PLAN_HELP, system)
+        self.assertNotIn(textmode.FORMAT_HELP, system)
+        retry = self.user_messages(prov, 1)
+        self.assertIn(textmode.CONSTRAINED_HELP, retry)
+        self.assertNotIn(textmode.FORMAT_HELP, retry)
+
+    def test_plain_schema_fallback_does_not_advertise_or_run_follow_ups(self):
+        also = [{"tool": "write_file", "args": {"path": "extra.txt", "content": "no"}}]
+        prov = TextProvider(block("read_file", {"path": "a.txt"}, also), "done", refuse_batch_schema=True)
+        prov.schema_ok = True
+        self.text_agent(prov, constrain_always=True).run("t")
+        system = prov.calls[0][0][0]["content"]
+        self.assertIn(textmode.CONSTRAINED_HELP, system)
+        self.assertNotIn('"also"', system)
+        self.assertFalse((self.root / "extra.txt").exists())
+        self.assertIn("only the first call was run", self.user_messages(prov, 1))
+
+    def test_schema_refusal_restores_fenced_format_and_keeps_the_task(self):
+        class Reject(TextProvider):
+            def chat(self, messages, tools, **kwargs):
+                if kwargs.get("schema") is not None:
+                    raise ProviderError("HTTP 400: the json schema could not be converted to a grammar")
+                return super().chat(messages, tools, **kwargs)
+
+        prov = Reject("done")
+        prov.schema_ok = True
+        agent = self.text_agent(prov, constrain_always=True)
+        agent.project_instructions = "Keep project conventions."
+        self.assertEqual(agent.run("the original request").status, "done")
+        messages = prov.calls[0][0]
+        system = messages[0]["content"]
+        self.assertIn(textmode.FORMAT_HELP, system)
+        self.assertNotIn(textmode.CONSTRAINED_HELP, system)
+        self.assertIn(agent.project_instructions, system)
+        self.assertIn("the original request", messages[1]["content"])
+
     def test_native_reply_stops_at_the_first_failure_and_pairs_every_id(self):
         prov = ScriptProvider(AssistantTurn(tool_calls=[ToolCall("n1", "read_file", {"path": "missing.txt"}),
                                                         ToolCall("n2", "write_file", {"path": "late.txt", "content": "1"})]), say("ok"))

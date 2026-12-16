@@ -24,6 +24,34 @@ RESULT = {"mode": "native", "native_rate": 1.0, "text_rate": 0.0, "constrained_r
 
 
 class ParserTests(StubBase):
+    def test_duplicate_arguments_do_not_run_and_missing_tool_is_not_an_answer(self):
+        for text in ('{"tool":"read_file","args":{"path":"a","path":"b"}}',
+                     '{"tool":"read_file","tool":"read_file","args":{"path":"a"}}',
+                     '{"final":"a","final":"b"}', '{"args":{}}', '{"also":[]}'):
+            with self.subTest(text=text):
+                parsed = self.parse(text, constrained=True)
+                self.assertEqual(parsed.kind, "malformed")
+                self.assertFalse(parsed.is_call)
+                self.assertTrue(parsed.error)
+
+    def test_constrained_answer_must_be_complete_and_unambiguous(self):
+        call = '{"tool":"read_file","args":{"path":"a.txt"}}'
+        for text in ('{"final":"cut off', '{"final":42}', '{"final":"  "}',
+                     '{"final":"done",' + call[1:], call[:-1] + ',"final":"done"}',
+                     '{"final":' + call + '}', call + call, call + '{"final":"done"}'):
+            with self.subTest(text=text):
+                parsed = self.parse(text, constrained=True)
+                self.assertEqual(parsed.kind, "malformed")
+                self.assertTrue(parsed.error)
+                self.assertFalse(parsed.is_call)
+                self.assertFalse(parsed.final)
+
+    def test_complete_constrained_answer_with_examples_is_data(self):
+        example = 'Example: ```json\n{"tool":"read_file","args":{"path":"a.txt"}}\n```'
+        answer = json.dumps({"final": example})
+        self.assertEqual(self.parse(answer, constrained=True), textmode.Parsed(final=example))
+        self.assertEqual(self.parse('{"final":42}'), textmode.Parsed())
+
     def parse(self, text, **kw):
         return textmode.parse(text, self.toolbox(), **kw)
 

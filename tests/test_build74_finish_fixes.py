@@ -193,7 +193,60 @@ class SpeedTests(unittest.TestCase):
         self.assertEqual(len(passed), min(150, fc.T.FINISH_MENU_ITEMS))
 
 
+class MenuEvidenceTests(unittest.TestCase):
+    @staticmethod
+    def passing(cmd="python -m pytest -q", **extra):
+        return dict(command=cmd, tool="shell", code=0, failed=False, call=2, summary="1 passed", text="1 passed", **extra)
+
+    def test_old_command_cannot_certify_a_rewritten_test_even_by_command_id(self):
+        for current, earlier, last_test in [([self.passing()], [], 3),
+                                             ([], [self.passing(prior=True, pre_write=True)], 0),
+                                             ([], [self.passing(prior=True)], 1)]:
+            with self.subTest(current=current, earlier=earlier):
+                gate = mock.Mock(written=(), shells=current, prior_shells=earlier, last_test_write=last_test)
+                menu = fc.build_menu(gate, None, [])
+                reqs = fc.parse_reply("R1 | run the new tests | E1")
+                fc.verify(reqs, menu, "")
+                self.assertFalse(reqs[0].verified)
+                self.assertIn("before test change", menu.lines[0])
+
+    def test_later_test_pass_and_unrelated_commands_remain_usable(self):
+        gate = mock.Mock(written=(), shells=[self.passing(), self.passing("python app.py")], prior_shells=[], last_test_write=1)
+        gate.shells[1].update(summary="", call=1)
+        menu = fc.build_menu(gate, None, [])
+        self.assertTrue(menu.items["E1"].ok)
+        self.assertTrue(menu.items["E2"].ok)
+
+    def test_a_filtered_pass_is_not_a_whole_file_pass(self):
+        for target in ("tests/test_app.py::test_one", "tests/other_test_app.py", "other/test_app.py",
+                       "tests/test_app.py -k=one", "tests/test_app.py --deselect=tests/test_app.py::test_two"):
+            with self.subTest(target=target):
+                row = self.passing("pytest " + target)
+                self.assertFalse(fc._runs_name(row, "test_two", "tests/test_app.py", 0))
+        self.assertTrue(fc._runs_name(self.passing("pytest ./tests/test_app.py"), "test_two", "tests/test_app.py", 0))
+        row = self.passing("pytest tests/test_app.py::test_one")
+        row["text"] = "tests/test_app.py::test_one PASSED"
+        self.assertTrue(fc._runs_name(row, "test_one", "tests/test_app.py", 0))
+
+
 class StaleEvidenceTests(FcCase):
+    def test_fix_round_respects_project_limits_and_keeps_missing_evidence_visible(self):
+        model = FcModel(self.code_run() + [say("Done."), say("The tax remains unverified.")],
+                        ["R1 | apply ten percent tax | none", "R1 | apply ten percent tax | none"])
+        agent = self.build(model, shell=lambda c: PYTEST_OK.format(names=NAMES_OK, n=1))
+        result = agent.run("Add a total function and apply a tax of ten percent")
+        follow = next(m["content"] for m in result.messages if "Finish check: a check" in (m.get("content") or ""))
+        self.assertIn("Keep the original file and command limits", follow)
+        self.assertIn("Keep diagnostics and self-tests out of the deliverable", follow)
+        self.assertIn("Fix actual defects and retest", follow)
+        self.assertIn("remains unverified", follow)
+        self.assertIn("List coverage gaps in not_verified", follow)
+        self.assertIn("never optional extra tests", follow)
+        self.assertIn("If a required check is blocked, say so", follow)
+        self.assertIn("Do not ask the user to work around a refusal", follow)
+        self.assertFalse(self.fc_events()[0]["requirements"][0]["verified"])
+        self.assertEqual(len(model.fc_calls), 2)
+
     def run_round(self, rerun):
         # R1 has a passing test; R2 has none, so a round opens; in the round the test file is rewritten and maybe not run again.
         steps = [call("write_file", path="tests/test_app.py", content=VALUE_TEST.replace("== 6", "== 7"))]

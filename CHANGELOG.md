@@ -2,6 +2,17 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.5 build 111 (2026-12-15)
+
+### Why
+Spend fewer steps on small coding tasks and give a clearer account of what the tests covered.
+
+### Changes
+- Group independent reads in supported text mode and reuse unchanged messages when estimating context size.
+- Reject incomplete or ambiguous text-mode tool requests before taking action.
+- Keep verification code separate from requested changes. Check that test results apply to the current files and the intended tests.
+- Keep verification gaps visible and ask for help when the user needs to take action.
+
 ## 2.0.4 build 110 (2026-12-14)
 
 ### Why

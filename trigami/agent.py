@@ -38,7 +38,7 @@ from .replyguard import REPLY_CAP_TOKENS, RETRY_CAP_FACTOR, ReplyGuard
 from .track import (
     DEFAULT_COMPACT_AT, DEFAULT_KEEP_TURNS, DEFAULT_REPEAT_WINDOW, DEFAULT_STALL_STEPS,
     STATUS_BUDGET, STATUS_STALL, SUMMARY_LABEL, CompactionCtx, Hook, HookList, ModelCallCtx, ToolCallCtx, TrackConfig, Tracker,
-    AnchorLog, compact_messages, compactable, context_event, estimate_tokens, fresh_start, make_summarizer, signature,
+    AnchorLog, compact_messages, compactable, context_event, estimate_tokens, fresh_start, make_summarizer, message_json, signature,
 )
 
 CHARS_PER_TOKEN = tkn.CONSERVATIVE  # conservative: JSON, code and non-English text run denser than 4 chars/token
@@ -273,6 +273,14 @@ PROJECT_INSTRUCTIONS_LABEL = (
 )
 
 
+@dataclass
+class _RequestSnapshot:
+    messages: list[str]
+    tools: str
+    stored: int
+    encoded: dict
+
+
 class Agent:
     overrides = None  # build 55: set by make_agent when tuning.json is usable (a class default keeps bare test agents working)
     tool_groups = True  # 2.0.0: leave out the optional tool groups a run does not need (toolgroups.py); False sends every tool
@@ -378,7 +386,7 @@ class Agent:
         def _emit_with_parts(kind: str, data: dict, _inner=inner_emit) -> None:
             if kind == "context_pct" and isinstance(data, dict) and self._ctx_messages:
                 try:
-                    sizes = context_parts.raw_sizes(self._ctx_messages, self._ctx_tools, self._ctx_notes_chars, textmode.FORMAT_HELP)
+                    sizes = context_parts.raw_sizes(self._ctx_messages, self._ctx_tools, self._ctx_notes_chars, self._text_format())
                     data = dict(data, parts=context_parts.context_parts(
                         int(data.get("used") or 0), int(data.get("window") or 0), int(data.get("compact_at") or 0), sizes),
                         can_compact=compactable(self._ctx_messages, self.track_cfg.keep_turns))
@@ -436,7 +444,7 @@ class Agent:
         self._charge = 0  # budget steps used by ladder rungs, applied by the loop
         self._switch = False
         self._last_sig: str | None = None
-        self._prev_request: tuple | None = None
+        self._prev_request: _RequestSnapshot | None = None
         self.cache_stats: dict = {}
         self._cancel = threading.Event()  # set from another thread; checked before each model call
         # Stream the reply when the provider can (it then sends `delta` events as text arrives).
@@ -1030,7 +1038,7 @@ class Agent:
                         return AgentResult("context_overflow", msg, step - 1, messages)
             kwargs = {}
             self._sent_schema = False
-            if self.tool_mode == "text" and getattr(self.provider, "schema_ok", False) and not self._schema_refused and (
+            if self.tool_mode == "text" and self._schema_available() and (
                     self.constrain_always or self._constrain_next):
                 self._sent_batch = self._batch_on()
                 kwargs["schema"] = textmode.call_schema(toolbox, batch=self._sent_batch)
@@ -1118,6 +1126,8 @@ class Agent:
                 if self._sent_schema and self._sent_batch and _SCHEMA_REFUSED.search(str(exc)):
                     # Build 42: the schema with the follow-up list was the new part. Drop only that, keep constrained output.
                     self._batch_refused = True
+                    system, tools = self._mode_setup()
+                    messages[0] = {**messages[0], "content": system}
                     self._charge = -1
                     self._emit("warning", {"message": BATCH_FALLBACK_WARNING})
                     continue
@@ -1125,6 +1135,8 @@ class Agent:
                     # The server would not take the output schema: go on without it for the rest of this session (the
                     # replies are then read the ordinary way) and ask again at no step cost.
                     self._schema_refused = True
+                    system, tools = self._mode_setup()
+                    messages[0] = {**messages[0], "content": system}
                     self._charge = -1
                     self._emit("warning", {"message": "the model server refused the tool-call schema; going on without it"})
                     continue
@@ -1189,7 +1201,7 @@ class Agent:
                 continue
             prompt_tokens = turn.prompt_tokens or None  # 0 means no usage was reported
             if prompt_tokens:
-                raw = self._raw_estimate(payload, tools)
+                raw = self._raw_estimate(payload, tools, self._prev_request)
                 if raw > 0:  # remember the worst under-estimate; the pre-send check scales by it
                     self._ratio = min(MAX_RATIO, max(self._ratio, prompt_tokens / raw))
             self._timing_event(turn, step, t_done - t_call, (first_tok[0] - t_call) if first_tok else None)
@@ -2530,6 +2542,12 @@ class Agent:
         self._finish_nudged = True
         self._nudges.append(speed.FINISH_NUDGE + (speed.FINISH_TICK if left else ""))
 
+    def _schema_available(self) -> bool:
+        return bool(getattr(self.provider, "schema_ok", False)) and not self._schema_refused
+
+    def _text_format(self) -> str:
+        return textmode.CONSTRAINED_HELP if self.constrain_always and self._schema_available() else textmode.FORMAT_HELP
+
     def _batch_on(self) -> bool:
         return bool(self.batch) and not self._batch_refused
 
@@ -2571,11 +2589,10 @@ class Agent:
                 NATIVE_SAFETY + ov.section("plan_help", NATIVE_PLAN_HELP) + " " + ov.section("finish_help", NATIVE_FINISH_HELP))
             system, tools = body + (speed.BATCH_NATIVE if self.batch else ""), shown.schemas()
         else:
-            system, tools = textmode.system_prompt(shown), None
-            if self.batch:
-                system += speed.BATCH_HELP
-            if self.constrain_always and getattr(self.provider, "schema_ok", False) and not self._schema_refused:
-                system += "\n" + textmode.CONSTRAINED_HELP
+            constrained = self.constrain_always and self._schema_available()
+            system, tools = textmode.system_prompt(shown, constrained=constrained), None
+            if self._batch_on():
+                system += speed.BATCH_READ_HELP if constrained and "read_file" in shown.specs else speed.BATCH_HELP
         window = getattr(getattr(self, "track_cfg", None), "context_window", None) or 0
         if not (0 < window <= TINY_WINDOW):  # build 99: always present (a tuning.json cannot drop it); a 4k to 8k window carries no extras
             system += " " + speed.MEASURE_HELP
@@ -2857,12 +2874,15 @@ class Agent:
         trailing anchor). Reprocessed = history messages that were in the last request
         but no longer match it: in text mode the anchor is merged into the last user
         message, so that message differs every step and is prefilled again."""
-        ser = [json.dumps(m, default=str) for m in payload]
+        prev = self._prev_request
+        previous = prev.encoded if prev else None
+        current = {}
+        ser = [message_json(m, previous, current) for m in payload]
         tool_ser = json.dumps(tools, default=str)
-        prev, self._prev_request = self._prev_request, (ser, tool_ser, stored)
+        self._prev_request = _RequestSnapshot(ser, tool_ser, stored, current)
         if prev is None:
             return
-        pser, ptools, pstored = prev
+        pser, ptools, pstored = prev.messages, prev.tools, prev.stored
         common = 0
         if tool_ser == ptools:
             while common < min(len(ser), len(pser)) and ser[common] == pser[common]:
@@ -2933,11 +2953,12 @@ class Agent:
         """Conservative size of the whole request: messages plus tool schemas at about 3
         characters per token (JSON and code run denser than prose), with a 10% margin,
         scaled up by the worst ratio of reported to estimated tokens seen so far."""
-        return int(self._raw_estimate(payload, tools) * 1.1 * max(1.0, self._ratio))
+        return int(self._raw_estimate(payload, tools, self._prev_request) * 1.1 * max(1.0, self._ratio))
 
     @staticmethod
-    def _raw_estimate(payload: list[dict], tools: list[dict] | None) -> float:
-        chars = tkn.chars_for(estimate_tokens(payload))  # whole rough tokens (floored) on purpose: keeps the trim cut points steady (build 86)
+    def _raw_estimate(payload: list[dict], tools: list[dict] | None, request: _RequestSnapshot | None = None) -> float:
+        tokens = estimate_tokens(payload, previous=request.encoded if request else None)
+        chars = tkn.chars_for(tokens)  # whole rough tokens (floored) on purpose: keeps the trim cut points steady (build 86)
         if tools:
             chars += len(json.dumps(tools, default=str))
         return tkn.estimate(chars, CHARS_PER_TOKEN)
@@ -3496,7 +3517,7 @@ class Agent:
                 if tc.name == "shell":
                     self._note_shell_attempt(unjudged=True)
                 self._attempt("malformed")
-                results.append(f"Your call to {tc.name} could not be used: {tc.parse_error}.\n{textmode.FORMAT_HELP}")
+                results.append(f"Your call to {tc.name} could not be used: {tc.parse_error}.\n{self._text_format()}")
                 continue
             res = self._run_text_call(hooks, step, tc.name, tc.arguments)
             results.append(self._result_message(tc.name, res.text))
@@ -3518,7 +3539,7 @@ class Agent:
             messages.append({"role": "assistant", "content": turn.text})
             messages.append({
                 "role": "user",
-                "content": f"Your tool call could not be used: {parsed.error}.\n{textmode.FORMAT_HELP}",
+                "content": f"Your tool call could not be used: {parsed.error}.\n{self._text_format()}",
             })
             self._emit("retry", {"reason": parsed.error})
             return "bad"
@@ -3529,7 +3550,7 @@ class Agent:
         res = self._run_text_call(hooks, step, parsed.tool, parsed.args)
         results = [self._result_message(parsed.tool, res.text)]
         if parsed.more or parsed.more_error:
-            if not self.batch:
+            if not self._batch_on():
                 results.append("Harness note: follow-up calls are not used here; only the first call was run. Send one call per reply.")
             elif not self._call_failed(res):
                 results += self._run_follow_ups(hooks, step, parsed)

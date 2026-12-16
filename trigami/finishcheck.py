@@ -400,20 +400,22 @@ def _runs_name(rec: dict, name: str, file_rel: str, last_test_write: int, lines:
     if not (summary and summary_passes(summary)):
         return False
     cmd = str(rec.get("command") or "")
-    if re.search(r"(?:^|\s)-k\b|\s--?(?:deselect|ignore)\b", cmd):
+    selectors = re.sub(r"\s-m\s+(?:pytest|unittest)\b", " ", cmd, count=1)
+    if "::" in cmd or re.search(r"(?:^|\s)(?:-[km]|--(?:deselect|ignore)\b)", selectors):
         return False  # a filtered run covers only some tests
     args = cmd.split()[1:]
     named = [a for a in args if re.search(r"[\\/]|\.py\b|\.js\b|\.ts\b|::", a)]
     if not named:
         return True  # a bare runner runs every test
-    base = Path(file_rel).name.lower()
-    return any(base in a.lower().replace("\\", "/") or file_rel.lower() in a.lower().replace("\\", "/") for a in named)
+    # A summary for another folder or a filename ending in ours is not proof.
+    rel = file_rel.replace("\\", "/").removeprefix("./")
+    return any(a.strip("'\"").replace("\\", "/").removeprefix("./") == rel for a in named)
 
 
 def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
     """The evidence menu from the gate's shell records and the test files this run wrote or changed."""
     from .evidence import summary_passes
-    from .gate import _TEST_RUNNER
+    from .gate import is_test_command
     menu = Menu()
     prior = getattr(gate, "prior_shells", None)
     prior = list(prior) if isinstance(prior, (list, tuple)) else []  # build 95: runs from the segment before an automatic resume
@@ -425,10 +427,17 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
         cmd = " ".join(str(r.get("command") or "").split())[:100]
         code = r.get("code")
         tail = f" | {summary[:60]}" if summary else ""
-        test_run = bool(summary or _TEST_RUNNER.search(str(r.get("command") or "")))
+        test_run = bool(summary or is_test_command(str(r.get("command") or "")))
         before = bool(r.get("prior"))
+        # A rewritten test already loses its T-id. Its old E-id must not
+        # certify the replacement either, including after a resumed run.
+        stale = test_run and (bool(r.get("pre_write")) or
+                              (bool(gate.last_test_write) if before else r["call"] <= gate.last_test_write))
+        if stale:
+            tail += " (before test change, no longer evidence)"
         at = f"earlier step {r['call']}" if before else f"step {r['call']}"
         menu.lines.append(f"{ident} | {at} | exit {code if code is not None else '?'}{'' if ok else ' (failed)'} | {cmd}{tail}")
+        ok = ok and not stale
         words = f"command `{cmd[:70]}` ran ok ({at})" + (f": {summary[:50]}" if summary else "")
         menu.items[ident] = Item(ident, ok, menu.lines[-1], words, test_run=test_run, key=f"E:{'p' if before else ''}{r['call']}:{cmd}")
         menu.by_key[menu.items[ident].key] = menu.items[ident]
@@ -737,8 +746,16 @@ class FinishCheck:
             parts.append(self.quality)
         if self.findings:
             parts.append(self.findings)
-        parts.append(f"For each, add a test that asserts it with exact expected values, or show it with a command whose output proves it, and "
-                     f"run it. You have at most {cap} steps for this. Then give your final answer again.")
+        parts.append(
+            "Missing proof alone does not mean the implementation is wrong. Keep the original file and command limits. "
+            "For each gap, run a permitted check that adds evidence, such as a separate test with exact expected values. "
+            "Keep diagnostics and self-tests out of the deliverable unless requested. Fix actual defects and retest. "
+            "Do not repeat a passing command on unchanged inputs just to obtain the same proof. "
+            "If no permitted check can add evidence, report what passed and what remains unverified without further tool calls. "
+            "Do not ask the user to work around a refusal or project limit. List coverage gaps in not_verified. "
+            "Reserve next_steps for actions the user must actually take to complete the request, never optional extra tests. "
+            "If a required check is blocked, say so and identify the necessary user action, if any. "
+            f"You have at most {cap} steps for this. Then give your final answer again.")
         return "\n\n".join(parts)
 
     # -- the end of the round: the one re-check
