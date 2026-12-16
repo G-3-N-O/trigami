@@ -1,10 +1,10 @@
 {
-  "build": "110",
-  "date": "2026-12-14",
+  "build": "111",
+  "date": "2026-12-15",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.0.4\n\nShared lessons send on their own again, as in 2.0.1.\n\nLessons you share (QuantLink)\n- When sharing is on, Trigami scrubs eligible lessons and sends them automatically in small batches, with a daily limit. There is no review step before each batch any more.\n- You can still see what was sent, stop sharing, and use Delete what I sent in Settings > Wisdom and memory > QuantLink.\n- The rules from 2.0.3 are unchanged: sharing starts on outside the EU/EEA, the UK and Switzerland and off there, and a task that used the shell counts only when every command passed the strict check.\n\nEverything else works as in 2.0.3. Your Braveheart settings and the restricted shell are unchanged.\n",
-  "sha256": "5eb6dd50d48201541c50fe320292ad687b3ee7bf314c92ead3232fbd7f1c32ab",
-  "size": 83529864,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.0.4.exe",
-  "version": "2.0.4"
+  "notes": "New in Trigami 2.0.5\n\n- Trigami can group independent file reads and spend fewer steps planning small changes.\n- The final check looks for test results that apply to the latest edits. Tests run before a rewrite no longer count as proof of the new version.\n- Trigami keeps gaps in verification visible and asks you to step in when your help is needed.\n- In text mode, Trigami rejects incomplete or ambiguous tool requests before running them.\n\nYour existing settings and lesson sharing choices stay in place.\n",
+  "sha256": "b6ed29fc53475226d8a58a2b1da37c697a596bb1f4cf8954cd113c553990bbf7",
+  "size": 83548216,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.0.5.exe",
+  "version": "2.0.5"
 }
