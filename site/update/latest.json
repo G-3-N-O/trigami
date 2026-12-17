@@ -1,10 +1,10 @@
 {
-  "build": "111",
-  "date": "2026-12-15",
+  "build": "112",
+  "date": "2026-12-16",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.0.5\n\n- Trigami can group independent file reads and spend fewer steps planning small changes.\n- The final check looks for test results that apply to the latest edits. Tests run before a rewrite no longer count as proof of the new version.\n- Trigami keeps gaps in verification visible and asks you to step in when your help is needed.\n- In text mode, Trigami rejects incomplete or ambiguous tool requests before running them.\n\nYour existing settings and lesson sharing choices stay in place.\n",
-  "sha256": "b6ed29fc53475226d8a58a2b1da37c697a596bb1f4cf8954cd113c553990bbf7",
-  "size": 83548216,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.0.5.exe",
-  "version": "2.0.5"
+  "notes": "New in Trigami 2.0.6\n\n- On Windows, Braveheart now requires administrator access for new tasks in the GUI. If you already use Braveheart, restart Trigami as administrator or turn Braveheart off to keep running with standard rights.\n- Settings > Safety now has a separate Windows administrator switch. With Braveheart off, this lets you keep your normal approval rules and sandbox settings. Turning Braveheart off restores your previous choice.\n- A banner reports whether Windows has granted access. New tasks wait if the app needs to restart to change privileges. Existing tasks keep their current privileges.\n- For network dashboards, approve elevated startup on the host PC. Anyone authorized to use an elevated dashboard could change the whole PC. For unattended standard startup, turn both options off.\n",
+  "sha256": "81938288973e78508c4dbeb819321aa303d8ba0f899e164585b38ab85999cccf",
+  "size": 83554360,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.0.6.exe",
+  "version": "2.0.6"
 }

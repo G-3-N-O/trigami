@@ -389,7 +389,13 @@ class PolicyWiringTests(GuiCase):
                 self.assertTrue(self.state()["braveheart"])
                 self.assertTrue(self.state()["banner"])
             self.call("write_file", {"path": str(target), "content": "profile = 'trusted-machine'"})
-            self.run_task()
+            # Windows now waits for a new elevated GUI session. Exercise that gate before simulating consent.
+            if brave and self.state()["windows_admin"]["supported"]:
+                denied, _, reason = self.c.post("/api/run", {"task": "wait for consent"})
+                self.assertEqual(denied, 409)
+                self.assertIn("pending", reason["error"])
+            with mock.patch("trigami.uacwatch.running_elevated", return_value=brave):
+                self.run_task()
             self.finish_run()
             self.assertEqual(target.exists(), brave, f"braveheart={brave}")
         self.assertEqual(self.statuses(), [("write_file", "denied"), ("write_file", "ok")])
@@ -401,7 +407,13 @@ class PolicyWiringTests(GuiCase):
         self.assertFalse(self.state()["braveheart"])
         self.c.post("/api/braveheart", {"phrase": BRAVEHEART_PHRASE})
         self.call("write_file", {"path": str(outside / "x.txt"), "content": "free"})
-        self.run_task()
+        # Windows now waits for a new elevated GUI session. Exercise that gate before simulating consent.
+        if self.state()["windows_admin"]["supported"]:
+            denied, _, reason = self.c.post("/api/run", {"task": "wait for consent"})
+            self.assertEqual(denied, 409)
+            self.assertIn("pending", reason["error"])
+        with mock.patch("trigami.uacwatch.running_elevated", return_value=True):
+            self.run_task()
         self.finish_run()
         self.assertEqual((outside / "x.txt").read_text(), "free")  # no prompt: the whole-machine root is on
         self.assertEqual(self.reader.events("confirm"), [])
