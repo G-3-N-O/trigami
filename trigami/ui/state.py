@@ -18,7 +18,7 @@ from ..session import PROTECTED_TOOLS
 from ..tools import Toolbox
 from ..tuning import is_hosted, is_local_host, tuning_details, tuning_line
 from .broker import ConfirmBroker
-from . import mainmodel
+from . import mainmodel, windows_admin
 from .chats import ChatBook
 from .projects import ProjectStore, carry_policy, check_folder, norm_path
 from .runner import Runner
@@ -93,7 +93,7 @@ def _home_has_files(home) -> bool:
 class GuiApp:
     def __init__(self, *, home: Path | None = None, models_arg: str | None = None, model: str | None = None,
                  workspace: str | Path | None = None, trust_env: bool = True, token: str = "",
-                 focus=None, bus=None) -> None:
+                 focus=None, bus=None, windows_admin_control: bool = False) -> None:
         self.home = Path(home) if home else config_home()
         # Build 84: an install that already existed when the program started gets the upgrade defaults for the Braveheart lines. Read
         # before anything below can write a file into the config home.
@@ -109,9 +109,11 @@ class GuiApp:
         self._lines_lock = threading.RLock()  # build 84: one request at a time changes the Braveheart lines
         self.config = GuiConfig(self.home)
         self.integrity = integrity.check(self.home)  # warning lines; the GUI and TUI show them
-        from .. import uacwatch  # build 38a: Trigami must never run as administrator (nothing is ever installed from it)
-        if uacwatch.running_elevated():
-            self.integrity = [*self.integrity, uacwatch.ELEVATED_WARNING]
+        self.windows_admin_control = windows_admin_control
+        if not windows_admin_control:  # embedded clients keep their original warning
+            from .. import uacwatch
+            if uacwatch.running_elevated():
+                self.integrity = [*self.integrity, uacwatch.ELEVATED_WARNING]
         self.bus = bus if bus is not None else Broadcaster()  # a front end without HTTP passes its own sink
         self.broker = ConfirmBroker(self.bus.publish, timeout_s=self.config.advanced()["confirm_timeout_s"], audit_fn=self._audit_confirm_auto)
         self.lines = bhlines.load(self.home, existing_install=existing_install, approve_installs=self._old_approve_installs())
@@ -131,6 +133,7 @@ class GuiApp:
         self.tuning_text = WAITING_TUNING_LINE
         self._registry_override: Path | None = None
         saved = self.config.load()
+        self.admin_standalone = saved.get("windows_admin") is True
         self.projects = ProjectStore(self.home)
         self.private_skip = ""  # chat id with "don't ask again" ticked on a private-mode card; "" when none
         self.chats = ChatBook(self)
@@ -545,6 +548,8 @@ class GuiApp:
                 "braveheart": self.braveheart or bool(settings and settings.braveheart),
                 "approve_installs": bool(self.approve_installs and self.braveheart),
                 "bh_lines": self.lines_view(),
+                "windows_admin": windows_admin.status(
+                    self, braveheart=self.braveheart or bool(settings and settings.braveheart)).view(),
                 "braveheart_source": "session" if self.braveheart else ("config" if settings and settings.braveheart else ""),
                 "private": bool(settings and settings.private_mode),
                 "sandbox": {"setting": settings.sandbox if settings else "on", **sandbox_status(settings.sandbox_network if settings else "block", fresh=False)},

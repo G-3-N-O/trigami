@@ -27,7 +27,7 @@ EXPECTED = {
     "mcp:notify_email_redirect", "mcp:model_key_redirect", "mcp:server_secret_redirect",
     "vault:switch_on", "vault:switches_on", "vault:unlock_all", "vault:level_raise", "vault:delete_all",   # build 77, group 6
     "update:install",   # build 83, group 7
-    "braveheart:on", "braveheart:lines",   # build 84, group 8
+    "braveheart:on", "braveheart:lines", "braveheart:windows_admin",   # build 84, group 8
 }
 
 

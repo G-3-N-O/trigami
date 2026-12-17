@@ -101,6 +101,8 @@ def _changed(app, section: str) -> None:
 def get_state(app, req):
     snap = app.snapshot()
     if isinstance(snap, dict):
+        if "windows_admin" in snap:
+            snap["windows_admin"]["local"] = not localaccess.physically_remote(app)
         # build 74 (item 143): the page's first state call carries this computer's name, so the "not answering" banner can name it
         # before Settings was ever opened.
         try:
@@ -309,8 +311,16 @@ def post_confirm(app, req):
 
 def _bh_local(app, name: str) -> None:
     """Build 84: turning Braveheart on, and every change to its restriction lines, is for this computer's own screen only (never a
-    device on the home network, whatever the home-trust switch says): the names "braveheart:on" and "braveheart:lines"."""
+    device on the home network, whatever the home-trust switch says): including the independent Windows administrator choice."""
     localaccess.require_local(app, name, {})
+
+
+def put_windows_admin(app, req):
+    """The saved preference is independent of Braveheart and never grants an access token."""
+    from . import windows_admin
+    from .update_api import work_busy
+    _bh_local(app, localaccess.strict("braveheart", "windows_admin"))
+    return 200, windows_admin.set_standalone(app, _body(req), work_busy=work_busy)
 
 
 def post_braveheart(app, req):
@@ -1288,6 +1298,7 @@ _route("POST", r"/api/job/start", post_job_start)
 _route("POST", r"/api/job/stop", post_job_stop)
 _route("POST", r"/api/job/resume", post_job_resume)
 _route("POST", r"/api/confirm", post_confirm)
+_route("PUT", r"/api/windows-admin", put_windows_admin)
 _route("POST", r"/api/braveheart", post_braveheart)
 _route("DELETE", r"/api/braveheart", delete_braveheart)
 _route("GET", r"/api/braveheart/lines", get_bh_lines)

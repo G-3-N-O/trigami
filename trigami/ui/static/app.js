@@ -967,6 +967,13 @@
     var box = $("#bh-off");
     if (!box) return;
     var bl = st && st.bh_lines, text = bhProtectionsText(bl && bl.protections_off_labels, !!(st && st.braveheart));
+    var admin = st && st.windows_admin;
+    if (admin && admin.supported && (admin.elevated || admin.requested)) {
+      var note = admin.elevated ? (admin.requested ? "Windows administrator access is active." :
+        "Administrator access is still active. Close and reopen Trigami normally.") :
+        "Administrator access is pending. Reopen Trigami as administrator on this PC.";
+      text = text ? text + " " + note : note;
+    }
     box.textContent = text;
     box.hidden = !text;
   }
@@ -7242,10 +7249,43 @@
       box.appendChild(pageIntro("These apply to the project " + (workspace || "folder") + " and take effect on the next run."));
       var braveOn = !!(S.st && S.st.braveheart);
       var pausable = [];  // the controls Braveheart overrides; paused (grayed out) while it is on
+      var admin = S.st && S.st.windows_admin;
+      if (admin && admin.supported) {
+        var adminPanel = h("section", { cls: "panel", attrs: { "data-setting": "safety.windows_admin" } });
+        var adminToggle = h("input", { type: "checkbox", attrs: { "data-nosave": "1" } });
+        adminToggle.checked = admin.requested;
+        adminToggle.disabled = braveOn || S.st.running || admin.local === false;
+        adminPanel.appendChild(h("label", { cls: "row" }, adminToggle, " Windows administrator privileges"));
+        if (admin.local === false) adminPanel.appendChild(h("p", { cls: "hint", text: "Change this setting on the PC running Trigami." }));
+        adminPanel.appendChild(h("p", { cls: admin.elevated ? "status-bad" : "hint",
+          text: admin.elevated ? "Running as a Windows administrator." : "Running with standard Windows access." }));
+        adminPanel.appendChild(h("p", { cls: "hint", text: braveOn ?
+          "Braveheart requests administrator access. When you turn it off, the separate choice returns to " + (admin.standalone ? "on." : "off.") :
+          "Run Trigami as an administrator while keeping your own approval rules and sandbox settings." }));
+        adminPanel.appendChild(h("p", { cls: "hint", text: "This affects all projects. Restart the app on the PC running Trigami to change access. Tasks with administrator rights can change the whole PC." }));
+        if (!admin.ready) adminPanel.appendChild(h("p", { cls: "status-bad", text: admin.requested ?
+          "New tasks are paused. Reopen as administrator or turn off both options." :
+          "New tasks are paused. Close Trigami and open it normally to drop administrator access." }));
+        adminToggle.addEventListener("change", function () {
+          var next = adminToggle.checked;
+          adminToggle.checked = admin.standalone;
+          adminToggle.disabled = true;
+          var ask = next ? askConfirm({ title: "Request Windows administrator access?",
+            message: "Tasks can change system files and affect every user of this PC. Keep your usual safety settings. Approve the Windows prompt on this PC when you reopen the desktop app.",
+            confirmLabel: "Request administrator access", danger: true }) : Promise.resolve(true);
+          ask.then(function (ok) {
+            if (!ok) { adminToggle.disabled = false; return; }
+            return api("PUT", "/api/windows-admin", { enabled: next, confirm: true }).then(function () {
+              return refreshState();
+            }).then(function () { renderSettings({ tab: "safety" }); });
+          }).catch(function (e) { adminToggle.disabled = false; fail(e); });
+        });
+        box.appendChild(adminPanel);
+      }
       // braveheart
       var bh = h("section", { cls: "panel", attrs: { "data-setting": "safety.braveheart" } });
       bh.appendChild(h("p", { cls: "hint bh-help" }, "What this does ", tip("braveheart")));   /* the row's own title is the heading */
-      bh.appendChild(h("p", { cls: "hint", text: "This one applies the moment you press the button; it has no Save." }));
+      bh.appendChild(h("p", { cls: "hint", text: "Approval rules change immediately." + (admin && admin.supported ? " Braveheart also requires Windows administrator access. Restart the app on this PC to change access." : "") }));
       bh.appendChild(h("p", { text: "Braveheart means allow all: Trigami stops asking and runs commands as you, with the OS sandbox off. Below, each line keeps one kind of question or protection. Everything is still written to the activity log. It stays as you left it when Trigami restarts or updates, and turning it off brings your own settings back." }));
       bh.appendChild(h("p", { cls: "hint braveheart-warning", text: BRAVEHEART_WARNING }));
       if (!(S.st && S.st.braveheart && S.st.braveheart_source === "config")) bh.appendChild(h("p", { cls: "hint", text: "Turning it on with this button does not change tasks that another AI tool hands over in worker mode: those still follow your saved safety settings and the worker's own approval setting." }));
@@ -7256,7 +7296,7 @@
       } else {
         var go = h("button", { type: "button", cls: "btn deny", text: "Turn Braveheart on" });
         go.addEventListener("click", function () {
-          askConfirm({ title: "Turn Braveheart on?", message: "Trigami will answer its own question cards and the OS sandbox will be off. Commands run exactly as you. " + BRAVEHEART_WARNING + " Only use it in a folder and on a computer you can afford to lose.", confirmLabel: "Turn it on", danger: true }).then(function (ok) {
+          askConfirm({ title: "Turn Braveheart on?", message: "Trigami will answer its own question cards and the OS sandbox will be off. " + (admin && admin.supported ? "Windows administrator privileges are required. You may need to close and reopen Trigami. " : "") + BRAVEHEART_WARNING + " Only use it in a folder and on a computer you can afford to lose.", confirmLabel: "Turn it on", danger: true }).then(function (ok) {
             if (!ok) return;
             go.disabled = true;
             api("POST", "/api/braveheart", { confirm: true }).then(function () { return refreshState(); }).then(function () { renderSettings({ tab: "safety" }); }).catch(function (e) { go.disabled = false; fail(e); });
@@ -7749,6 +7789,7 @@
       ["Safety level (profile)", "safety", "safety.profile", "careful trusted risky questions"], ["Shell commands", "safety", "safety.shell", "terminal command allowlist"],
       ["Web access", "safety", "safety.web", "internet fetch pages"], ["Sending data to websites", "safety", "safety.web_methods", "post upload"],
       ["Local network access", "safety", "safety.local_network", "lan devices"], ["Don't ask before running commands, reading or changing files, or fetching pages", "safety", "safety.auto_allow", "automatic yes auto allow delete write"],
+      ["Windows administrator privileges", "safety", "safety.windows_admin", "elevated admin uac"],
       ["Braveheart", "safety", "safety.braveheart", "no prompts yolo turn off questions"],
       ["Trust devices on my home network", "safety", "safety.home_trust", "trust home network lan wifi devices approve approval phone pair browser"],
       ["Launch when I sign in", "general", "general.autostart", "launch startup start sign in login boot automatically autostart windows"],

@@ -66,6 +66,7 @@ STRICT_ALWAYS: dict[str, str] = {
     # 7. build 83: installing a new version of Trigami itself
     "update:install": "Installing an update stays at {name}'s own screen, because it replaces the program that runs on this computer.",
     # 8. build 84: Braveheart and its restriction lines (what Braveheart keeps asking about, and what it keeps protected)
+    "braveheart:windows_admin": "Changing Windows administrator access stays at {name}'s own screen.",
     "braveheart:on": "Turning Braveheart on stays at {name}'s own screen, because it lets Trigami act without asking.",
     "braveheart:lines": "Changing what Braveheart still asks about or protects stays at {name}'s own screen, because a device on the network must never loosen it.",
 }

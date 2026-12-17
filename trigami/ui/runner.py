@@ -253,6 +253,8 @@ def _remote_gui_check(app, settings) -> None:
     from dataclasses import replace
     from ..config import remote_problems, with_braveheart
     from .server import is_loopback_host
+    from .windows_admin import require_ready
+    require_ready(app, settings)
     if is_loopback_host(getattr(app, "bind_host", "127.0.0.1")):
         return
     live = with_braveheart(settings, protect=_protect_of(app)) if app.braveheart else settings

@@ -961,17 +961,17 @@ class FallbackTaskLimitTests(FbBase):
 
 class SmallFixTests(unittest.TestCase):
     def test_release_date_is_this_builds_and_the_checklist_names_it(self):
-        self.assertEqual(brand.RELEASE_DATE, "2026-12-15")
+        self.assertEqual(brand.RELEASE_DATE, "2026-12-16")
         self.assertRegex(brand.RELEASE_DATE, r"^\d{4}-\d{2}-\d{2}$")
         packaging = ROOT / "docs" / "PACKAGING.md"   # private (signing account, build machines): not in the public export
         if packaging.is_file():
             self.assertIn("RELEASE_DATE", packaging.read_text(encoding="utf-8"))
-        self.assertEqual(brand.BUILD, "111")
+        self.assertEqual(brand.BUILD, "112")
 
     def test_release_date_goes_with_the_build_and_the_qa_doc(self):
         # Build 74 (item 144): the date was left stale for two builds. (BUILD, RELEASE_DATE) are pinned together here, so bumping
         # one means looking at the other; and when the build's QA doc exists its file name date must be the release date.
-        self.assertEqual((brand.BUILD, brand.RELEASE_DATE), ("111", "2026-12-15"))
+        self.assertEqual((brand.BUILD, brand.RELEASE_DATE), ("112", "2026-12-16"))
         docs = sorted((ROOT / "docs" / "builds").glob("BUILD%s_QA_*.md" % brand.BUILD))
         if not docs:
             self.skipTest("docs/BUILD%s_QA_<date>.md does not exist yet; write it, then this checks its date" % brand.BUILD)

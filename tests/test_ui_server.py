@@ -42,7 +42,7 @@ MUTATING = [
     ("POST", "/api/safety/home_trust"), ("POST", "/api/autostart"), ("POST", "/api/tripwire/approve"), ("POST", "/api/tripwire/delete"), ("POST", "/api/tripwire/trust-restore"), ("POST", "/api/run"), ("POST", "/api/compact"), ("POST", "/api/model/wake"), ("POST", "/api/cancel"), ("POST", "/api/job/start"), ("POST", "/api/job/stop"), ("POST", "/api/job/resume"), ("POST", "/api/confirm"), ("POST", "/api/braveheart"),
     ("DELETE", "/api/braveheart"), ("PUT", "/api/braveheart/lines"), ("POST", "/api/braveheart/lines/allow_all"), ("POST", "/api/braveheart/lines/defaults"), ("POST", "/api/braveheart/installs"), ("DELETE", "/api/braveheart/installs"), ("POST", "/api/model"), ("PUT", "/api/models/x"), ("DELETE", "/api/models/x"),
     ("POST", "/api/models/x/test"), ("POST", "/api/project"), ("PUT", "/api/policy"), ("POST", "/api/tools"),
-    ("PUT", "/api/ui"), ("PUT", "/api/advanced"), ("POST", "/api/focus"),
+    ("PUT", "/api/windows-admin"), ("PUT", "/api/ui"), ("PUT", "/api/advanced"), ("POST", "/api/focus"),
     ("POST", "/api/projects"), ("POST", "/api/projects/check"), ("POST", "/api/projects/pick-folder"), ("POST", "/api/fs/mkdir"),
     ("PUT", "/api/projects/x"), ("DELETE", "/api/projects/x"), ("POST", "/api/projects/x/activate"),
     ("PUT", "/api/projects/x/access"), ("POST", "/api/chats/new"), ("PUT", "/api/chats/x"),

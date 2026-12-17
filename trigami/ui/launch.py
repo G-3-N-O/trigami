@@ -126,7 +126,11 @@ def start_instance(*, host: str = "127.0.0.1", port: int = 0, models: str | None
                 f"{home} sets auth_token (16 or more letters, digits, dot, dash, underscore or tilde).")
     # Loopback: a fresh random token per launch. Only a non-loopback bind uses the configured one.
     token = configured if (not is_loopback_host(host) and _TOKEN_OK.fullmatch(configured)) else secrets.token_urlsafe(32)
-    app = GuiApp(home=home, models_arg=models, model=model, workspace=workspace, trust_env=trust_env, token=token)
+    from . import windows_admin
+    if not is_loopback_host(host) and not windows_admin.allow_network_start():
+        raise LaunchError("Starting a network dashboard with administrator privileges requires approval on this PC.")
+    app = GuiApp(home=home, models_arg=models, model=model, workspace=workspace, trust_env=trust_env, token=token,
+                 windows_admin_control=sys.platform == "win32")
     app.bind_host = host
     if getattr(app, "notifier", None) is not None:
         app.notifier.attach_broker()  # build 44: approval notices
@@ -546,6 +550,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=f"{brand.PRODUCT_NAME} gui", description="Local GUI for the harness.")
     p.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
     p.add_argument("--port", type=int, default=0, help="port to listen on (default: a free one)")
+    p.add_argument("--admin-launch", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--no-window", action="store_true", help="serve only; do not open a window or the browser")
     p.add_argument("--print-url", action="store_true", help="print the address to open, with its token")
     p.add_argument("--model", help="model name from the registry to preselect")
@@ -571,6 +576,9 @@ def main(argv: list[str] | None = None, *, window_opener=None, browser_opener=No
     handled = attach_to_running(home, no_window=args.no_window, out=out, window_opener=window_opener, browser_opener=browser_opener)
     if handled is not None:
         return handled
+    from . import windows_admin
+    if windows_admin.offer_desktop_start(home, args):
+        return 0
     # No lock, or a stale one (the process is gone): carry on and take it over. The guard makes two starts at the same moment
     # take turns; the second one then finds the first one's lock above.
     guard = StartGuard(home).__enter__()
