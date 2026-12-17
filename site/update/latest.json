@@ -1,10 +1,10 @@
 {
-  "build": "112",
+  "build": "113",
   "date": "2026-12-16",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.0.6\n\n- On Windows, Braveheart now requires administrator access for new tasks in the GUI. If you already use Braveheart, restart Trigami as administrator or turn Braveheart off to keep running with standard rights.\n- Settings > Safety now has a separate Windows administrator switch. With Braveheart off, this lets you keep your normal approval rules and sandbox settings. Turning Braveheart off restores your previous choice.\n- A banner reports whether Windows has granted access. New tasks wait if the app needs to restart to change privileges. Existing tasks keep their current privileges.\n- For network dashboards, approve elevated startup on the host PC. Anyone authorized to use an elevated dashboard could change the whole PC. For unattended standard startup, turn both options off.\n",
-  "sha256": "81938288973e78508c4dbeb819321aa303d8ba0f899e164585b38ab85999cccf",
-  "size": 83554360,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.0.6.exe",
-  "version": "2.0.6"
+  "notes": "New in Trigami 2.0.7\n\n- Active Windows administrator access now appears in the header as a compact Admin indicator. With Braveheart on, both statuses share one badge.\n- The full-width alert still warns when a protection is off or when a restart is needed to change access.\n- The Windows approval rules introduced in 2.0.6 are unchanged. Braveheart requires administrator access for new Windows GUI tasks. Elevated network startup requires approval at the host PC. For unattended standard startup, turn both Braveheart and Windows administrator access off.\n",
+  "sha256": "c795038ac0e1077ac109e8e1920f4f99556c762b60e14e7002da8d9e0d81ecaf",
+  "size": 83557720,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.0.7.exe",
+  "version": "2.0.7"
 }
