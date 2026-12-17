@@ -1822,3 +1822,9 @@ body[data-running="1"] .statusline .sl-idle { display: none; }
   }
   body[data-layout="clean"] .topsearch-list { left: auto; min-width: min(420px, 100vw); }
 }
+
+/* Keep the model, Braveheart badge and menu on one row on narrow chat screens. */
+@media (max-width: 720px) {
+  body[data-layout="clean"][data-screen="chat"] .topbar:not(:has(.topsearch.open)) .hdr-model:has(~ .bh-wrap .bh-pill:not([hidden])) { flex-basis: 0; flex-grow: 1; }
+  body[data-layout="clean"][data-screen="chat"] .topbar .bh-pill { padding-inline: 7px; }
+}
