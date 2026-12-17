@@ -966,12 +966,12 @@ class SmallFixTests(unittest.TestCase):
         packaging = ROOT / "docs" / "PACKAGING.md"   # private (signing account, build machines): not in the public export
         if packaging.is_file():
             self.assertIn("RELEASE_DATE", packaging.read_text(encoding="utf-8"))
-        self.assertEqual(brand.BUILD, "112")
+        self.assertEqual(brand.BUILD, "113")
 
     def test_release_date_goes_with_the_build_and_the_qa_doc(self):
         # Build 74 (item 144): the date was left stale for two builds. (BUILD, RELEASE_DATE) are pinned together here, so bumping
         # one means looking at the other; and when the build's QA doc exists its file name date must be the release date.
-        self.assertEqual((brand.BUILD, brand.RELEASE_DATE), ("112", "2026-12-16"))
+        self.assertEqual((brand.BUILD, brand.RELEASE_DATE), ("113", "2026-12-16"))
         docs = sorted((ROOT / "docs" / "builds").glob("BUILD%s_QA_*.md" % brand.BUILD))
         if not docs:
             self.skipTest("docs/BUILD%s_QA_<date>.md does not exist yet; write it, then this checks its date" % brand.BUILD)

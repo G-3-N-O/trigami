@@ -933,6 +933,21 @@
       panel.hidden = true; pill.setAttribute("aria-expanded", "false");
       api("DELETE", "/api/braveheart").then(function () { return refreshState(); }).then(function () { if (S.screen === "settings") renderSettings({ tab: "safety" }); }).catch(fail);
     } });
+    // Keep expected elevation in the header. Reserve the alert for a mismatch or missing protections.
+    var admin = S.st && S.st.windows_admin;
+    var active = !!(admin && admin.supported && admin.requested && admin.elevated);
+    pill.textContent = on && active ? "Braveheart · Admin" : "Braveheart on";
+    if (on && active) {
+      var detail = "Windows administrator access is active.";
+      pill.setAttribute("aria-label", "Braveheart on. " + detail + " Show details.");
+      pill.setAttribute("title", "Braveheart on. " + detail);
+      panel.appendChild(h("p", { text: detail }));
+    }
+    var solo = $("#admin-pill");
+    if (solo) {
+      solo.hidden = !active || on;
+      solo.onclick = function () { openSettings("safety", "safety.windows_admin"); };
+    }
   }
   function setBanner(lines, braveOn) {
     var box = $("#banner");
@@ -968,9 +983,8 @@
     if (!box) return;
     var bl = st && st.bh_lines, text = bhProtectionsText(bl && bl.protections_off_labels, !!(st && st.braveheart));
     var admin = st && st.windows_admin;
-    if (admin && admin.supported && (admin.elevated || admin.requested)) {
-      var note = admin.elevated ? (admin.requested ? "Windows administrator access is active." :
-        "Administrator access is still active. Close and reopen Trigami normally.") :
+    if (admin && admin.supported && !!admin.elevated !== !!admin.requested) {
+      var note = admin.elevated ? "Administrator access is still active. Close and reopen Trigami normally." :
         "Administrator access is pending. Reopen Trigami as administrator on this PC.";
       text = text ? text + " " + note : note;
     }

@@ -2,6 +2,13 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.7 build 113 (2026-12-16)
+
+### Dashboard
+- Active Windows administrator access now appears in the header as a compact Admin indicator. With Braveheart on, both statuses share one badge.
+- The full-width alert still warns when a protection is off or when a restart is needed to change access.
+- The Windows approval rules introduced in 2.0.6 are unchanged. Braveheart requires administrator access for new Windows GUI tasks. Elevated network startup requires approval at the host PC. For unattended standard startup, turn both Braveheart and Windows administrator access off.
+
 ## 2.0.6 build 112 (2026-12-16)
 
 ### Windows administrator access
