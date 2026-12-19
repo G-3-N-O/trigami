@@ -254,12 +254,12 @@ class Eligibility(Base):
                     run.before_call("read_file", args)
                     run.note_call("read_file", args, True, "ok")
             if mode in ("held", "end_check"):
-                agent = object.__new__(Agent)
+                executor = SimpleNamespace(toolbox=SimpleNamespace(specs={"shell"}), run=lambda *a: ("checked", ""))
+                agent = Agent(None, executor, tool_mode="native")
                 agent.wisdom_run = run
                 agent._hold_before = lambda *a: "held"
                 agent._no_ceiling = lambda: False
                 agent.gate = SimpleNamespace(end_check=lambda check: check("dir"))
-                agent.executor = SimpleNamespace(run=lambda *a: ("checked", ""))
                 if mode == "held":
                     self.assertEqual(agent._timed_run("shell", {"command": "dir"}), "held")
                 else:
