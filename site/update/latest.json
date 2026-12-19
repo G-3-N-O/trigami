@@ -1,10 +1,10 @@
 {
-  "build": "113",
-  "date": "2026-12-16",
+  "build": "114",
+  "date": "2026-12-18",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.0.7\n\n- Active Windows administrator access now appears in the header as a compact Admin indicator. With Braveheart on, both statuses share one badge.\n- The full-width alert still warns when a protection is off or when a restart is needed to change access.\n- The Windows approval rules introduced in 2.0.6 are unchanged. Braveheart requires administrator access for new Windows GUI tasks. Elevated network startup requires approval at the host PC. For unattended standard startup, turn both Braveheart and Windows administrator access off.\n",
-  "sha256": "c795038ac0e1077ac109e8e1920f4f99556c762b60e14e7002da8d9e0d81ecaf",
-  "size": 83557720,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.0.7.exe",
-  "version": "2.0.7"
+  "notes": "New in Trigami 2.0.8\n\n- Turn on Track run outcomes under Settings > Advanced > Installing tools and logs. This optional feature starts off.\n- Open Activity > Run review on the host computer to review repeated failures, test evidence, model changes and corrections. Confirm an outcome yourself or dismiss a false alarm.\n- Filter by period, model and issue. Review data stays on this computer. Choose 7, 30 or 90 days of history, up to 500 runs, or delete records anytime.\n- Detailed logging and Full logs remain separate. The new review feature does not upload examples or train a model.\n",
+  "sha256": "c687bdebd63f79183420366003a2322bd7a50f93ffe20c8e996450224d9f49b6",
+  "size": 83603488,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.0.8.exe",
+  "version": "2.0.8"
 }
