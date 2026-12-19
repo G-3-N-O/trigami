@@ -19,6 +19,7 @@ import httpx
 
 from ..registry import DEFAULT_OLLAMA_NUM_CTX
 from . import cancelctl
+from .. import outcomes
 from .base import AssistantTurn, ProviderError, ToolCall, http_error, make_timings, token_count
 
 
@@ -95,6 +96,7 @@ def _parse(data: dict) -> AssistantTurn:
                 err = f"arguments are not valid JSON: {exc}"
         calls.append(ToolCall(str(tc.get("id") or f"call_{len(calls)}"), fn.get("name", ""), args, err))
     content = msg.get("content")
+    outcomes.note("reported", data.get("model"))
     return AssistantTurn(text=content if isinstance(content, str) else "", tool_calls=calls,
                          prompt_tokens=token_count(data.get("prompt_eval_count")), timings=_timings(data),
                          finish_reason="length" if data.get("done_reason") == "length" else "")
@@ -128,6 +130,7 @@ class OllamaProvider:
         self.max_tokens = tuning.max_tokens
         self.schema_ok = tuning.schema_ok
 
+    @outcomes.observe
     def chat(self, messages: list[dict], tools: list[dict] | None, *,
              temperature: float | None = None, schema: dict | None = None) -> AssistantTurn:
         options: dict = {"num_ctx": self.num_ctx, "num_predict": self.max_tokens}

@@ -10,7 +10,7 @@ import time
 import uuid
 import dataclasses
 from . import tokens as tkn
-from . import growth, run_tuning
+from . import growth, outcomes, run_tuning
 from . import filemap as _filemap
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1245,6 +1245,7 @@ class Agent:
             if outcome == "final":
                 self._cap_final = None  # build 96: the model gave a new final: the pre-round one is no longer the fallback
                 final_text = self._final if self._final is not None else turn.text
+                outcomes.note("claim", final_text)
                 work_task = is_work_task(task)
                 # Build 69 (A0 review): with "check with me first" on, a first reply that asks for the go-ahead is the answer wanted:
                 # it is not answered "Go ahead" and not pushed back; it ends the run as a question for the person.
@@ -2938,6 +2939,8 @@ class Agent:
         repeat = kind == "ok" and sig == self._last_sig
         self._last_sig = sig if kind == "ok" else None
         self.health.record(kind, repeat)
+        if kind == "unknown_tool" or (kind == "malformed" and not why):
+            outcomes.note("invalid")
         if kind != "ok":
             self._step_failed = True  # 2.0.0: a malformed or runaway reply is a failure (the next step thinks at the full budget)
         if kind != "ok":  # build 92: a bad step costs a step; it leaves a row so the steps can be explained (`why`: runaway, length_cut)
@@ -3216,7 +3219,9 @@ class Agent:
         return out
 
     def _after_tool(self, hooks: HookList, step: int, name: str, args: object, status: str, text: str, kind: str = "") -> None:
-        if kind != "held" and self._result_failed(status, text):
+        failed = kind != "held" and self._result_failed(status, text)
+        outcomes.note("tool", name, args, "held" if kind == "held" else status, text, failed)
+        if failed:
             self._step_failed = True  # 2.0.0: the next step gets the full thinking budget (reasoning.step_cap)
         if status == "invalid":
             return

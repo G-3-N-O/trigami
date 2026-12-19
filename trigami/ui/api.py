@@ -86,6 +86,25 @@ def _body(req: Request) -> dict:
     return req.body
 
 
+def _outcomes(app, body=None, *, settings_only=False):
+    from .. import outcomes
+    from .localaccess import physically_remote
+    if physically_remote(app):
+        raise ApiError(403, "Review runs on the computer running Trigami.")
+    try:
+        if body is not None:
+            outcomes.change(app.home, body)
+            return 200, {"ok": True}
+        if settings_only:
+            return 200, outcomes.settings(app.home)
+        reg, _, _path = app.registry()
+        return 200, outcomes.review(app.home, reg.values())
+    except ValueError:
+        raise ApiError(400, "Check the review selection and refresh.") from None
+    except Exception:
+        raise ApiError(503, "Local review is unavailable.") from None
+
+
 def _ext_names(app) -> dict:
     try:
         return {k: v.get("name", "") for k, v in _extb.hub(app).store.browsers().items()}
@@ -1368,6 +1387,8 @@ _route("POST", r"/api/eyes/pause", lambda app, req: _eyes.post_pause(app, req, _
 _route("PUT", r"/api/eyes/settings", lambda app, req: _eyes.put_settings(app, req, _body(req)))
 _route("POST", r"/api/eyes/cloud", lambda app, req: _eyes.post_cloud(app, req, _body(req)))
 _route("DELETE", r"/api/eyes/recordings", lambda app, req: _eyes.delete_recordings(app, req))
+_route("GET", r"/api/outcomes", lambda app, req: _outcomes(app, settings_only=req.query.get("settings") == "1"))
+_route("PUT", r"/api/outcomes", lambda app, req: _outcomes(app, _body(req)))
 _route("GET", r"/api/usage", lambda app, req: _usage.get_usage(app, req))
 _route("GET", r"/api/usage/projects", lambda app, req: _usage.get_projects(app, req))
 _route("GET", r"/api/usage/project", lambda app, req: _usage.get_project(app, req))

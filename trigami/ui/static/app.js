@@ -1286,7 +1286,8 @@
     resetChatView();
     clear(chatLog());
     rec.turns.forEach(function (t) {
-      addMsg("user", t.task, "You");
+      var origin = addMsg("user", t.task, "You");
+      if (/^[a-f0-9]{12}$/.test(t.run_id)) origin.setAttribute("data-review-run", t.run_id);
       if (t.tools && t.tools.length && currentLayout() === "clean") pushChat(historyStepGroup(t.calls && t.calls.length ? t.calls : t.tools, t.call_paths));
       else if (t.tools && t.tools.length) pushChat(h("div", { cls: "toolline", title: t.tools.join(", ") }, h("span", { cls: "dot ok" }), h("span", { text: t.tools.map(function (n) { return plainToolName(n); }).filter(function (w, i, a) { return a.indexOf(w) === i; }).join(", ") }), h("span", { cls: "raw-name", text: t.tools.join(", ") })));
       var tFailed = !!(t.card && t.card.state === "failed");   /* build 67: a failed turn says why once, in its summary */
@@ -4322,10 +4323,181 @@
         metric(value("speedLabel"), "speed"), metric("Context used", "context")));
   }
 
+  // A task can span budget resumes. Count the last segment's verdict and all its costs.
+  function reviewTasks(runs) {
+    var byId = new Map(), used = new Set(), tasks = [];
+    runs.forEach(function (r) { byId.set(r.run, r); });
+    runs.forEach(function (last) {
+      if (used.has(last.run)) return;
+      var r = last, parts = [], models = new Set(), calls = 0, ms = 0, retries = 0, partial = false;
+      while (r && !used.has(r.run)) {
+        used.add(r.run); parts.push(r);
+        r.calls.forEach(function (c) { if (c.answered) models.add(c.profile); });
+        calls += r.count; ms += r.ms; retries += r.retries;
+        partial = partial || r.partial || (r.parent && !byId.has(r.parent));
+        r = byId.get(r.parent);
+      }
+      tasks.push({ last: last, parts: parts, models: Array.from(models), calls: calls, ms: ms, retries: retries, partial: !!partial });
+    });
+    return tasks;
+  }
+
+  function outcomePanel() {
+    var box = moreFold("Run review", false), host = h("div", { cls: "run-review" }), selected = "", period = "0", issue = "", limit = 15;
+    var reasons = { invalid: "Invalid tool call", repeat: "Same action failed again", claim: "Success claimed with failed or zero tests",
+      regression: "A passing check failed later", down: "Thumbs down", correction: "Correction saved in Wisdom" };
+    var causes = { unknown: "Cause unknown", environment: "Environment", permission: "Permission", connectivity: "Connection",
+      cancellation: "Cancellation", requirements: "Unclear requirements", model: "Model", other: "Other" };
+    var expanded = new Set(), generation = 0;
+    box.appendChild(host);
+    box.addEventListener("toggle", function () { if (box.open) load(); });
+    function button(text, click) { return h("button", { type: "button", cls: "btn small", text: text, on: { click: click } }); }
+    function hint(text) { return h("p", { cls: "hint", text: text }); }
+    function select(label, choices, value, pick) {
+      var s = h("select", { attrs: { "aria-label": label } });
+      Object.keys(choices).forEach(function (k) { s.appendChild(h("option", { value: k, text: choices[k] })); });
+      s.value = value;
+      if (pick) s.addEventListener("change", function () { pick(s.value); });
+      return s;
+    }
+    function load() {
+      var n = ++generation;
+      clear(host).appendChild(hint("Loading local review…"));
+      api("GET", "/api/outcomes").then(function (v) { if (n === generation) paint(v); }).catch(function (e) {
+        if (n === generation) clear(host).appendChild(hint(e.message));
+      });
+    }
+    function save(body) { return api("PUT", "/api/outcomes", body).then(load).catch(fail); }
+    function remove(title, body) {
+      askConfirm({ title: title, message: "This removes local review data and linked example cards. Saved chats and Wisdom stay in place.",
+        confirmLabel: "Delete", danger: true }).then(function (ok) { if (ok) save(body); });
+    }
+    function paint(v) {
+      var tasks = reviewTasks(v.runs), models = { "": "All models" };
+      function label(id) { return v.labels[id] || (id ? "Profile " + id.slice(0, 8) : "Unknown"); }
+      tasks.forEach(function (t) { t.models.forEach(function (id) { if (id) models[id] = label(id); }); });
+      if (!models[selected]) selected = "";
+      var enabled = h("input", { type: "checkbox", checked: v.enabled });
+      var days = select("Retention", { 7: "Keep 7 days", 30: "Keep 30 days", 90: "Keep 90 days" }, String(v.days));
+      function settings() { save({ op: "settings", enabled: enabled.checked, days: Number(days.value) }); }
+      clear(host).appendChild(h("div", { cls: "row" }, h("label", {}, enabled, " Track future runs"), days,
+        button("Save settings", function () {
+          if (Number(days.value) < v.days && v.runs.length) {
+            askConfirm({ title: "Shorten retention?", message: "Older records and their example cards will be deleted.", confirmLabel: "Apply", danger: true }).then(function (ok) { if (ok) settings(); });
+          } else settings();
+        }), button("Refresh", load), v.runs.length ? button("Delete all", function () { remove("Delete run reviews?", { op: "clear" }); }) : null));
+      host.appendChild(hint("Local metadata only · Up to 500 runs · Pruned on access. Detailed and Full logs have separate switches."));
+      if (!tasks.length) { host.appendChild(hint("No recorded runs. Earlier chats stay out of this view.")); return; }
+      function redraw() { limit = 15; paint(v); }
+      host.appendChild(h("div", { cls: "row" },
+        select("Model", models, selected, function (x) { selected = x; redraw(); }),
+        select("Period", { 0: "All retained", 1: "Last 24 hours", 7: "Last 7 days", 30: "Last 30 days" }, period, function (x) { period = x; redraw(); }),
+        select("Issue", Object.assign({ "": "All issues", open: "Unresolved" }, reasons), issue, function (x) { issue = x; redraw(); })));
+      function unresolved(t) {
+        return t.parts.some(function (r) { return Object.values(r.flags).some(function (f) { return f.state === "open" || f.state === "confirmed"; }); });
+      }
+      var rows = tasks.filter(function (t) {
+        return (!selected || t.models.indexOf(selected) !== -1) && (!Number(period) || t.last.stamp >= Date.now() / 1000 - Number(period) * 86400) &&
+          (!issue || (issue === "open" ? unresolved(t) : t.parts.some(function (r) { return !!r.flags[issue]; })));
+      });
+      function verified(t) { return t.last.verdict === "verified"; }
+      var good = rows.filter(verified), cost = good.filter(function (t) { return !t.partial; });
+      function sum(list, key) { return list.reduce(function (n, t) { return n + t[key]; }, 0); }
+      function stopped(t) { return ["done", "unknown", "tests_failed", "tests_weakened"].indexOf(t.last.status) === -1; }
+      host.appendChild(h("strong", { text: rows.length + (rows.length === 1 ? " task · " : " tasks · ") + good.length + " verified · " +
+        rows.filter(stopped).length + " stopped · " + rows.filter(unresolved).length + " unresolved · " + sum(rows, "retries") + " retries" }));
+      host.appendChild(hint((cost.length ? (sum(cost, "ms") / 1000 / cost.length).toFixed(1) + " s and " +
+        (sum(cost, "calls") / cost.length).toFixed(1) + " calls per verified task (n=" + cost.length + "). " : "No complete verified sample yet. ") +
+        "Only your verdict verifies a task. Model filters include mixed runs. These tasks are unpaired."));
+      var frequent = Object.keys(reasons).map(function (key) {
+        var affected = rows.filter(function (t) { return t.parts.some(function (r) { return r.flags[key] && r.flags[key].state !== "dismissed"; }); });
+        return { label: reasons[key], n: affected.length, ms: sum(affected, "ms") };
+      }).filter(function (x) { return x.n; }).sort(function (a, b) { return b.n - a.n; });
+      if (frequent.length) {
+        var totals = moreFold("Time on flagged tasks", false);
+        totals.appendChild(hint("Whole task duration, including productive work. A task can appear in several categories."));
+        frequent.forEach(function (x) { totals.appendChild(hint(x.label + " · n=" + x.n + " · " + (x.ms / 1000).toFixed(1) + " s")); });
+        host.appendChild(totals);
+      }
+      function renderRun(r) {
+        var line = h("details", { open: expanded.has(r.run) });
+        line.addEventListener("toggle", function () { if (line.open) expanded.add(r.run); else expanded.delete(r.run); });
+        var status = r.verdict !== "unknown" ? r.verdict : r.status === "done" ? "unverified" : r.status;
+        var names = Array.from(new Set(r.calls.filter(function (c) { return c.answered; }).map(function (c) { return label(c.profile); })));
+        line.appendChild(h("summary", { text: new Date(r.stamp * 1000).toLocaleString() + " · " + (names.join(" + ") || "No reply") + " · " +
+          status + " · " + r.count + " calls · " + (r.ms / 1000).toFixed(1) + " s" + (r.partial ? " · partial" : "") }));
+        var info = h("div", { cls: "review-body" });
+        line.appendChild(info);
+        function open() {
+          openChat(r.chat).then(function () {
+            var el = chatLog().querySelector('[data-review-run="' + r.run + '"]');
+            if (el) el.scrollIntoView({ block: "center" }); else toast("Run unavailable in this chat.");
+          });
+        }
+        info.appendChild(h("div", { cls: "row" }, r.chat ? button("Open run " + r.run, open) : hint(r.run),
+          select("Task verdict", { unknown: "No verdict", verified: "Verified by me", failed: "Failed by my check" }, r.verdict,
+            function (value) { save({ op: "verdict", run: r.run, value: value }); }),
+          button("Delete run", function () { remove("Delete this review?", { op: "delete", run: r.run }); })));
+        info.appendChild(hint("v" + r.version + " (" + r.build + ") · " + r.status + " · " + causes[r.cause] + " · " +
+          r.retries + " retries · " + r.recovered + " repeated actions succeeded · " + (r.rechecked || 0) + " checks recovered" +
+          (r.thumb ? " · thumb " + r.thumb : "")));
+        function counts(obj) { return Object.keys(obj).map(function (k) { return obj[k] + " " + k; }).join(", "); }
+        info.appendChild(hint("Tests · " + (counts(r.checks) || "No evidence") + (r.green ? " · green after last edit" : "") +
+          " · " + Object.keys(r.tools).map(function (k) { return k + " (" + counts(r.tools[k]) + ")"; }).join(" · ")));
+        Object.keys(r.flags).forEach(function (key) {
+          var f = r.flags[key], cause = select("Cause", causes, f.cause);
+          var state = select("Issue state", { open: "Review", confirmed: "Confirmed", fixed: "Fix verified by me", dismissed: "Dismissed" }, f.state);
+          var item = h("div", { cls: "review-item" }, h("strong", { text: reasons[key] + (f.call && key !== "down" && key !== "correction" ? " · call " + f.call : "") }));
+          if (f.recovered) item.appendChild(hint("The same check later passed after the last edit."));
+          item.appendChild(h("div", { cls: "row" }, state, cause, button("Save review", function () {
+            save({ op: "flag", run: r.run, issue: key, state: state.value, cause: cause.value });
+          }), button("Delete flag", function () { remove("Delete this flag?", { op: "flag", run: r.run, issue: key, state: "delete" }); })));
+          var example = (r.examples || {})[key];
+          if (f.state === "fixed" && r.verdict === "verified") {
+            var fixes = { arguments: "Corrected arguments", implementation: "Changed implementation", verification: "Added missing check",
+              requirements: "Clarified request", environment: "Repaired environment" };
+            var proofs = { manual: "Checked by me" };
+            if (r.green && r.rechecked) proofs.recheck = "Same check passed again";
+            if (example) {
+              item.appendChild(hint("Local example · " + fixes[example.fix] + " · " + proofs[example.proof]));
+              item.appendChild(button("Remove example", function () { save({ op: "forget_example", run: r.run, issue: key }); }));
+            } else {
+              var opt = moreFold("Optional redacted example", false);
+              var fix = select("Correction", fixes, "implementation"), proof = select("Evidence", proofs, "manual");
+              opt.appendChild(hint("Only these categories are kept. Exclude evaluation tasks. No chat text, export or training."));
+              opt.appendChild(h("div", { cls: "row" }, fix, proof, button("Review example", function () {
+                var body = { op: "example", run: r.run, issue: key, fix: fix.value, proof: proof.value, reviewed: true };
+                askConfirm({ title: "Keep this example locally?", message: reasons[key] + " · " + fixes[body.fix] + " · " + proofs[body.proof] +
+                  ". I checked this fix and this is not an evaluation task.", confirmLabel: "Save example" }).then(function (ok) { if (ok) save(body); });
+              })));
+              item.appendChild(opt);
+            }
+          }
+          info.appendChild(item);
+        });
+        var calls = h("details", {}, h("summary", { text: "Call evidence (" + r.calls.length + ")" }));
+        calls.addEventListener("toggle", function () {
+          if (!calls.open || calls.children.length > 1) return;
+          r.calls.forEach(function (c, i) {
+            var version = c.reported || c.configured;
+            calls.appendChild(hint((i + 1) + " · " + label(c.profile) + (version ? (c.reported ? " · reported " : " · configured ") + version.slice(0, 8) : "") +
+              " · " + c.ms + " ms · " + (c.answered ? (c.input == null ? "?" : c.input) + " in / " + (c.output == null ? "?" : c.output) + " out" : "No answer · " + causes[c.error])));
+          });
+        });
+        info.appendChild(calls);
+        host.appendChild(line);
+      }
+      rows.slice(0, limit).forEach(function (t) { t.parts.forEach(renderRun); });
+      if (rows.length > limit) host.appendChild(button("Show more", function () { limit += 15; paint(v); }));
+    }
+    return box;
+  }
+
   function renderActivity() {
     var root = clear($("#screen-activity"));
     root.appendChild(runOverview());
     paintRunOverview();
+    root.appendChild(outcomePanel());
     var holder = h("div"), selected = "all", generation = 0;
     root.appendChild(holder);
     var more = moreFold("Show more actions");
@@ -7581,6 +7753,22 @@
       box = foldTools;
       var isc = selectField("Install new tools for", "adv-install_scope", [["user", "Just me"], ["machine", "Everyone on this PC"]], a.install_scope || "user", "install_scope", "advanced.install_scope", "Just me never asks Windows for administrator approval.");
       box.appendChild(isc.node);
+      var tracking = switchRow("Track run outcomes", false, null, "advanced.outcomes");
+      tracking.control.disabled = true;
+      box.appendChild(tracking.node);
+      var trackingHint = hintP("Off by default. Review model calls, test results and corrections in Activity → Run review. Only local metadata is saved. Turning this off keeps existing reviews.");
+      box.appendChild(trackingHint);
+      api("GET", "/api/outcomes?settings=1").then(function (v) {
+        tracking.control.checked = v.enabled;
+        tracking.control.disabled = false;
+      }).catch(function (e) { trackingHint.textContent = e.message; });
+      tracking.control.addEventListener("change", function () {
+        var on = tracking.control.checked;
+        tracking.control.disabled = true;
+        api("PUT", "/api/outcomes", { op: "toggle", enabled: on }).then(function () {
+          toast(on ? "Run tracking is on" : "Run tracking is off");
+        }).catch(function (e) { tracking.control.checked = !on; fail(e); }).then(function () { tracking.control.disabled = false; });
+      });
       var fl = switchRow("Keep full logs (what the model asked and searched)", !!a.full_logs, "full_logs", "advanced.full_logs");
       box.appendChild(fl.node);
       box.appendChild(hintP("Off by default. When on, fallback questions, searches and addresses are kept in full on this computer."));
@@ -7840,6 +8028,7 @@
       ["Share with my other computers", "models", "models.share", "share model serve lend host pair code"],
       ["Use a model on another computer", "models", "models.pair", "pair code remote shared borrow weak pc"],
       ["Idle shutdown", "models", "share.idle", "share stop model idle minutes unload"],
+      ["Track run outcomes", "advanced", "advanced.outcomes", "review mistakes tracking model results retries corrections logs"],
       ["Keep full logs", "advanced", "advanced.full_logs", "full logs keep what the model asked searched fallback questions answers privacy log"],
       ["Test long-conversation recall", "advanced", "advanced.probe_recall", "probe recall memory far back long conversation"],
       ["Ask before commands that change folders", "safety", "safety.ask_on_folder_change", "cd folder caution"],

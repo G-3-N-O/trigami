@@ -34,7 +34,7 @@ GET_PATHS = [
     "/api/rig/score/runs/x",
     "/api/share", "/api/pair/hosts", "/api/pair/status/x", "/api/mcp", "/api/remote", "/api/fallback", "/api/api-spend", "/api/extensions", "/api/license", "/api/extensions/x/panels/x", "/api/fallback/chatgpt/status", "/api/fallback/chatgpt/models", "/api/full-log", "/api/fallback/claude/status",
     "/eyes.js", "/api/eyes", "/api/eyes/windows", "/api/models/state", "/api/models/vision", "/api/camera", "/api/clip", "/api/phone", "/api/job", "/api/braveheart/lines", "/api/phone/console", "/api/browsers", "/api/browsers/status", "/manifest.webmanifest", "/sw.js",
-    "/admin.js", "/usage.js", "/meters.js", "/pause.js", "/activity.js", "/topsearch.js", "/api/usage", "/api/usage/csv", "/api/usage/prices", "/api/usage/projects", "/api/usage/project", "/api/memory", "/api/tool-folders",
+    "/admin.js", "/usage.js", "/meters.js", "/pause.js", "/activity.js", "/topsearch.js", "/api/outcomes", "/api/usage", "/api/usage/csv", "/api/usage/prices", "/api/usage/projects", "/api/usage/project", "/api/memory", "/api/tool-folders",
     "/notify", "/notify.js", "/notify.css", "/api/notify/vapid", "/api/notify/devices", "/api/notify/settings", "/api/autostart",
 ]
 MUTATING = [
@@ -79,7 +79,7 @@ MUTATING = [
     ("POST", "/api/phone/console/pair"), ("DELETE", "/api/phone/console/pair"),
     ("PUT", "/api/browsers"), ("POST", "/api/browsers/pair"), ("DELETE", "/api/browsers/pair"), ("POST", "/api/browsers/stop"), ("POST", "/api/browsers/save-extension"), ("DELETE", "/api/browsers/aaaa"),
     ("POST", "/api/notify/devices"), ("DELETE", "/api/notify/devices/x"), ("POST", "/api/notify/settings"), ("POST", "/api/notify/test/x"), ("POST", "/api/autostart"),
-    ("PUT", "/api/usage/prices"), ("DELETE", "/api/usage/prices"), ("PUT", "/api/memory/x"), ("POST", "/api/memory/x/clear"),
+    ("PUT", "/api/outcomes"), ("PUT", "/api/usage/prices"), ("DELETE", "/api/usage/prices"), ("PUT", "/api/memory/x"), ("POST", "/api/memory/x/clear"),
     # build 64 (Wisdom 2 and Memory)
     ("POST", "/api/wisdom/add"), ("POST", "/api/wisdom/correction"), ("POST", "/api/wisdom/feedback"), ("POST", "/api/wisdom/pin"), ("POST", "/api/wisdom/settings"),
     ("POST", "/api/wisdom/undo"), ("POST", "/api/wisdom/export-pack"), ("POST", "/api/wisdom/import-pack"), ("POST", "/api/skills/add"), ("POST", "/api/skills/edit"), ("POST", "/api/skills/approve"), ("POST", "/api/skills/retire"), ("POST", "/api/skills/delete"), ("POST", "/api/skills/pin"), ("POST", "/api/skills/import"), ("POST", "/api/skills/restore"), ("POST", "/api/skills/undo"), ("POST", "/api/skills/draft"), ("POST", "/api/skills/offer/dismiss"), ("POST", "/api/skills/settings"),

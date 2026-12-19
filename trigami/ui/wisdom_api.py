@@ -13,6 +13,7 @@ from . import localaccess
 from .localonly import PHONE_GOTO, PHONE_HINT
 from .mcp_api import _audit as _mcp_audit
 from .mcp_api import _local_only
+from .. import outcomes
 from .store import ApiError
 
 MAX_QUERY = 80
@@ -561,6 +562,7 @@ def post_correction(app, req, b: dict):
     out = _saved(app, why, x, local=local, how="correction")
     if rid:
         out["thumbs"] = w.vote(rid, False)
+        outcomes.feedback(app.home, rid, "correction")
     return 200, out
 
 
@@ -571,6 +573,7 @@ def post_feedback(app, req, b: dict):
         raise ApiError(400, "up must be true or false")
     rid = _run_id(b, required=True)
     res = _wisdom(app).vote(rid, up)
+    outcomes.feedback(app.home, rid, "up" if up else "down")
     _audit(app, "feedback", {"run": rid[:40], "up": up, "counted": res["counted"], "touched": res["touched"]})
     return 200, {"ok": True, **res}
 

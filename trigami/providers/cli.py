@@ -28,6 +28,7 @@ import uuid
 from pathlib import Path
 
 from .. import nested, proctrack
+from .. import outcomes
 from .base import AssistantTurn, ProviderError, ToolCall, clip, make_timings, token_count
 
 NESTED_DEPTH_ENV = nested.NESTED_ENV
@@ -341,6 +342,7 @@ class CliProvider:
     def _parse_output(self, out: str, err: str, code: int) -> tuple[str, dict]:  # pragma: no cover
         raise NotImplementedError
 
+    @outcomes.observe
     def chat(self, messages: list[dict], tools: list[dict] | None, *, temperature: float | None = None,
              schema: dict | None = None, on_delta=None, cancel=None) -> AssistantTurn:
         if nested.depth() >= MAX_NESTED_DEPTH:

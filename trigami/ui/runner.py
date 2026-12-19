@@ -22,6 +22,7 @@ from ..runlock import RunLock
 from ..track import DEFAULT_COMPACT_AT
 from ..tuning import tuning_line
 from ..job.packet import MAX_NOTE
+from .. import outcomes
 from ..providers import cancelctl
 from .. import growth, proctrack
 from . import procsweep
@@ -619,6 +620,7 @@ class Runner:
         # child processes there are now are remembered, so a stuck Cancel can end exactly the ones this run started.
         ambient_token = cancelctl.bind(cancel)
         scope_token = self._begin_stop_watch(run_id)  # kept as a local: a late run must not reset a newer run's scope
+        review_token = outcomes.start(app.home, run_id, "" if job else self._run_chat_id, resume_from)
         try:
             tuning = tune_session(session, trust_env=app.trust_env)
             if probe_recall and not tuning.hosted and tuning.input_budget and not cancel.is_set():
@@ -741,6 +743,7 @@ class Runner:
                 except Exception:
                     pass
             if run_id in self._abandoned_runs():  # force_end() already freed the app; only close this run's own session
+                outcomes.finish(review_token, "interrupted", agent=agent)
                 self._first_run_end(run_id)
                 self._kept_plan = None
                 try:
@@ -800,6 +803,7 @@ class Runner:
                 except Exception:
                     resume = None
             summary["pending_resume"] = resume is not None
+            outcomes.finish(review_token, status, final, agent, bool(kind_))
             app.end_run(summary, pending_resume=resume is not None, run_id=run_id)
             try:
                 notifier = getattr(app, "notifier", None)  # build 44 (part B): in-app notice + push channels
@@ -1325,6 +1329,8 @@ class Runner:
     def _on_event(self, run_id: str, kind: str, data: dict) -> None:
         if run_id in self._abandoned_runs():
             return  # a force-ended run's late events must not reach the page or the next run's plan
+        if kind == "retry":
+            outcomes.note("retry")
         self._first_run_event(run_id, kind)
         if kind == "delta":  # streamed text: batched, sent as the top-level `delta` event
             self._deltas.add(run_id, str(data.get("text", "")))

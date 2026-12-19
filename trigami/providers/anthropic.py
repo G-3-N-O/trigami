@@ -9,6 +9,7 @@ import time
 import httpx
 
 from . import cancelctl
+from .. import outcomes
 from .base import AssistantTurn, ProviderError, ToolCall, http_error, make_timings, token_count
 from .stream import DeltaFn, StreamCancel, StreamCanceled, StreamFallback, open_stream, run_stream
 
@@ -131,6 +132,7 @@ def _parse(data: dict) -> AssistantTurn:
     usage = data.get("usage")
     cached = usage.get("cache_read_input_tokens") if isinstance(usage, dict) else None
     done = usage.get("output_tokens") if isinstance(usage, dict) else None  # for the usage dashboard (1.20)
+    outcomes.note("reported", data.get("model"))
     return AssistantTurn(text="".join(text), tool_calls=calls, prompt_tokens=_prompt_tokens(usage),
                          timings=make_timings(cached_n=cached, completion_n=done),
                          finish_reason="length" if data.get("stop_reason") == "max_tokens" else "")
@@ -181,6 +183,7 @@ class _Assembler:
         if kind == "message_stop":
             self.stopped = True
         elif kind == "message_start":
+            self.reported = (obj.get("message") or {}).get("model")
             u = (obj.get("message") or {}).get("usage")
             if isinstance(u, dict):
                 self.usage.update(u)
@@ -229,7 +232,10 @@ class _Assembler:
                 except ValueError:
                     inp = None  # _parse reports "input must be an object"
                 content.append({"type": "tool_use", "id": blk["id"], "name": blk["name"], "input": inp})
-        return {"content": content, "usage": self.usage}
+        out = {"content": content, "usage": self.usage}
+        if getattr(self, "reported", ""):
+            out["model"] = self.reported
+        return out
 
 
 class AnthropicProvider:
@@ -241,6 +247,7 @@ class AnthropicProvider:
         self._stream_broken = False
         self.sampling: dict = {}  # temperature only; this API takes no seed
 
+    @outcomes.observe
     def chat(self, messages: list[dict], tools: list[dict] | None, *,
              temperature: float | None = None, schema: dict | None = None,
              on_delta: DeltaFn | None = None, cancel: StreamCancel | None = None) -> AssistantTurn:

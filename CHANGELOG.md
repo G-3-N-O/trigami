@@ -2,6 +2,14 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.8 build 114 (2026-12-18)
+
+### Local run review
+- Turn on Track run outcomes under Settings > Advanced > Installing tools and logs. This optional feature starts off.
+- Open Activity > Run review on the host computer to review repeated failures, test evidence, model changes and corrections. Confirm an outcome yourself or dismiss a false alarm.
+- Filter by period, model and issue. Review data stays on this computer. Choose 7, 30 or 90 days of history, up to 500 runs, or delete records anytime.
+- Detailed logging and Full logs remain separate. The new review feature does not upload examples or train a model.
+
 ## 2.0.7 build 113 (2026-12-16)
 
 ### Dashboard

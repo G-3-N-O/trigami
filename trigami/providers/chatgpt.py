@@ -20,6 +20,7 @@ from pathlib import Path
 import httpx
 
 from . import cancelctl
+from .. import outcomes
 from .base import AssistantTurn, ProviderError, clip, make_timings, token_count
 from .chatgpt_auth import USAGE_URL, AuthError, ChatGptAuth, TransientAuthError
 from .cli import parse_reply, render_prompt
@@ -138,6 +139,7 @@ class ChatGptProvider:
                    "Accept": "text/event-stream"}
         return open_stream(self._client, ep, body, headers, cancel)
 
+    @outcomes.observe
     def chat(self, messages: list[dict], tools: list[dict] | None, *, temperature: float | None = None,
              schema: dict | None = None, on_delta=None, cancel=None) -> AssistantTurn:
         # temperature, schema and on_delta are accepted and dropped: the plan route rejects sampling fields
@@ -212,6 +214,7 @@ class ChatGptProvider:
                 raise _fail(_CODES.get(code) or "OpenAI reported an error in the stream.")
         if not completed:
             raise _fail("the stream ended before the reply was complete")
+        outcomes.note("reported", r.get("model") if isinstance(r, dict) else None)
         turn = parse_reply("".join(text), tools)
         turn.prompt_tokens = token_count(usage.get("input_tokens")) if isinstance(usage, dict) else None
         if isinstance(usage, dict):  # the reply size, for the usage dashboard (1.20)

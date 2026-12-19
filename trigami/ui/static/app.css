@@ -576,6 +576,12 @@ body[data-live="detailed"] .rule-detail, body[data-live="detailed"] .raw-name { 
 .root-item .path { flex: 1; min-width: 0; font-family: var(--mono); overflow-wrap: anywhere; }
 
 /* activity history */
+.run-review, .review-body { display: grid; gap: var(--s3); padding: var(--s3) 0; min-width: 0; overflow-wrap: anywhere; }
+.run-review details { min-width: 0; border-top: 1px solid var(--line); }
+.run-review summary { padding: var(--s2) 0; cursor: pointer; }
+.run-review select { min-width: 0; max-width: 100%; }
+.run-review .hint { margin: 0; }
+.review-item { display: grid; gap: var(--s2); background: var(--raised); padding: var(--s3); border-radius: var(--radius); }
 .hist { display: grid; gap: 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--raised); }
 .hist-row { display: grid; grid-template-columns: 78px 190px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: 8px var(--s3); border-bottom: 1px solid var(--line-soft); font-size: .8125rem; }
 .hist-row:last-child { border-bottom: 0; }

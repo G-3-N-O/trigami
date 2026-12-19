@@ -24,7 +24,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
-from . import pagecheck, testguard
+from . import outcomes, pagecheck, testguard
 from .evidence import (
     GATE_SKIP_DIRS, Target, diff_snapshots, failing_test_files, filtered_ok_summary, find_test_summary, names_command, numeric_targets,
     passing_test, score_of, shell_exit_code, shell_failed, size_of, snapshot, summary_passes, target_short,
@@ -980,6 +980,7 @@ class Gate:
             })
             del self.shells[:-KEPT_SHELL_RECORDS]
             rec = self.shells[-1]
+            outcomes.note("check", rec)
             self._note_copy(name, command, text)
             if rec["code"] == 0 and _BUILD_COMMAND.search(command):
                 self.last_build, self.build_command = self.calls, command.strip()[:80]

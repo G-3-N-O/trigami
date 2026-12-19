@@ -10,6 +10,7 @@ import httpx
 from .. import reasoning
 from . import roles
 from . import cancelctl
+from .. import outcomes
 from .base import (AssistantTurn, ProviderError, ToolCall, error_text, gist, http_error, is_role_order_error,
                    make_timings, redact, token_count, transport_message)
 from .stream import DeltaFn, StreamCancel, StreamCanceled, StreamFallback, open_stream, run_stream
@@ -38,6 +39,7 @@ def _parse(data: dict) -> AssistantTurn:
     usage = data.get("usage")
     tokens = token_count(usage.get("prompt_tokens")) if isinstance(usage, dict) else None
     reason = data["choices"][0].get("finish_reason")
+    outcomes.note("reported", data.get("model"), usage.get("completion_tokens") if isinstance(usage, dict) else None)
     return AssistantTurn(text=content if isinstance(content, str) else "", tool_calls=calls,
                          prompt_tokens=tokens, timings=_timings(data),
                          finish_reason="length" if reason == "length" else "")
@@ -109,6 +111,8 @@ class _Assembler:
         if isinstance(obj.get("error"), (dict, str)):
             said = gist(redact(error_text(json.dumps(obj)), self.key))
             raise ProviderError("the model server reported an error in the stream" + (f": {said}" if said else ""))
+        if isinstance(obj.get("model"), str):
+            self.reported = obj["model"]
         if isinstance(obj.get("usage"), dict):
             self.usage = obj["usage"]
         if isinstance(obj.get("timings"), dict):
@@ -166,6 +170,8 @@ class _Assembler:
                  "function": {"name": c["name"], "arguments": c["arguments"]}}
                 for _i, c in sorted(self.calls.items())]
         out: dict = {"choices": [{"message": msg, **({"finish_reason": self.finish_reason} if self.finish_reason else {})}]}
+        if getattr(self, "reported", ""):
+            out["model"] = self.reported
         if self.usage is not None:
             out["usage"] = self.usage
         if self.timings is not None:
@@ -229,6 +235,7 @@ class OpenAICompatProvider:
             self.strict_roles = True
             return self._chat_once(messages, tools, **kw)
 
+    @outcomes.observe
     def _chat_once(self, messages: list[dict], tools: list[dict] | None, *,
                    temperature: float | None = None, schema: dict | None = None,
                    on_delta: DeltaFn | None = None, cancel: StreamCancel | None = None,
