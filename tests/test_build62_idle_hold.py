@@ -40,8 +40,7 @@ class HoldTests(unittest.TestCase):
     def agent_with(self, outcome):
         now = [0.0]
         w = make_wake(now)
-        a = agent.Agent.__new__(agent.Agent)
-        a.provider = WakingProvider(SimpleNamespace(), w)
+        a = agent.Agent(WakingProvider(SimpleNamespace(), w), SimpleNamespace(), tool_mode="native")
         a.usage = None
         a._finish_card = lambda r: None
         a._emit = lambda *x, **k: None
