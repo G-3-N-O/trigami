@@ -2,6 +2,14 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.0.9 build 115 (2026-12-19)
+
+### Coding checks and output recovery
+- Coding tasks now review the final edits and check for stale test results after late changes. When a check finds a specific problem, Trigami can try one repair within the existing permissions and budget.
+- Focused single-function requests can skip unrelated descriptions while retaining shared requirements and dependencies.
+- When a supported provider reports an output limit, Trigami discards the interrupted coding response before running its tools. It can ask once for a shorter replacement and reports a persistent cutoff.
+- Your model choices, Braveheart, logging and other settings stay as configured.
+
 ## 2.0.8 build 114 (2026-12-18)
 
 ### Local run review

@@ -1858,7 +1858,11 @@ class Runner:
             self._carry = None
             if isinstance(base, dict):  # the review base and count of this attempt, carried by the loop
                 hc = base.get("help_counts")
-                self._carry = (int(base.get("review_cycles") or 0), {"sha": base.get("sha", ""), "snap": base.get("snap")},
+                review_base = {"sha": base.get("sha", ""), "snap": base.get("snap")}
+                for flag in ("repair_used", "output_retry_used"):
+                    if base.get(flag):
+                        review_base[flag] = True
+                self._carry = (int(base.get("review_cycles") or 0), review_base,
                                tuple(int(x) for x in hc[:2]) if isinstance(hc, (list, tuple)) and len(hc) >= 2 else None, (), 0,
                                base.get("stuck") if isinstance(base.get("stuck"), dict) else None)  # build 85: a check still failing at the end of the last run
             app.begin_run(b.run_id)

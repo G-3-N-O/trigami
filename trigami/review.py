@@ -227,4 +227,42 @@ def run_review(provider, task: str, steps: list[str], done: list[bool], diff: st
                 set_level(old_level)
             except Exception:
                 pass
+    from .coding import limited
+    if limited(getattr(turn, "finish_reason", "")):
+        return Verdict("none", text="review reached its output limit"), turn
     return parse_verdict(getattr(turn, "text", "")), turn
+
+
+# Cheap diagnostics on the final bytes of files the agent wrote. No source execution,
+# subprocess, external lint configuration or persistence. A risk is not a failing test.
+_JS_LITERAL = re.compile(r"""//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`""")
+_MAP = re.compile(r"(?:\b(?:let|const|var)\s+|,\s*)([A-Za-z_]\w*)\s*=\s*(?:[\w. &|?]{1,80}\|\|\s*)?\{\s*\}\s*[,;\n]")
+_LOOKUP = re.compile(r"\b([A-Za-z_]\w*)\s*\[\s*([A-Za-z_]\w*(?:\.\w+)?)\s*\]\s*(?:\|\||\?\?)\s*0\b")
+
+
+def diagnostic(path: str, source: str) -> tuple[str, str]:
+    """Return a definite syntax failure or a narrowly matched edge case worth checking."""
+    if path.lower().endswith(".py"):
+        import ast
+        try:
+            compile(source, "<edited>", "exec", flags=ast.PyCF_ONLY_AST, dont_inherit=True)
+        except SyntaxError as exc:
+            return "failed", f"Python syntax error on line {exc.lineno or 1}"
+    elif path.lower().endswith((".js", ".cjs", ".mjs", ".ts")):
+        clean = _JS_LITERAL.sub(lambda m: "\n" * m[0].count("\n") + " ", source)
+        # Probe an absent, inherited key against a plain numeric dictionary. Don't
+        # infer failure for a Map, a null prototype, a guard or a numeric index.
+        plain = set(_MAP.findall(clean))
+        if plain:
+            for match in _LOOKUP.finditer(clean):
+                name, key = match.groups()
+                if name not in plain:
+                    continue
+                guard = r"\b(?:hasOwn(?:Property)?(?:\.call)?\s*\(\s*" + re.escape(name) + r"\b|" + re.escape(name) + r"\s*\.hasOwnProperty\b)"
+                if re.search(guard, clean) or re.search(r"\b(?:Number|parseInt|typeof)\s*\(?\s*$", clean[max(0, match.start()-24):match.start()]):
+                    continue
+                if re.search(r"(?:^|\.)(?:id|key|name|code|label|sku)$", key, re.I):
+                    line = clean.count("\n", 0, match.start()) + 1
+                    return "risk", (f"line {line}, numeric lookup on a plain object. For the absent key 'constructor', "
+                                    "the inherited value can bypass the zero default. Check ownership before lookup.")
+    return "", ""

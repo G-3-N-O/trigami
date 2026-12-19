@@ -152,6 +152,7 @@ class _Assembler:
         self.blocks: dict[int, dict] = {}
         self.usage: dict = {}
         self.delivered = False
+        self.stop_reason = None
         self.stopped = False  # message_stop arrived: the reply ended on purpose
         self.text: list[str] = []
 
@@ -188,6 +189,9 @@ class _Assembler:
             if isinstance(u, dict):
                 self.usage.update(u)
         elif kind == "message_delta":
+            reason = (obj.get("delta") or {}).get("stop_reason")
+            if reason and self.stop_reason != "max_tokens":
+                self.stop_reason = reason
             u = obj.get("usage")
             if isinstance(u, dict):
                 self.usage.update(u)
@@ -233,6 +237,8 @@ class _Assembler:
                     inp = None  # _parse reports "input must be an object"
                 content.append({"type": "tool_use", "id": blk["id"], "name": blk["name"], "input": inp})
         out = {"content": content, "usage": self.usage}
+        if self.stop_reason:
+            out["stop_reason"] = self.stop_reason
         if getattr(self, "reported", ""):
             out["model"] = self.reported
         return out
@@ -240,6 +246,7 @@ class _Assembler:
 
 class AnthropicProvider:
     supports_stream = True
+    supports_thinking_stream = False
 
     def __init__(self, entry, *, trust_env: bool = True):
         self.entry = entry

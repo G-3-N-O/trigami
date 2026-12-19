@@ -43,6 +43,9 @@ def apply_base(agent, base) -> None:
     if isinstance(base, dict):
         agent.review_cycles = int(base.get("review_cycles") or 0)
         agent.base = {"sha": base.get("sha", ""), "snap": base.get("snap")}
+        for flag in ("repair_used", "output_retry_used"):
+            if base.get(flag):
+                agent.base[flag] = True
         hc = base.get("help_counts")
         if isinstance(hc, (list, tuple)) and len(hc) >= 2:
             agent.help_counts = (int(hc[0]), int(hc[1]))

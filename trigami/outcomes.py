@@ -248,13 +248,15 @@ class Record:
 
     def check(self, rec):
         from .gate import is_test_command, test_counts, summary_passes
-        if not is_test_command(rec["command"]):
+        if not is_test_command(rec["command"]) and not rec.get("test_state"):
             return
         r = self.row
         summary = rec["summary"]
         bad, total = test_counts(summary)
         zero = total == 0 or re.search(r"(?im)^\s*(?:=+\s*)?(?:no tests ran|collected 0 items|0 tests\b)", rec["text"])
-        if zero and not bad:
+        if rec.get("test_state"):
+            state = rec["test_state"]
+        elif zero and not bad:
             state = "zero"
         elif bad or rec["failed"]:
             state = "failed"
@@ -342,6 +344,8 @@ def note(event, *args):
             rec.tool(*args)
         elif event == "claim":
             rec.claim(*args)
+        elif event == "edit_review":
+            rec.row["edit_review"] = args[0].metrics()
         elif event == "check":
             rec.check(*args)
     except Exception:

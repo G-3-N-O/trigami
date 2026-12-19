@@ -380,7 +380,7 @@ _PASS_LINE = re.compile(r"\bPASSED\b|\.\.\. ok\b")
 def _runs_name(rec: dict, name: str, file_rel: str, last_test_write: int, lines: list[str] | None = None) -> bool:
     """This shell record shows test `name` of `file_rel` passing, and it ran after the last test file was written. `lines` is the record's
     text already split (build_menu splits each record once, not once per test)."""
-    if rec.get("failed") or rec["call"] <= last_test_write:
+    if rec.get("failed") or rec.get("test_state") in ("zero", "unknown") or rec["call"] <= last_test_write:
         return False
     if lines is None:
         lines = str(rec.get("text") or "").splitlines()
@@ -417,6 +417,11 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
     from .evidence import summary_passes
     from .gate import is_test_command
     menu = Menu()
+    # On reviewed runs a late source edit invalidates the named tests and
+    # command evidence together, including evidence carried over on resume.
+    last_edit = gate.last_test_write
+    if getattr(gate, "edit_review", None) and isinstance(getattr(gate, "last_write", None), int):
+        last_edit = max(last_edit, gate.last_write)
     prior = getattr(gate, "prior_shells", None)
     prior = list(prior) if isinstance(prior, (list, tuple)) else []  # build 95: runs from the segment before an automatic resume
     recs = [r for r in prior + list(gate.shells) if r.get("tool") in ("shell", "remote_run")][-T.FINISH_MENU_ITEMS:]
@@ -424,17 +429,20 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
         ident = f"E{i}"
         summary = str(r.get("summary") or "")
         ok = (not r.get("failed")) and (r.get("code") == 0 or bool(summary and summary_passes(summary)))
+        if r.get("test_state") in ("zero", "unknown"):
+            ok = False
         cmd = " ".join(str(r.get("command") or "").split())[:100]
         code = r.get("code")
         tail = f" | {summary[:60]}" if summary else ""
-        test_run = bool(summary or is_test_command(str(r.get("command") or "")))
+        test_run = bool(r.get("test_state") or summary or is_test_command(str(r.get("command") or "")))
         before = bool(r.get("prior"))
         # A rewritten test already loses its T-id. Its old E-id must not
         # certify the replacement either, including after a resumed run.
         stale = test_run and (bool(r.get("pre_write")) or
-                              (bool(gate.last_test_write) if before else r["call"] <= gate.last_test_write))
+                              (bool(last_edit) if before else r["call"] <= last_edit))
         if stale:
-            tail += " (before test change, no longer evidence)"
+            tail += (" (before source change, no longer evidence)" if last_edit > gate.last_test_write else
+                     " (before test change, no longer evidence)")
         at = f"earlier step {r['call']}" if before else f"step {r['call']}"
         menu.lines.append(f"{ident} | {at} | exit {code if code is not None else '?'}{'' if ok else ' (failed)'} | {cmd}{tail}")
         ok = ok and not stale
@@ -442,7 +450,7 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
         menu.items[ident] = Item(ident, ok, menu.lines[-1], words, test_run=test_run, key=f"E:{'p' if before else ''}{r['call']}:{cmd}")
         menu.by_key[menu.items[ident].key] = menu.items[ident]
     # Build 95: an earlier segment's run counts for a test only when no test file was written since (here or before the carry).
-    usable = [r for r in prior if not r.get("pre_write")] if not gate.last_test_write else []
+    usable = [r for r in prior if not r.get("pre_write")] if not last_edit else []
     split = {id(r): str(r.get("text") or "").splitlines() for r in [*gate.shells, *usable]}  # each record's text split once, not once per test
     seen: set[str] = set()
     files = [p for p in changed if testguard.is_test_path(p)]
@@ -467,7 +475,7 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
                 break
             t_n += 1
             ident = f"T{t_n}"
-            hit = next((r for r in [*reversed(gate.shells), *reversed(usable)] if _runs_name(r, name, key, gate.last_test_write, split.get(id(r)))), None)
+            hit = next((r for r in [*reversed(gate.shells), *reversed(usable)] if _runs_name(r, name, key, last_edit, split.get(id(r)))), None)
             label = {"value": "checks a value", "other": "checks something", "load_only": "only checks the page loads",
                      "status_only": "only checks the status code", "assert_true": "assert True", "no_assert": "asserts nothing"}[kind]
             state = f"passed ({'earlier ' if hit.get('prior') else ''}step {hit['call']})" if hit is not None else "not shown passing"
@@ -632,6 +640,11 @@ class FinishCheck:
                 a.usage.call(turn, len(user), spent, purpose=purpose)
         except Exception:
             pass
+        from .coding import limited
+        if limited(getattr(turn, "finish_reason", "")):
+            self.output_limited = True
+            a._emit("warning", {"message": "The finish check reached its output limit. Its partial verdict was discarded."})
+            return "", None
         return str(getattr(turn, "text", "") or ""), turn
 
     def _request_text(self, task: str, context: str) -> str:
@@ -851,6 +864,8 @@ class FinishCheck:
         if self.unreadable:
             return SKIPPED_UNREADABLE
         if self.no_answer:
+            if getattr(self, "output_limited", False):
+                return "Not verified. The finish check reached its output limit."
             return SKIPPED_NO_ANSWER
         if self.skipped or not self.reqs:
             return ""

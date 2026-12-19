@@ -13,6 +13,7 @@ from . import cancelctl
 from .. import outcomes
 from .base import (AssistantTurn, ProviderError, ToolCall, error_text, gist, http_error, is_role_order_error,
                    make_timings, redact, token_count, transport_message)
+from ..coding import limited
 from .stream import DeltaFn, StreamCancel, StreamCanceled, StreamFallback, open_stream, run_stream
 
 
@@ -38,11 +39,11 @@ def _parse(data: dict) -> AssistantTurn:
     content = msg.get("content")
     usage = data.get("usage")
     tokens = token_count(usage.get("prompt_tokens")) if isinstance(usage, dict) else None
-    reason = data["choices"][0].get("finish_reason")
+    reason = data["choices"][0].get("finish_reason") or data["choices"][0].get("stop_reason")
     outcomes.note("reported", data.get("model"), usage.get("completion_tokens") if isinstance(usage, dict) else None)
     return AssistantTurn(text=content if isinstance(content, str) else "", tool_calls=calls,
                          prompt_tokens=tokens, timings=_timings(data),
-                         finish_reason="length" if reason == "length" else "")
+                         finish_reason="length" if limited(reason) else "")
 
 
 def _timings(data: dict) -> dict | None:
@@ -118,9 +119,11 @@ class _Assembler:
         if isinstance(obj.get("timings"), dict):
             self.timings = obj["timings"]
         for choice in obj.get("choices") or []:
-            if isinstance(choice, dict) and choice.get("finish_reason"):
+            reason = (choice.get("finish_reason") or choice.get("stop_reason")) if isinstance(choice, dict) else None
+            if reason:
                 self.finished = True
-                self.finish_reason = str(choice["finish_reason"])
+                if not limited(self.finish_reason):
+                    self.finish_reason = str(reason)
             delta = choice.get("delta") if isinstance(choice, dict) else None
             if not isinstance(delta, dict):
                 continue

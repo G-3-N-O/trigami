@@ -373,7 +373,7 @@ GATE_STALE_BUILD = ("You gave a final answer, but you changed source files after
 _BUILD_COMMAND = re.compile(r"\bpyinstaller\b|\bnuitka\b|cx_freeze|py2exe|\bbriefcase\b|electron-builder|"
                             r"dotnet\s+publish|\bmsbuild\b|\biscc\b|npm\s+run\s+(build|dist|package)|\bcargo\s+build\b|"
                             r"\bsetup\.py\s+(build|bdist)", re.I)
-_SOURCE_EXTS = (".py", ".js", ".ts", ".ps1", ".cs", ".rs", ".go", ".java", ".kt", ".swift", ".c", ".cpp", ".h", ".rb", ".php", ".spec")
+_SOURCE_EXTS = (".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".ps1", ".cs", ".rs", ".go", ".java", ".kt", ".swift", ".c", ".cpp", ".h", ".rb", ".php", ".spec")
 
 
 _ALIVE_PHRASES = re.compile(r"still running|stayed (up|alive)|is running|process (is )?(alive|running)|(still|is) alive|"
@@ -708,6 +708,7 @@ class Gate:
     def start_run(self) -> None:
         """Forget everything: a new run starts with no evidence and no openings (the Agent loads its plan next)."""
         self.task = ""
+        self.edit_review = None
         self.calls = 0  # executed tool calls that did real work (not plan, decide, remember, forget)
         self.shells: list[dict] = []  # one record per shell call: command, code, summary, failed, text
         self.prior_shells: list[dict] = []  # build 95: shell records of the segment before an automatic resume; only the finish-check menu reads them
@@ -749,7 +750,7 @@ class Gate:
     def _test_run_seen(self) -> bool:
         """A test command that really ran in this run and did not fail: a passing summary, or a test runner that exited 0."""
         for rec in self.shells:
-            if rec["failed"]:
+            if rec["failed"] or rec.get("test_state") == "zero":
                 continue
             if rec["summary"] and summary_passes(rec["summary"]):
                 return True
@@ -787,6 +788,13 @@ class Gate:
         rec = next((r for r in reversed(self.shells) if r.get("tool") == "shell" and (r["summary"] or _TEST_RUNNER.search(r["command"]))), None)
         changed = self.last_write > 0 or self.last_test_write > 0 or bool(report["weakened"] or report["modified"])
         self.end_suspect = ""
+        if self.edit_review and self.last_write:
+            # Own freshness for all local suites together. Never replay the same
+            # command again via the legacy single-suite end check below.
+            self.edit_review.check(self, run_shell)
+            rec = None
+            if self.edit_review.state == "failed" and wstatus != "tests_weakened":
+                return "tests_failed", wnote
         cached = self.end_tests
         if cached is not None and cached["at_call"] == self.calls and cached.get("status"):
             return cached["status"], cached["note"] + (" " + wnote if wnote else "")  # build 88: nothing ran since: the same verdict, no second run
@@ -980,6 +988,10 @@ class Gate:
             })
             del self.shells[:-KEPT_SHELL_RECORDS]
             rec = self.shells[-1]
+            if self.edit_review:
+                from .editreview import classify
+                classify(rec, text)
+                self.edit_review.observe(rec)
             outcomes.note("check", rec)
             self._note_copy(name, command, text)
             if rec["code"] == 0 and _BUILD_COMMAND.search(command):
@@ -998,6 +1010,8 @@ class Gate:
                     self.last_test_write = self.calls
                 if _norm_path(args.get("path", "")).endswith(_SOURCE_EXTS):
                     self.last_write = self.calls
+                    if self.edit_review:
+                        self.edit_review.written(self.root, args["path"])
                     self.patched_after_build = self.patched_after_build or self.last_build > 0
                 if self.last_build:
                     self._watch_source(own_write=True)
@@ -1082,7 +1096,11 @@ class Gate:
     def tests_green(self) -> bool:
         """Build 42: the project's own tests passed (a real test summary, exit code 0) AFTER the last code or test
         file was written, and nothing failed since. Read-only: it changes no verdict."""
+        if self.edit_review and self.last_write and self.edit_review.state not in ("", "passed"):
+            return False
         for rec in reversed(self.shells):
+            if rec.get("test_state") in ("zero", "unknown"):
+                return False
             if rec["failed"]:
                 return False
             if rec["summary"] and summary_passes(rec["summary"]) and rec["code"] in (0, None):
@@ -1091,6 +1109,8 @@ class Gate:
 
     def last_shell_failed(self) -> bool:
         own = [r for r in self.shells if not r.get("end_rerun")]  # build 88: the harness's own end-of-run rerun is not the model's command
+        if own and self.edit_review and own[-1].get("test_state") and self.edit_review.state == "passed":
+            return False  # all recorded suites passed after the last edit
         return bool(own) and bool(own[-1]["failed"])
 
     def _snapshot_now(self) -> dict | None:

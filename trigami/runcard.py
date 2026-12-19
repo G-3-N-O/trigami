@@ -162,6 +162,8 @@ def build_card(status: str, steps: int, seconds: float, model_card: dict | None 
     verified: list[str] = []
     not_verified = _clean_list(model_card.get("not_verified"))
 
+    if facts.get("verification_gap"):
+        not_verified.insert(0, _clean_line(facts["verification_gap"], 160))
     if facts.get("tests") == "passed":
         verified.append("Tests passed (the project's own tests, after the last change)")
     elif facts.get("tests") == "failed":
