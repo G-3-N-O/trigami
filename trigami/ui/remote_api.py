@@ -47,10 +47,11 @@ _enable_lock = threading.Lock()
 _enable_waiting: set[str] = set()
 
 
-def _approve_from_phone(app, mgr, name: str) -> None:
+def _approve_from_phone(app, mgr, host) -> None:
     """Item 3: turning a machine ON from another device. Needs the setting (switched on from this computer's own screen),
     a connected phone, and one tap on that phone. Any other way of answering the card counts as no."""
     from ..remote.store import read_settings
+    name = host.name
     args = {"host": name}
     if not read_settings(app.home)["allow_remote_enable"]:
         _audit(app, "enable", args, verdict="deny", reason="refused over a remote GUI: turning machines on from other devices is off")
@@ -67,10 +68,13 @@ def _approve_from_phone(app, mgr, name: str) -> None:
         _enable_waiting.add(name)
     try:
         _audit(app, "enable_request", args, reason="asked the phone")
-        host = mgr.store.get(name)
-        who = f"{host.account}@{host.address}" if host else name
+        who = f"{host.account}@{host.address}:{host.port}"
+        level = "Administrator" if host.require_admin else "Read and write" if host.access == "rw" else "Read only"
+        scope = "whole computer" if host.whole_machine else "selected folders"
+        commands = ("Commands blocked." if host.whole_machine and host.access == "ro"
+                    else "Commands follow separate approval rules.")
         ok = app.broker.ask_phone_only(
-            "remote-enable", "turn_on_machine", f"Turn on the network machine {name} ({who}) for the assistant.",
+            "remote-enable", "turn_on_machine", f"{level} / {scope}. Turn on {name} ({who})? {commands}",
             "Someone asked from another device (not this computer) to turn this machine on. Approve only if it was you.",
             "remote.enable_device", name, ENABLE_APPROVAL_S)
     finally:
@@ -81,7 +85,7 @@ def _approve_from_phone(app, mgr, name: str) -> None:
         raise ApiError(403, "Your phone did not approve it, so the machine stays off.")
     # the world may have changed while waiting
     now = mgr.store.get(name)
-    if now is None or not read_settings(app.home)["allow_remote_enable"] or (host and now.pin != host.pin):
+    if now != host or not read_settings(app.home)["allow_remote_enable"]:
         _audit(app, "enable", args, verdict="deny", reason="the machine or the setting changed while waiting")
         raise ApiError(409, "The machine or the setting changed while waiting. Try again.")
 
@@ -115,7 +119,8 @@ def post_setup(app, req, body):
         raise _err(exc) from None
     except Exception as exc:  # ssh-keygen missing and the like
         raise ApiError(400, clean(exc)) from None
-    _audit(app, "setup", {"host": host.name, "account": host.account, "access": host.access})
+    _audit(app, "setup", {"host": host.name, "account": host.account, "access": host.access,
+                          "whole_machine": host.whole_machine, "require_admin": host.require_admin})
     info["host"] = _view(mgr, host)
     return 200, info
 
@@ -139,6 +144,14 @@ def _tightening(old, fields: dict) -> bool:
     for k in ("address", "port", "account", "auth", "key_path", "os"):
         if k in fields and fields[k] != getattr(old, k):
             return False
+    # Leaving whole-computer read-only restores the legacy command approval path.
+    if old.whole_machine and old.access == "ro" and fields.get("whole_machine") is False:
+        return False
+    # Changing the verification requirement in either direction needs the local owner.
+    if fields.get("require_admin", old.require_admin) != old.require_admin:
+        return False
+    if fields.get("whole_machine") is True and not old.whole_machine:
+        return False
     if "access" in fields and fields["access"] == "rw" and old.access != "rw":
         return False
     if "confirm" in fields and fields["confirm"] == "allow" and old.confirm != "allow":
@@ -184,6 +197,7 @@ def put_host(app, req, body, name):
             pass
     _audit(app, "host", {"host": name, "address": h.address, "port": h.port, "account": h.account, "auth": h.auth,
                          "access": h.access, "confirm": h.confirm, "reboot_allowed": h.reboot_allowed,
+                         "whole_machine": h.whole_machine, "require_admin": h.require_admin,
                          "roots": ",".join(h.roots)})
     return 200, _view(mgr, h)
 
@@ -252,19 +266,27 @@ def post_forget(app, req, name):
 def post_enable(app, req, body, name):
     from ..remote.store import RemoteConfigError
     mgr = manager(app)
-    if mgr.store.get(name) is None:
+    target = mgr.store.get(name)
+    if target is None:
         raise ApiError(404, "no such machine")
     if not isinstance(body, dict) or not isinstance(body.get("enabled"), bool):
         raise ApiError(400, "enabled must be true or false")
     via_phone = False
     if body["enabled"]:
         if _is_remote_request(app):
-            _approve_from_phone(app, mgr, name)  # raises unless the setting is on and the paired phone said yes
+            _approve_from_phone(app, mgr, target)  # raises unless the setting is on and the paired phone said yes
             via_phone = True
         else:
             _local_only(app, "enable", {"host": name})
     try:
-        h = mgr.store.set_enabled(name, body["enabled"])
+        if body["enabled"] and target.require_admin and target.pin:
+            from ..remote.ssh import SshError
+            try:
+                mgr.verify_admin(target, target.pin, target.os)
+            except SshError as exc:
+                _audit(app, "enable", {"host": name}, verdict="deny", reason="administrator check failed")
+                raise _err(exc) from None
+        h = mgr.store.set_enabled(name, body["enabled"], checked=target if body["enabled"] else None)
     except RemoteConfigError as exc:
         raise _err(exc) from None
     _audit(app, "enable", {"host": name, "enabled": body["enabled"]},

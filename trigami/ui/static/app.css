@@ -1263,6 +1263,9 @@ body[data-layout="clean"] #chat-tokens { display: none !important; }
 /* build 61: the wake state by the text box */
 .wake-state { margin: 4px 2px 0; font-size: .8rem; color: var(--muted); }
 .wake-state[hidden] { display: none; }
+.local-preview:not([hidden]) { display: flex; align-items: center; gap: 8px; margin: 0 2px 4px; color: var(--muted); font-size: .875rem; }
+#local-result { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#top-search-list .palette-item .p-label.local-value { white-space: normal; overflow-wrap: anywhere; }
 .chip.working { background: var(--teal-soft); color: var(--teal); }
 
 /* build 61 UI review polish */

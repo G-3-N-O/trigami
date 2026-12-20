@@ -1078,6 +1078,8 @@
       if (!names.length) sel.appendChild(h("option", { value: "", text: "No model yet" }));
     }
     sel.value = pickedModel();
+    updatePreview();
+    if (localPreviews && topSearch && topSearch.isOpen()) topSearch.redraw();
     modelNameOnly(sel);
     $("#btn-send").title = (st.models || []).length ? "" : "Add a model on the Models screen first";
   }
@@ -1129,6 +1131,7 @@
     if (!S.msgCount && S.st) showEmpty();
   }
   function updateStatus() {
+    updatePreview();
     var st = S.st; if (!st) return;
     var nv = nextModelView(st, S.health);
     if (S.nextModel && S.nextModel !== nv.name) { nv.name = S.nextModel; nv.words = "Next message: " + S.nextModel + " (picked just now)"; nv.reach = S.health[S.nextModel] === true ? "reachable" : S.health[S.nextModel] === false ? "could not be reached" : "not tested yet"; }
@@ -1258,6 +1261,7 @@
   }
   function setChatBar(rec) {
     S.chatId = rec ? rec.id : "";
+    updatePreview();
     S.chatTitle = rec ? rec.title : "";
     $("#chat-titlebar").hidden = !rec;
     $("#chat-title").textContent = rec ? rec.title : "";
@@ -1595,6 +1599,7 @@
     var follow = stick(log);
     log.appendChild(node);
     S.msgCount++;
+    updatePreview();
     while (log.children.length > 600) log.removeChild(log.firstChild);
     if (follow) log.scrollTop = log.scrollHeight;
   }
@@ -1739,6 +1744,7 @@
   }
   function setJob(j) {
     S.job = j && j.state ? j : null;
+    updatePreview();
     setPlan(S.plan);
     renderMeters();
   }
@@ -1814,7 +1820,11 @@
   /* ---- wake the model early (wake.js): the Chat page is open and visible, or the person is typing ---- */
   var WAKER = null;
   function wakeEarly(reason) {
+    // In opt-in mode, skip speculative loads in a fresh composer, including the first keystroke.
+    // Sending still goes through the normal runner, which warms the selected engine after validation.
     if (!window.TrigamiWake) return;
+    if (localPreviews && (!S.st || freshComposer()) && window.TrigamiTopSearch &&
+        window.TrigamiTopSearch.mayPreview && window.TrigamiTopSearch.mayPreview($("#task-input").value)) return;
     if (!WAKER) {
       WAKER = window.TrigamiWake.create({
         post: function () { return api("POST", "/api/model/wake", {}); },
@@ -2426,6 +2436,7 @@
   }
 
   function renderConfirms() {
+    updatePreview();
     var inline = clear($("#confirm-inline"));
     var active = S.confirms[0];
     if (!active) {
@@ -3028,7 +3039,33 @@
     });
   }
 
+  /* Preview only. Never consume Send, touch the draft, call a provider or write a chat turn. */
+  var previewKey = "trigami.localPreviews";
+  var localPreviews = storeGet(previewKey) === "on";
+  function freshComposer() {
+    return S.st && !S.running && !S.resumeFrom && !progJobLive() && !S.chatId && !S.msgCount &&
+      !S.question && !S.confirms.length && !S.queue.length && !S.pics.length;
+  }
+  function localAnswer(text) {
+    if (!localPreviews) return null;
+    var search = window.TrigamiTopSearch, sel = $("#model-select");
+    if (!search || !search.preview) return null;
+    return search.preview(text, S.connOk && sel ? sel.value : "");
+  }
+  function updatePreview() {
+    var box = $("#local-preview");
+    if (!box) return null;
+    if (!localPreviews && box.hidden) return null;
+    var answer = localPreviews && freshComposer() ? localAnswer($("#task-input").value) : null;
+    var label = answer ? answer.label + " = " + answer.value : "";
+    var result = $("#local-result");
+    if (result.textContent !== label) result.textContent = label;
+    box.hidden = !answer;
+    return answer;
+  }
+
   function autosize() {
+    updatePreview();
     var ta = $("#task-input");
     ta.style.height = "auto";
     ta.style.height = Math.min(ta.scrollHeight, 200) + "px";
@@ -3036,6 +3073,7 @@
 
   /* ---- the question reply box and the message queue (build 60) ---- */
   function renderQuestion() {
+    updatePreview();
     var q = $("#question-box"); if (!q) return;
     var w = S.question;
     q.hidden = !w;
@@ -3045,6 +3083,7 @@
   }
 
   function renderQueue() {
+    updatePreview();
     var box = $("#queue-box"); if (!box) return;
     clear(box);
     var items = S.queue || [];
@@ -3121,6 +3160,7 @@
   var picSeq = 0;
 
   function renderTray() {
+    updatePreview();
     var tray = $("#pic-tray"); if (!tray) return;
     clear(tray);
     tray.hidden = !S.pics.length;
@@ -3278,6 +3318,7 @@
       .catch(function () { /* the picker works without the labels */ });
   }
   function renderPin() {
+    updatePreview();
     var b = $("#model-pin"); if (!b) return;
     var pin = (S.mstate && S.mstate.pin) || {}, on = !!(pin.chat || pin.project);
     b.setAttribute("data-pinned", on ? "1" : "0");
@@ -4049,26 +4090,44 @@
       var keyField = field("Key file", keypath, null, "The full path of the private key on this computer. Only the path is saved; the assistant can never open the file.");
       function syncAuth() { keyField.hidden = auth.control.value !== "key"; }
       auth.control.addEventListener("change", syncAuth); syncAuth();
-      var access = selectField("What it may do", "nm-access", [["ro", "Read only (files can be read, not written)"], ["rw", "Read and write"]], f.access);
+      var access = selectField("Access", "nm-access", [["ro", "Read only"], ["rw", "Read and write"], ["admin", "Administrator"]], f.require_admin ? "admin" : f.access);
+      var scope = selectField("File access", "nm-scope", [["folders", "Selected folders"], ["whole", "Whole computer"]], f.whole_machine ? "whole" : "folders");
       var roots = h("textarea", { id: "nm-roots", rows: 3, placeholder: "One full folder path per line, for example E:\\work" });
       roots.value = (f.roots || []).map(plainRoot).join("\n");
+      var folders = field("Allowed folders", roots, null, "One full path per line. Leave empty to turn off file tools.");
+      var scopeHint = h("p", { cls: "hint", attrs: { "aria-live": "polite" } });
+      function syncScope() {
+        var whole = scope.control.value === "whole", admin = access.control.value === "admin";
+        folders.hidden = whole;
+        scopeHint.textContent = (admin ? "Requires an existing administrator account. Trigami checks it before enabling access. " : "") +
+          (whole ? "Includes all drives and folders the login can access, including personal files. " : "") +
+          (whole && access.control.value === "ro" ? "Shell commands and file writes are blocked." :
+           "Folder limits apply to file tools. Commands run with the remote account’s rights.");
+      }
+      scope.control.addEventListener("change", syncScope);
+      access.control.addEventListener("change", syncScope); syncScope();
       var confirm = selectField("Asking", "nm-confirm", [["ask", "Ask me every time (recommended)"], ["allow", "Run without asking"]], f.confirm);
       var reboot = switchRow("Allow restart and shutdown", !!f.reboot_allowed);
       var more = h("details", { cls: "more" }, h("summary", { text: "More options" }), reboot.node,
         h("p", { cls: "hint", text: "Even when allowed, a restart or shutdown always asks you." }));
       var save = h("button", { type: "button", cls: "btn primary", id: "nm-save", text: editing ? "Save" : "Add (stays off)", on: { click: function () {
         var body = { address: address.value.trim(), port: parseInt(port.value, 10) || 0, account: account.value.trim(), auth: auth.control.value,
-          key_path: auth.control.value === "key" ? keypath.value.trim() : "", access: access.control.value, confirm: confirm.control.value,
+          key_path: auth.control.value === "key" ? keypath.value.trim() : "", access: access.control.value === "ro" ? "ro" : "rw", confirm: confirm.control.value,
+          whole_machine: scope.control.value === "whole", require_admin: access.control.value === "admin",
           reboot_allowed: reboot.control.checked,
           roots: roots.value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean) };
-        api("PUT", "/api/remote/hosts/" + encodeURIComponent(name.value.trim()), body).then(function () { err.hidden = true; return done(true); }).catch(show);
+        api("PUT", "/api/remote/hosts/" + encodeURIComponent(name.value.trim()), body).then(function (saved) {
+          err.hidden = true;
+          if (editing && f.enabled && !saved.enabled) toast("Access changed. Check the settings and turn this machine on again.");
+          return done(true);
+        }).catch(show);
       } } });
       var cancel = editing ? h("button", { type: "button", cls: "btn", text: "Cancel", on: { click: function () { done(false); } } }) : null;
       return h("div", null,
         h("div", { cls: "form-grid" }, field("Name", name, null, "Lowercase letters, digits and dashes."), field("Address", address, null, "A name or IP address on your network."),
           field("Port", port), field("Account", account, null, "The user name to sign in as on that machine."), auth.node, keyField, access.node,
-          field("Allowed folders", roots, null, "The assistant's file tools work only inside these folders. With none, file tools are off for this machine.")),
-        confirm.node, more, h("div", { cls: "row" }, save, cancel));
+          scope.node, folders),
+        scopeHint, confirm.node, more, h("div", { cls: "row" }, save, cancel));
     }
     function trustDialog(host, found) {
       return askTyped({ title: "Trust " + host.name + "?", word: "trust", confirmLabel: "Trust this machine",
@@ -4086,7 +4145,7 @@
           });
         }
         toast(r.message || "Signed in.");
-      }).then(function () { err.hidden = true; return reload(); }).catch(function (e) { show(e); btn.disabled = false; btn.textContent = "Test"; });
+      }).then(function () { err.hidden = true; return reload(); }).catch(function (e) { show(e); btn.disabled = false; btn.textContent = "Test"; if (host.require_admin) return reload(); });
     }
     function hostCard(host) {
       var state = !host.pin ? ["muted", "Needs a test"] : host.enabled ? ["ok", "On"] : ["muted", "Off"];
@@ -4099,8 +4158,8 @@
           h("dt", { text: "Address" }), h("dd", { text: host.address + ":" + host.port }),
           h("dt", { text: "Account" }), h("dd", { text: host.account }),
           h("dt", { text: "Sign in" }), h("dd", { text: host.auth === "key" ? "Key file" : host.auth === "agent" ? "SSH agent" : "Password" + (host.has_password ? " (stored)" : " (not set yet)") }),
-          h("dt", { text: "Access" }), h("dd", { text: (host.access === "rw" ? "Read and write" : "Read only") + "; " + (host.confirm === "allow" ? "runs without asking" : "asks every time") + (host.reboot_allowed ? "; restart allowed" : "") }),
-          h("dt", { text: "Folders" }), h("dd", { text: host.roots.length ? host.roots.map(plainRoot).join(", ") : "None yet (file tools are off)" }),
+          h("dt", { text: "Access" }), h("dd", { text: (host.require_admin ? (host.enabled ? "Administrator" : "Administrator required") : host.access === "rw" ? "Read and write" : "Read only") + "; " + (host.confirm === "allow" ? "runs without asking" : "asks every time") + (host.reboot_allowed ? "; restart allowed" : "") }),
+          h("dt", { text: "Folders" }), h("dd", { text: host.whole_machine ? "Whole computer" : host.roots.length ? host.roots.map(plainRoot).join(", ") : "None yet (file tools are off)" }),
           h("dt", { text: "Fingerprint" }), h("dd", { text: host.pin ? host.pin.fingerprint : "Not accepted yet" }),
           (host.jobs && host.jobs.length) ? h("dt", { text: "Background jobs" }) : null,
           (host.jobs && host.jobs.length) ? h("dd", { text: host.jobs.map(function (j) { return j.id + ": " + j.command; }).join("; ") }) : null);
@@ -4108,7 +4167,10 @@
         var sw = h("input", { type: "checkbox", id: "nm-on-" + host.name, checked: !!host.enabled, disabled: !host.pin });
         sw.addEventListener("change", function () {
           if (sw.checked) toast("Turning on. From another device this waits up to 2 minutes for your tap on the phone.");
-          api("POST", path + "/enable", { enabled: sw.checked }).then(reload).catch(function (e) { sw.checked = !sw.checked; show(e); });
+          sw.disabled = true;
+          api("POST", path + "/enable", { enabled: sw.checked }).then(reload).catch(function (e) {
+            sw.disabled = false; sw.checked = !sw.checked; show(e); return reload();
+          });
         });
         actions.appendChild(h("label", { cls: "setting-row", for: sw.id }, h("span", { cls: "lab", text: "Turn on" }), h("span", { cls: "switch" }, sw, h("span", { cls: "track" }))));
         var test = h("button", { type: "button", cls: "btn", text: "Test", on: { click: function () { runTest(host, test); } } });
@@ -4199,7 +4261,7 @@
         var rows = r.hosts.map(function (x) {
           var card = hostCard(x);
           list.appendChild(card);
-          return { nodes: [card], fields: [x.name, x.address, x.os, x.access === "rw" ? "read and write" : "read only",
+          return { nodes: [card], fields: [x.name, x.address, x.os, x.whole_machine ? "whole computer" : "selected folders", x.require_admin ? "administrator" : x.access === "rw" ? "read and write" : "read only",
             !x.pin ? "needs a test" : x.enabled ? "on" : "off"] };
         });
         listFilter(clear(filters), "machines", "Filter by name, address or access", rows);
@@ -7534,6 +7596,17 @@
     rsel.control.disabled = !rs.supported || S.running;
     rsel.control.addEventListener("change", function () { chooseReasoning(rsel.control.value); });
     think.appendChild(rsel.node);
+    var preview = switchRow("Local answer previews", localPreviews, null, "general.previews");
+    preview.control.addEventListener("change", function () {
+      localPreviews = preview.control.checked;
+      storeSet(previewKey, localPreviews ? "on" : null);
+      updatePreview();
+      if (topSearch) topSearch.redraw();
+      if (localPreviews !== (storeGet(previewKey) === "on")) toast("This choice lasts until you reload the page.");
+    });
+    think.appendChild(preview.node);
+    think.appendChild(hintP("Preview simple math, conversions and the selected model in a new chat or Ctrl+K. " +
+      "This browser delays preloading while you type a possible lookup. The first reply may take longer."));
     box.appendChild(think);
 
     var start = panel("Startup");
@@ -8289,6 +8362,7 @@
     add("Settings", "Pair my phone", "Phone and alerts", "pair phone open on your phone qr code tailscale console scan", function () { openSettings("phone", "phone.console"); });
     [["Theme", "general", "general.theme", "dark light color appearance"], ["Text size", "general", "general.text_size", "font bigger smaller zoom"],
       ["Always show live work", "general", "general.startup", "open in the advanced view startup default simple live work details"],
+      ["Local answer previews", "general", "general.previews", "local calculator conversions selected model"],
       ["Reasoning level", "general", "general.reasoning", "thinking think budget effort slow fast low medium high"],
       ["Safety level (profile)", "safety", "safety.profile", "careful trusted risky questions"], ["Shell commands", "safety", "safety.shell", "terminal command allowlist"],
       ["Web access", "safety", "safety.web", "internet fetch pages"], ["Sending data to websites", "safety", "safety.web_methods", "post upload"],
@@ -8396,7 +8470,12 @@
     topSearch = window.TrigamiTopSearch.create({
       input: input, list: list, doc: document,
       items: function () { return paletteItems(); },
-      match: paletteMatch,
+      match: function (items, q) {
+        var matches = paletteMatch(items, q), answer = localAnswer(q);
+        if (answer) matches.unshift({ group: answer.label, label: answer.value, hint: "Copy", local: true,
+          run: function () { copyToClipboard(answer.value); } });
+        return matches;
+      },
       run: function (it) { it.run(); }
     });
     var sbtn = $("#topsearch-btn");
@@ -8793,6 +8872,10 @@
     $("#skip-link").addEventListener("click", function (e) { e.preventDefault(); showScreen("chat", { quiet: true }); $("#chat-log").focus(); });
     $("#tuning-details").addEventListener("click", function () { openDetails(); });
     $("#details-fold").addEventListener("toggle", function () { if ($("#details-fold").open) fillDetails($("#details-body")); });
+    $("#local-copy").addEventListener("click", function () {
+      var answer = updatePreview();
+      if (answer) copyToClipboard(answer.value);
+    });
     $("#task-input").addEventListener("input", autosize);
     $("#task-input").addEventListener("input", function () { wakeEarly("typing"); });   /* build 61 */
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") wakeEarly("open"); });

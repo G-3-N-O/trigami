@@ -100,11 +100,16 @@ def check_paths(host: Host, tool: str, args: dict) -> tuple[str, Gate | None]:
     bad = rules.credential_path(canon)
     if bad:
         return "", _deny(f"'{canon.rsplit('/', 1)[-1] or canon}' {bad}; remote login and key files are never available", "remote.credentials")
-    if not host.roots:
+    if host.whole_machine and not host.os:
+        return "", _deny("test the machine to identify its system first", "remote.unknown_os")
+    roots = host.file_roots
+    if not roots:
         return "", _deny("no folders are allowed on this machine yet; add one on the Machines screen", "remote.no_roots")
     win = bool(host.windows)
-    if not any(rules.inside(canon, r, win) for r in host.roots):
+    if not any(rules.inside(canon, r, win) for r in roots):
         return "", _deny("that path is outside the folders allowed on this machine", "remote.outside_roots")
+    if tool == TOOL_WRITE and canon in roots and host.whole_machine:
+        return "", _deny("choose a file below the drive or filesystem root", "remote.bad_path")
     if tool == TOOL_WRITE and host.access != "rw":
         return "", _deny("this machine is read only", "remote.read_only")
     return canon, None
@@ -152,6 +157,8 @@ def check(host: Host, tool: str, args: dict, *, braveheart: bool = False) -> Gat
     if extra:
         return _deny(f"unexpected argument '{sorted(extra)[0][:40]}'", "remote.bad_args")
 
+    if host.whole_machine and host.access == "ro" and tool in (TOOL_RUN, *JOB_TOOLS):
+        return _deny("whole computer read only permits file reads, listings and searches only", "remote.read_only_run")
     if tool in (TOOL_JOB_CHECK, TOOL_JOB_STOP):
         from .procs import RID_RE
         job = args.get("job")

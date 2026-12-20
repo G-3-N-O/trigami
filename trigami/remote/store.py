@@ -28,7 +28,7 @@ CONFIRM_MODES = ("ask", "allow")
 OS_KINDS = ("", "posix", "windows")
 MAX_HOSTS = 20
 MAX_ROOTS = 20
-HOST_KEYS = {"address", "port", "account", "auth", "key_path", "os", "access", "roots", "confirm", "reboot_allowed"}
+HOST_KEYS = {"address", "port", "account", "auth", "key_path", "os", "access", "roots", "confirm", "reboot_allowed", "whole_machine", "require_admin"}
 _STORED = HOST_KEYS | {"enabled", "pin"}
 
 
@@ -70,6 +70,17 @@ class Host:
     reboot_allowed: bool = False
     enabled: bool = False
     pin: Pin | None = None
+    whole_machine: bool = False
+    require_admin: bool = False
+
+    @property
+    def file_roots(self) -> tuple[str, ...]:
+        """Keep the saved folders for switching back. Expand only a tested OS."""
+        if not self.whole_machine:
+            return self.roots
+        if self.os == "windows":
+            return tuple(f"/{letter}:/" for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        return ("/",) if self.os == "posix" else ()
 
     @property
     def windows(self) -> bool | None:
@@ -83,6 +94,7 @@ class Host:
         return {"name": self.name, "address": self.address, "port": self.port, "account": self.account,
                 "auth": self.auth, "key_path": self.key_path, "os": self.os, "access": self.access,
                 "roots": list(self.roots), "confirm": self.confirm, "reboot_allowed": self.reboot_allowed,
+                "whole_machine": self.whole_machine, "require_admin": self.require_admin,
                 "enabled": self.enabled,
                 "pin": ({"key_type": self.pin.key_type, "fingerprint": self.pin.fingerprint} if self.pin else None)}
 
@@ -154,9 +166,15 @@ def validate(name: str, fields: dict, old: Host | None) -> Host:
     reboot = data["reboot_allowed"]
     if not isinstance(reboot, bool):
         raise RemoteConfigError("reboot_allowed must be true or false")
+    whole, admin = data["whole_machine"], data["require_admin"]
+    if type(whole) is not bool or type(admin) is not bool:
+        raise RemoteConfigError("whole_machine and require_admin must be true or false")
+    if admin and access != "rw":
+        raise RemoteConfigError("Administrator requires read and write access")
     roots = _roots(data["roots"], None if not kind else kind == "windows")
     return replace(base, name=name, address=address, port=port, account=account, auth=auth, key_path=key_path,
-                   os=kind, access=access, roots=roots, confirm=confirm, reboot_allowed=reboot)
+                   os=kind, access=access, roots=roots, confirm=confirm, reboot_allowed=reboot,
+                   whole_machine=whole, require_admin=admin)
 
 
 class HostStore:
@@ -212,6 +230,10 @@ class HostStore:
         data = {"version": 1, "hosts": {}}
         for n, h in sorted(hosts.items()):
             item = {k: getattr(h, k) for k in sorted(HOST_KEYS)}
+            # Do not change the signed contents of unrelated legacy entries.
+            for option in ("whole_machine", "require_admin"):
+                if not item[option]:
+                    del item[option]
             item["roots"] = list(h.roots)
             item["enabled"] = h.enabled
             if h.pin:
@@ -229,17 +251,21 @@ class HostStore:
             if old is not None:
                 moved = (h.address, h.port) != (old.address, old.port)
                 signin = (h.account, h.auth, h.key_path) != (old.account, old.auth, old.key_path)
+                wider = ((h.whole_machine and not old.whole_machine)
+                         or h.require_admin != old.require_admin
+                         or (old.whole_machine and not h.whole_machine and old.access == "ro")
+                         or (h.whole_machine and h.access == "rw" and old.access == "ro"))
                 if moved:
                     h = replace(h, pin=None, enabled=False)  # a different machine must be trusted again
-                elif signin:
-                    h = replace(h, enabled=False)  # new sign-in: test it again before use
+                elif signin or wider or h.os != old.os:
+                    h = replace(h, enabled=False)  # require an explicit turn-on after wider access or a login change
                 else:
                     h = replace(h, enabled=old.enabled, pin=old.pin)
             hosts[name] = h
             self._save(hosts)
             return h
 
-    def set_enabled(self, name: str, enabled: bool) -> Host:
+    def set_enabled(self, name: str, enabled: bool, *, checked: Host | None = None) -> Host:
         with self._lock:
             hosts = self._load()
             h = hosts.get(name)
@@ -247,16 +273,22 @@ class HostStore:
                 raise RemoteConfigError("no such machine")
             if enabled and h.pin is None:
                 raise RemoteConfigError("test the machine and accept its fingerprint first")
+            if (checked is not None or (enabled and h.require_admin)) and checked != h:
+                raise RemoteConfigError("machine settings changed or administrator access was not checked. Test again.")
+            if enabled and h.whole_machine and not h.os:
+                raise RemoteConfigError("test this machine first to identify its operating system")
             hosts[name] = replace(h, enabled=bool(enabled))
             self._save(hosts)
             return hosts[name]
 
-    def set_pin(self, name: str, pin: Pin | None, os_kind: str | None = None) -> Host:
+    def set_pin(self, name: str, pin: Pin | None, os_kind: str | None = None, *, checked: Host | None = None) -> Host:
         with self._lock:
             hosts = self._load()
             h = hosts.get(name)
             if h is None:
                 raise RemoteConfigError("no such machine")
+            if checked is not None and h != checked:
+                raise RemoteConfigError("Machine settings changed during sign-in. Test again.")
             h = replace(h, pin=pin, enabled=h.enabled and pin is not None)
             if os_kind in ("posix", "windows") and not h.os:
                 h = replace(h, os=os_kind)
@@ -264,10 +296,12 @@ class HostStore:
             self._save(hosts)
             return h
 
-    def set_os(self, name: str, os_kind: str) -> None:
+    def set_os(self, name: str, os_kind: str, *, checked: Host | None = None) -> None:
         with self._lock:
             hosts = self._load()
             h = hosts.get(name)
+            if checked is not None and h != checked:
+                raise RemoteConfigError("Machine settings changed during sign-in. Test again.")
             if h is not None and os_kind in ("posix", "windows") and h.os != os_kind:
                 # roots were validated for the old guess; re-validate them for the real system
                 try:

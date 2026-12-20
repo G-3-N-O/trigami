@@ -83,7 +83,7 @@ class RemoteManager:
         self.secrets = secrets
         self.transport = transport or Transport(home, secrets)
         self._lock = threading.Lock()
-        self._candidates: dict[str, Pin] = {}  # fingerprints shown to the user, waiting for "accept"
+        self._candidates: dict[str, tuple[Host, Pin]] = {}  # fingerprints shown to the user, waiting for "accept"
         self._cancel_gen = 0  # bumped by every cancel(); a job start that sees it change ends its own job (build 61 review M1)
         self._cancelling = False
         self.scratch = scratch.ScratchLog(self.home)  # files Trigami wrote on the machines and left there (item 7e)
@@ -105,6 +105,10 @@ class RemoteManager:
             return {}
         names = ", ".join(f"{h.name} ({'Windows' if h.os == 'windows' else 'Linux/Mac' if h.os else 'system unknown'})"
                           for h in sorted(hosts.values(), key=lambda h: h.name))
+        broad = [h.name + (" (file reads only)" if h.access == "ro" else " (read and write)")
+                 for h in hosts.values() if h.whole_machine]
+        if broad:
+            names += ". Whole computer on " + ", ".join(broad) + ". Use absolute paths allowed by the account."
         host_prop = {"type": "string", "description": f"the machine's name, one of: {names}"}
         creates_prop = {"type": "array", "items": {"type": "string"}, "description":
                         f"optional, up to {gate.MAX_CREATES} full paths of NEW files this command will make (they must not exist yet). "
@@ -188,6 +192,10 @@ class RemoteManager:
             return None
         if now is None or not now.enabled or now.pin is None or now.pin != host.pin or (now.address, now.port) != (host.address, host.port):
             return None
+        if host.whole_machine or now.whole_machine or host.require_admin or now.require_admin:
+            # Do not execute a previous turn's approval under a new account or a broader scope.
+            if now != host:
+                return None
         return now
 
     def _gate_again(self, host: Host, tool: str, args: dict):
@@ -583,12 +591,12 @@ class RemoteManager:
                 return f"error: {host.name} did not say where {canon} really is, so it was not searched"
             rcanon, _ = rules.normalize_path(real, False)
             if (not rcanon or rules.credential_path(rcanon) or rules.env_file(rcanon)
-                    or not any(rules.inside(rcanon, r, False) for r in host.roots)):
+                    or not any(rules.inside(rcanon, r, False) for r in host.file_roots)):
                 return f"error: {canon} leads outside the folders {host.name} allows, so it was not searched"
         if not any(ln.startswith("#files") for ln in lines_out):  # the search always ends with its marker line
             detail = rules.scrub((out.stderr or "").strip(), self._secrets_for(host))[:200]
             return f"error: the search did not complete on {host.name} (the folder may not exist or may not be readable). {detail}".strip()
-        hits, stopped, dropped = search.parse(out.stdout, host.os == "windows", host.roots, canon)
+        hits, stopped, dropped = search.parse(out.stdout, host.os == "windows", host.file_roots, canon)
         where = f"{canon}" + (f" ({include})" if include else "")
         head = f"{len(hits)} match(es) for '{pattern}' in {where}" if hits else f"no matches for '{pattern}' in {where}"
         notes = []
@@ -691,6 +699,8 @@ class RemoteManager:
         if not fp or item.get("fp") != fp or item.get("addr") != addr:
             return "refused", (f"the name {host.name} points at a different machine than the one this file was written on "
                                "(its address or fingerprint changed), so nothing was removed")
+        if host.whole_machine and host.access == "ro":
+            return "refused", "this machine is read only"
         if item["kind"] == scratch.KIND_JOB:
             return self._remove_job_files(host, item["path"])
         canon, bad = gate.check_paths(host, gate.TOOL_WRITE, {"path": item["path"]})  # inside the folders, not a key file, machine not read only
@@ -758,6 +768,16 @@ class RemoteManager:
         return "error", "the machine did not confirm"
 
     # ---- the Test button -------------------------------------------------------------------------
+    def verify_admin(self, host: Host, pin: Pin, kind: str) -> None:
+        """A failed privilege check invalidates this login only, never its replacement."""
+        try:
+            self.transport.check_admin(host, pin, kind)
+        except SshError as exc:
+            if host.enabled:
+                self.store.set_enabled(host.name, False, checked=host)
+                raise SshError(f"{exc} Trigami switched off {host.name}. Test again before turning it on.") from exc
+            raise
+
     def test(self, name: str, accept: str | None = None) -> dict:
         """Step 1 (accept is None): if the machine has no accepted fingerprint, fetch it and return it
         for the user to look at. Step 2 (accept = the exact fingerprint shown): sign in with that key
@@ -771,23 +791,31 @@ class RemoteManager:
             if accept is None:
                 found = self.transport.keyscan(host)
                 with self._lock:
-                    self._candidates[name] = found
+                    self._candidates[name] = (host, found)
                 return {"state": "needs_trust", "key_type": found.key_type, "fingerprint": found.fingerprint,
                         "message": f"Check that this fingerprint is the one {name} shows, then accept it."}
             with self._lock:
                 cand = self._candidates.get(name)
-            if cand is None or accept != cand.fingerprint:
-                raise RemoteConfigError("The fingerprint changed since it was shown. Test again and look at it first.")
-            pin = cand
+            if cand is None or cand[0] != host or accept != cand[1].fingerprint:
+                raise RemoteConfigError("The machine settings or fingerprint changed. Test again and check the fingerprint first.")
+            pin = cand[1]
+        elif accept is not None:
+            raise RemoteConfigError("This machine is already trusted. Test again.")
         kind, cwd = self.transport.probe(host, pin)
+        if host.require_admin:
+            self.verify_admin(host, pin, kind or host.os)
         if host.pin is None:
-            self.store.set_pin(name, pin, kind or None)
+            self.store.set_pin(name, pin, kind or None, checked=host)
             with self._lock:
                 self._candidates.pop(name, None)
-        elif kind:
-            self.store.set_os(name, kind)
+        else:
+            self.store.set_os(name, kind, checked=host)
+        admin_note = ""
+        if host.require_admin:
+            admin_note = (" Administrator group membership verified. Sudo may still require a password."
+                          if (kind or host.os) == "posix" else " Windows administrator token verified.")
         return {"state": "ok", "os": kind, "cwd": cwd, "fingerprint": pin.fingerprint, "key_type": pin.key_type,
-                "message": f"Signed in to {name} as {host.account}."
+                "message": f"Signed in to {name} as {host.account}." + admin_note
                            + ("" if cwd else " File listing and reading did not work, though (its file service may be off); commands still run.")}
 
     def forget_pin(self, name: str) -> Host:

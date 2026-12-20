@@ -4,11 +4,7 @@
 (function () {
   "use strict";
 
-  var PRESETS = [
-    ["look", "Look only: read files and run commands, no changes to files"],
-    ["folders", "Edit my folders: read and write inside the folders you list"],
-    ["admin", "Full admin: read and write, and the account is an administrator"]
-  ];
+  var PRESETS = [["look", "Read only"], ["folders", "Read and write"], ["admin", "Administrator"]];
 
   /* The easy way, as a block the "Add a machine" dialog shows (build 63 preview). ctx.onChange reloads the list;
      ctx.close closes the dialog. */
@@ -25,17 +21,28 @@
       var account = h("input", { type: "text", id: "ms-account", autocomplete: "off", placeholder: "quant" });
       var os = ctx.selectField("That machine runs", "ms-os", [["windows", "Windows"], ["posix", "Mac or Linux"]], "windows");
       var create = ctx.switchRow("Create this account (you type its password on that machine)", false);
-      var preset = ctx.selectField("What the assistant may do", "ms-preset", PRESETS, "look");
+      var preset = ctx.selectField("Access", "ms-preset", PRESETS, "look");
       var roots = h("textarea", { id: "ms-roots", rows: 3, placeholder: "One full folder path per line, for example E:\\work" });
       var rootsField = ctx.field("Folders", roots, null, "The assistant's file tools work only inside these folders.");
-      function sync() { rootsField.hidden = preset.control.value === "look"; }
+      var scope = ctx.selectField("File access", "ms-scope", [["folders", "Selected folders"], ["whole", "Whole computer"]], "folders");
+      var hint = h("p", { cls: "hint", attrs: { "aria-live": "polite" } });
+      function sync() {
+        var all = scope.control.value === "whole";
+        rootsField.hidden = all;
+        hint.textContent = (preset.control.value === "admin"
+          ? "Running the setup command adds this account to the computer’s administrators. Trigami checks that access before enabling it. "
+          : "") + (all ? "Includes every drive and folder this login can access, including personal files. " : "") +
+          (all && preset.control.value === "look" ? "Shell commands and file writes are blocked." :
+           "Folder limits apply to file tools. Commands run with the remote account’s rights.");
+      }
+      scope.control.addEventListener("change", sync);
       preset.control.addEventListener("change", sync); sync();
       var go = h("button", { type: "button", cls: "btn primary", id: "ms-go", text: "Make the command", on: { click: function () {
         go.disabled = true;
         api("POST", "/api/remote/setup", {
           name: name.value.trim(), address: address.value.trim(), account: account.value.trim(), os: os.control.value,
-          new_account: create.control.checked, preset: preset.control.value,
-          roots: roots.value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean)
+          new_account: create.control.checked, preset: preset.control.value, whole_machine: scope.control.value === "whole",
+          roots: scope.control.value === "whole" ? [] : roots.value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean)
         }).then(function (r) { err.hidden = true; result(r); }).catch(function (e) {
           err.textContent = (e && e.message) || "Something went wrong"; err.hidden = false; go.disabled = false;
         });
@@ -44,7 +51,8 @@
       out.appendChild(h("div", { cls: "form-grid" },
         ctx.field("Name", name, null, "Lowercase letters, digits and dashes."), ctx.field("Address", address, null, "A name or IP address on your network."),
         os.node, ctx.field("Account", account, null, "A local account name on that machine. Built-in accounts (Administrator, root) are refused."),
-        h("div", { cls: "field" }, create.node), preset.node, rootsField));
+        h("div", { cls: "field" }, create.node), preset.node, scope.node, rootsField));
+      out.appendChild(hint);
       out.appendChild(err);
       out.appendChild(h("div", { cls: "row" }, go));
     }
@@ -62,7 +70,7 @@
       var test = h("button", { type: "button", cls: "btn primary", id: "ms-test", text: "Test", on: { click: function () {
         test.disabled = true; test.textContent = "Testing...";
         ctx.test(host).then(function (res) {
-          if (res && res.state === "ok") { status.className = "chip ok"; status.textContent = "Ready"; }
+          if (res && res.state === "ok") { status.className = "chip ok"; status.textContent = res.message || "Ready"; }
           else { status.className = "chip muted"; status.textContent = "Not trusted"; }
         }).catch(function (e) {
           status.className = "chip bad"; status.textContent = "Not ready";

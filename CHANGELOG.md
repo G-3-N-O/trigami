@@ -2,6 +2,14 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.1.2 build 118 (2026-12-20)
+
+### Network machines and local previews
+- Choose Selected folders or Whole computer on each SSH machine. Pick Read only, Read and write or Administrator. Existing machines keep their settings and saved folders.
+- Whole computer with Read only blocks writes, shell commands and background jobs. Administrator checks the remote account when you test or turn it on. Commands use the remote account's permissions. Changing a setting does not change the account's operating system privileges.
+- Phone approvals show the access level and scope. Trigami rejects stale approvals after a machine changes and switches off a connection if its administrator check fails.
+- Optional local previews show exact calculations, conversions and your selected model in an empty chat or Ctrl+K. Enable them in Settings > General > Thinking. Copy takes the answer without submitting. Send still asks the model.
+
 ## 2.1.1 build 117 (2026-12-20)
 
 ### Coding and verification

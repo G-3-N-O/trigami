@@ -484,6 +484,26 @@ class Transport:
             pass  # file tools will say so; the login itself works
         return kind, cwd
 
+    def check_admin(self, host: Host, pin: Pin, kind: str) -> None:
+        """Check the pinned SSH login without requesting elevation or a password."""
+        if kind == "windows":
+            script = ("$p = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent(); "
+                      "if ($p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) "
+                      "{ Write-Output 'trigami-admin' } else { exit 1 }")
+            command = "powershell.exe -NoProfile -NonInteractive -EncodedCommand " + base64.b64encode(
+                script.encode("utf-16-le")).decode("ascii")
+        elif kind == "posix":
+            # The setup command grants group membership, not passwordless sudo.
+            command = "id -Gn"
+        else:
+            raise SshError("Cannot verify administrator access until the operating system is known.")
+        result = self._run_ssh(host, ["-p", str(host.port), "--", host.address, command], "ssh", None, 20, pin=pin)
+        ok = (result.stdout.strip() == "trigami-admin" if kind == "windows"
+              else bool({"admin", "wheel", "sudo"} & set(result.stdout.split())))
+        if result.timed_out or result.code != 0 or result.truncated or not ok:
+            raise SshError("Administrator access could not be verified. Check the account on that computer "
+                           "or choose Read only or Read and write.")
+
     def keyscan(self, host: Host) -> Pin:
         """Fetch the machine's public host key (one TCP connection, key exchange only) for the user to accept."""
         if host.address.startswith("-"):

@@ -139,6 +139,13 @@ class FakeMachine:
         self._loop.run_until_complete(self._start())
         self._ready.set()
         self._loop.run_forever()
+        # Timeout tests can leave a simulated sleep running after the client disconnects.
+        # This loop belongs only to this fixture. Drain its handlers before closing it.
+        pending = asyncio.all_tasks(self._loop)
+        for task in pending:
+            task.cancel()
+        if pending:
+            self._loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
 
     def start(self) -> "FakeMachine":
         self._thread.start()

@@ -62,7 +62,7 @@
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", i === sel ? "true" : "false");
         if (searching) li.appendChild(el("span", "p-hint", it.group));
-        li.appendChild(el("span", "p-label", it.label));
+        li.appendChild(el("span", it.local ? "p-label local-value" : "p-label", it.label));
         if (it.hint) li.appendChild(el("span", "p-hint", it.hint));
         li.addEventListener("mousedown", function (e) { if (e && e.preventDefault) e.preventDefault(); choose(i); });
         li.addEventListener("mousemove", function () { if (sel !== i) { sel = i; mark(); } });
@@ -113,7 +113,80 @@
     };
   }
 
-  var api = { create: create, MAX_SHOWN: MAX_SHOWN };
+  /* Standalone previews only. No prompt routing, history, network access or code evaluation.
+     Use millionths for inputs and an exact integer ratio for each result. */
+  var number = "(-?(?:0|[1-9][0-9]{0,8})(?:\\.[0-9]{1,6})?)";
+  var math = new RegExp("^(what is |calculate )?" + number +
+    "(?: *([-+*/]) *| +(plus|minus|times|divided by) +)" + number + "\\??$", "i");
+  var convert = new RegExp("^(convert )?" + number + " ([a-z]+) (?:to|in) ([a-z]+)\\??$", "i");
+  var units = {
+    mm: ["length", 1000], cm: ["length", 10000], m: ["length", 1000000], km: ["length", 1000000000],
+    inch: ["length", 25400], inches: ["length", 25400], ft: ["length", 304800],
+    g: ["mass", 1], kg: ["mass", 1000], s: ["time", 1], min: ["time", 60], h: ["time", 3600]
+  };
+  var unitNames = {
+    millimeter: "mm", centimeter: "cm", meter: "m", kilometer: "km", foot: "ft", feet: "ft",
+    gram: "g", kilogram: "kg", second: "s", minute: "min", hour: "h"
+  };
+  function lookup(name) {
+    if (Object.prototype.hasOwnProperty.call(units, name)) return units[name];
+    if (/^inch(?:es)?$/i.test(name)) return units.inch;
+    var word = name.toLowerCase().replace(/s$/, "");
+    return Object.prototype.hasOwnProperty.call(unitNames, word) ? units[unitNames[word]] : null;
+  }
+  function millionths(s) {
+    var parts = s.split(".");
+    return BigInt(parts[0] + ((parts[1] || "") + "000000").slice(0, 6));
+  }
+  function exact(n, d, suffix) {
+    var scaled = n * BigInt("1000000000000");
+    if (!d || scaled % d) return null;   // Never round, even for a repeating decimal.
+    var value = scaled / d, negative = value < 0;
+    var digits = String(negative ? -value : value).padStart(13, "0");
+    var fraction = digits.slice(-12).replace(/0+$/, "");
+    return { label: "Local calculator", value: (negative ? "-" : "") + digits.slice(0, -12) +
+      (fraction ? "." + fraction : "") + (suffix ? " " + suffix : "") };
+  }
+  function preview(text, model) {
+    if (typeof text !== "string" || text.length > 96 || /[^\x20-\x7e]/.test(text)) return null;
+    text = text.trim();
+    if (/^(?:(?:what|which) model is selected|which model is selected in trigami)\?$/i.test(text))
+      return typeof model === "string" && model ? { label: "Local registry (selected model)", value: model } : null;
+    if (typeof BigInt !== "function") return null;
+    var numeric = /\.? (?:reply with only the number|answer with the number alone)\.$/i;
+    var numberOnly = numeric.test(text);
+    if (numberOnly) text = text.replace(numeric, "");
+    var m = math.exec(text), scale;
+    if (m) {
+      if (!m[1] && (m[3] === "-" || m[3] === "/")) return null; // dates, IDs or fractions
+      var a = millionths(m[2]), b = millionths(m[5]);
+      scale = BigInt(1000000);
+      switch ((m[3] || m[4]).toLowerCase()) {
+        case "+": case "plus": return exact(a + b, scale);
+        case "-": case "minus": return exact(a - b, scale);
+        case "*": case "times": return exact(a * b, scale * scale);
+        case "/": case "divided by": return exact(a, b);
+      }
+    }
+    m = convert.exec(text);
+    if (!m || (!m[1] && (m[3] === "m" || m[3] === "min"))) return null;
+    var from = lookup(m[3]), to = lookup(m[4]);
+    if (!from || !to || from[0] !== to[0]) return null;
+    return exact(millionths(m[2]) * BigInt(from[1]), BigInt(1000000) * BigInt(to[1]), numberOnly ? "" : m[4]);
+  }
+
+  /* This controls speculative loading only. A prefix can never supply an answer. */
+  function mayPreview(text) {
+    if (typeof text !== "string" || text.length > 96 || /[^\x20-\x7e]/.test(text)) return false;
+    var q = text.trim().toLowerCase();
+    if (/^(?:what is |calculate |convert )?[-0-9]/.test(q)) return true;
+    return ["what is ", "calculate ", "convert ", "what model is selected?",
+      "which model is selected?", "which model is selected in trigami?"].some(function (s) {
+      return s.indexOf(q) === 0;
+    });
+  }
+
+  var api = { create: create, MAX_SHOWN: MAX_SHOWN, preview: preview, mayPreview: mayPreview };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.TrigamiTopSearch = api;
 })(typeof window !== "undefined" ? window : this);

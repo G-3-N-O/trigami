@@ -1186,8 +1186,11 @@ class MachineFormScreen(ModalScreen):
                 yield Static(Text("Key file (full path on this computer; only for a key file)"), classes="lab")
                 yield Input(h.get("key_path", ""), id="m-key")
                 yield Static(Text("Access"), classes="lab")
-                yield Select([("Read only", "ro"), ("Read and write", "rw")],
-                             value=h.get("access", "ro"), allow_blank=False, id="m-access")
+                yield Select([("Read only", "ro"), ("Read and write", "rw"), ("Administrator required", "admin")],
+                             value="admin" if h.get("require_admin") else h.get("access", "ro"), allow_blank=False, id="m-access")
+                yield Static(Text("File scope (whole computer includes personal files this account can access)"), classes="lab")
+                yield Select([("Selected folders", "folders"), ("Whole computer", "whole")],
+                             value="whole" if h.get("whole_machine") else "folders", allow_blank=False, id="m-scope")
                 yield Static(Text("Allowed folders (full paths, comma separated)"), classes="lab")
                 yield Input(", ".join(h.get("roots", [])), id="m-roots")
                 yield Static(Text("Confirm"), classes="lab")
@@ -1220,7 +1223,8 @@ class MachineFormScreen(ModalScreen):
             return
         body = {"address": q("#m-address", Input).value.strip(), "port": port,
                 "account": q("#m-account", Input).value.strip(), "auth": q("#m-auth", Select).value,
-                "key_path": q("#m-key", Input).value.strip(), "access": q("#m-access", Select).value,
+                "key_path": q("#m-key", Input).value.strip(), "access": "ro" if q("#m-access", Select).value == "ro" else "rw",
+                "require_admin": q("#m-access", Select).value == "admin", "whole_machine": q("#m-scope", Select).value == "whole",
                 "roots": [x.strip() for x in q("#m-roots", Input).value.split(",") if x.strip()],
                 "confirm": q("#m-confirm", Select).value, "reboot_allowed": q("#m-reboot", Select).value == "yes"}
         if not name:
@@ -1296,7 +1300,7 @@ class MachinesScreen(ModalScreen):
         pin = (h.get("pin") or {}).get("fingerprint", "")
         short = pin[:19] if pin else "no fingerprint yet"
         return (f"{clean(h['name'])}   {clean(h['address'])}:{h['port']}   {clean(h['account'])}   {self.sign_in(h)}   "
-                f"{'read and write' if h['access'] == 'rw' else 'read only'}   "
+                f"{'administrator required' if h.get('require_admin') else 'read and write' if h['access'] == 'rw' else 'read only'}   "
                 f"{'allow' if h['confirm'] == 'allow' else 'ask'}   {'on' if h['enabled'] else 'off'}   {short}")
 
     def show(self) -> None:
@@ -1309,10 +1313,10 @@ class MachinesScreen(ModalScreen):
         lines = [f"{clean(h['name'])}: {'on' if h['enabled'] else 'off'}",
                  f"Address: {clean(h['address'])}:{h['port']}    Account: {clean(h['account'])}",
                  f"Sign-in: {self.sign_in(h)}" + (f" ({clean(h['key_path'])})" if h["auth"] == "key" else ""),
-                 f"Access: {'read and write' if h['access'] == 'rw' else 'read only'}    "
+                 f"Access: {'administrator required' if h.get('require_admin') else 'read and write' if h['access'] == 'rw' else 'read only'}    "
                  f"Confirm: {'allow without asking' if h['confirm'] == 'allow' else 'ask every time'}    "
                  f"Restart allowed: {'yes' if h['reboot_allowed'] else 'no'}",
-                 "Allowed folders: " + (", ".join(clean(r) for r in h["roots"]) or "(none)"),
+                 "Allowed folders: " + ("Whole computer" if h.get("whole_machine") else ", ".join(clean(r) for r in h["roots"]) or "(none)"),
                  f"System: {clean(h['os']) or 'not known yet'}",
                  "Fingerprint: " + (f"{clean(pin['key_type'])} {clean(pin['fingerprint'])}" if pin else "not accepted yet")]
         if h["auth"] == "password":

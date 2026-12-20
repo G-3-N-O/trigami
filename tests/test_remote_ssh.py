@@ -174,6 +174,29 @@ class RemoteE2E(unittest.TestCase):
         self.assertEqual(res.status, "declined")
         self.assertEqual(self.machine.commands, [])
 
+    def test_whole_machine_and_switching_back(self):
+        self.add(whole_machine=True, access="ro")
+        ex = self.chain()
+        # The server is a temporary filesystem. / is the fixture, not the real computer.
+        outside = self.machine.root / "outside-scope.txt"
+        outside.write_text("visible")
+        try:
+            args = {"host": "fake", "path": "/outside-scope.txt"}
+            self.assertIn("visible", ex.run("remote_read_file", args).text)
+            self.assertNotEqual(ex.run("remote_write_file", dict(args, content="no")).status, "ok")
+            self.assertEqual(outside.read_text(), "visible")
+            self.assertFalse(self.mgr.store.put("fake", {"access": "rw"}).enabled)
+            self.mgr.store.set_enabled("fake", True)
+            ex = self.chain()
+            res = ex.run("remote_write_file", dict(args, content="updated"))
+            self.assertEqual(res.status, "ok", res.text)
+            self.assertEqual(outside.read_text(), "updated")
+            self.mgr.store.put("fake", {"whole_machine": False})
+            self.assertNotIn("updated", ex.run("remote_read_file", args).text)
+            self.assertNotIn("updated", self.chain().run("remote_read_file", args).text)
+        finally:
+            outside.unlink(missing_ok=True)
+
     def test_write_read_list_roundtrip(self):
         self.add()
         ex = self.chain()

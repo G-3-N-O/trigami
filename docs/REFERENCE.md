@@ -193,6 +193,14 @@ More: `docs/screenshots/tui-*.svg` (help, shortcuts, settings, the advanced view
 
 Models > **Find a model** (terminal view: `/setup`) reads your hardware (GPUs and VRAM, RAM, free disk and SSD or HDD, CPU, AVX2/AVX-512, OS, WSL2) with no admin rights and without starting anything, checks every entry of a bundled catalog against it (fits fully in GPU, GPU + RAM offload, streams from SSD, won't fit, with a labeled speed estimate and a context-length slider), recommends an engine with reasons, lists the models Ollama and LM Studio already downloaded (from their folders, never by starting them), and shows exactly what you would download (name, source, size, license, copyable steps). **Nothing is downloaded or installed by Find a model itself**: you fetch the model yourself (the one exception is the Basalt button on the Models screen, "Run Qwen3.8-Flash-Next on this PC with Basalt", which downloads and sets up that one model after you press it), then **Register this model** writes the models.toml entry after you confirm. Models > **My rig** (`/rig`) shows the model (head), engine (heart) and Trigami harness (body and hands) in one picture. Models > **Rig Score** (terminal view: `/rig score`) runs 21 public coding tasks in four difficulty tiers plus four long-context checks (8k to 128k tokens) in a throwaway folder (only after you confirm; local models only; the confirm shows the time for three runs and for a quick run) and gives three numbers, labeled "Score v2 (public suite)": a **Rig Score** (correct work per time; 1000 = the reference rig, no upper limit), **Brain** (0 to 100, harder tasks count more) and **Speed (your model)** (100 = the reference rig), with Reliability and the run-to-run spread shown beside them, and a "you vs your class" comparison against bundled reference entries labeled measured or estimate. **The reference rig (one RTX 4090 24 GB, Qwen3.6-27B Q4_K_M) has not been measured: the shipped calibration is a provisional reference, estimated**, kept in one data file so a measured one replaces it. Results are saved on this computer only; old Score v1 results stay readable but are never compared with v2. The code is in `trigami/setup/` and `trigami/rigscore/`; the routes are in `docs/GUI_API.md`. Real downloads with checksum checks, the signed catalog update, the measured reference rig, the fixed reference-model Speed, the hidden signed suite and the leaderboard are phase 2 (ARCHITECTURE 1.13, 1.16).
 
+## Local previews in the dashboard
+
+Turn on **Settings > General > Thinking > Local answer previews** in the browser you use. This is off by default. With previews on, the dashboard delays preloading while a new draft could be a lookup. Other requests can still wake the model as you type. The first reply after Send may take longer. An already loaded model stays loaded.
+
+In an empty chat, type an expression such as 0.1 + 0.2, Convert 1 ft to mm, or Which model is selected? The preview appears above the draft. Copy takes just the result. Send still submits the original request to the selected model. In an existing conversation, use Ctrl+K for the same lookup. Choose the result to copy it.
+
+The browser checks one operation at a time and shows only exact decimals up to 12 decimal places. For division or subtraction with symbols, start with Calculate to distinguish arithmetic from dates and identifiers. The model name follows the picker for the next message. It does not indicate which models are currently loaded. No preview creates a chat turn or changes the model.
+
 ## Keeping a run on track
 
 All of this lives in `trigami/track.py` and is called by the agent loop through a few hooks (`before_model_call`, `after_tool_call`, `on_compaction`). Hooks can stop a run or add a nudge; they never touch policy.
@@ -260,7 +268,21 @@ Rules you can rely on: `mail_send`, `calendar_update`, `calendar_cancel`, `calen
 
 ## Network machines
 
-The assistant can work on other computers you own over SSH (Machines > Network machines, or `/machines` in the terminal view). Nothing exists or connects until you add a machine (name, address, port, account, and a key file, the SSH agent or a password kept in the system secret store), press Test, accept its fingerprint and turn it on. Each machine has its own policy: read only (default) or read and write, the folders the file tools may use, ask every time (default) or run without asking, and whether restart and shutdown are allowed (off). Every command and file action asks first, naming the machine and the account; passwords and key files are never visible to the assistant; what a machine returns is treated as untrusted data. It uses the OpenSSH client already on Windows 10+, macOS and Linux (no extra package; `pip install -e ".[test]"` adds a fake SSH server for the tests only). Use an account on the other machine that has only the rights you want the assistant to have. See ARCHITECTURE section 1.21 and docs/REMOTE_TEST.md (how it is tested, including the real-machine check).
+Open **Machines → Network machines** or use **/machines** in the terminal. Add each computer by name or IP address. Choose **Test**, compare the SSH fingerprint with the one on that computer, accept the matching fingerprint and turn the machine on.
+
+Choose **Selected folders** to use a list of folders. An empty list turns file tools off. Choose **Whole computer** to use absolute paths across the drives or filesystem available to the SSH account. This may include personal files. Trigami keeps the selected folder list for switching back. It still blocks credential stores and Windows network share paths.
+
+| Access | What Trigami can do |
+| --- | --- |
+| Read only | List, read and search files. Whole computer blocks shell commands and jobs too. Selected folders keeps the existing command approval rules. |
+| Read and write | Use file tools and run commands with the SSH account’s rights. Folder limits only apply to file tools. |
+| Administrator | Require an administrator login for read and write access. Easy setup supplies a command to run on the other computer. Manual setup requires an existing administrator account. |
+
+Testing and turning on Administrator access checks the Windows session token or membership in the admin, sudo or wheel group on Mac or Linux. A group member may still need a password for sudo. Changing a Trigami setting does not remove administrator rights from an operating system account. For a lower privilege login, choose a separate account on the other computer.
+
+If an administrator check fails on an active machine, Trigami switches that connection off. Test it again and turn it back on after correcting the login. Phone approval shows the access level and file scope. If you edit the machine while approval is pending, request approval again.
+
+Grant wider access from the computer running Trigami. Check the machine card and turn it back on after changing scope. Approval and restart settings stay separate. This uses SSH and does not share the interactive desktop.
 
 ## Tests
 

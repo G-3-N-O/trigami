@@ -383,7 +383,7 @@ def setup_fields(body: dict) -> dict:
     """Check what the form sent. Returns clean values; raises RemoteConfigError with words for the screen."""
     if not isinstance(body, dict):
         raise RemoteConfigError("the form must be an object")
-    unknown = set(body) - {"name", "address", "port", "account", "os", "new_account", "preset", "roots"}
+    unknown = set(body) - {"name", "address", "port", "account", "os", "new_account", "preset", "roots", "whole_machine"}
     if unknown:
         raise RemoteConfigError(f"unknown field '{sorted(unknown)[0][:40]}'")
     from .store import ADDRESS_RE, NAME_RE
@@ -409,10 +409,13 @@ def setup_fields(body: dict) -> dict:
     roots = body.get("roots", [])
     if not isinstance(roots, list) or not all(isinstance(r, str) for r in roots):
         raise RemoteConfigError("folders must be a list of full paths")
-    if preset == "folders" and not [r for r in roots if r.strip()]:
-        raise RemoteConfigError("Edit my folders needs at least one folder")
+    whole = body.get("whole_machine", False)
+    if type(whole) is not bool:
+        raise RemoteConfigError("whole_machine must be true or false")
+    if not whole and preset == "folders" and not [r for r in roots if r.strip()]:
+        raise RemoteConfigError("Add at least one folder or choose Whole computer")
     return {"name": name, "address": address.strip(), "port": port, "os": os_kind, "account": account,
-            "new_account": new_account, "preset": preset, "roots": [r.strip() for r in roots if r.strip()]}
+            "new_account": new_account, "preset": preset, "whole_machine": whole, "roots": [r.strip() for r in roots if r.strip()]}
 
 
 def run_setup(mgr, body: dict) -> tuple[object, dict]:
@@ -423,6 +426,7 @@ def run_setup(mgr, body: dict) -> tuple[object, dict]:
     priv, pub = ensure_key(mgr.store.home, f["name"])
     host = mgr.store.put(f["name"], {"address": f["address"], "port": f["port"], "account": f["account"], "auth": "key",
                                      "key_path": str(priv), "os": f["os"], "access": access, "roots": f["roots"],
+                                     "whole_machine": f["whole_machine"], "require_admin": f["preset"] == "admin",
                                      "confirm": "ask"})
     if host.enabled:  # setting a machine up again always leaves it off until the person turns it on
         host = mgr.store.set_enabled(host.name, False)
