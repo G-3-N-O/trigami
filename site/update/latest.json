@@ -1,10 +1,10 @@
 {
-  "build": "117",
+  "build": "118",
   "date": "2026-12-20",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.1.1\n\n- Trigami can work directly on a focused coding change and group plan updates for work it has already checked. You can still ask for a checklist.\n- Final review checks the format of small JSON, CSV and TOML files and looks for assignments to JavaScript constants. A format check alone cannot verify that the contents are correct.\n- Review can run up to two explicitly requested, unchanged project checks and use a short error description or numeric example for one targeted repair. It rechecks the result and warns when the same action fails twice without progress.\n- If a model server rejects a malformed native reply during coding, Trigami can request a replacement once within the existing output retry budget.\n- Improved Windows protection for recursive delete commands aimed at protected paths containing spaces.\n",
-  "sha256": "679ad3e2f435fd82c0ae4b54a1cfb0b52ae1afa07a85abcd0e53293aab3149b4",
-  "size": 83687488,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.1.1.exe",
-  "version": "2.1.1"
+  "notes": "New in Trigami 2.1.2\n\n- Choose Selected folders or Whole computer on each SSH machine. Pick Read only, Read and write or Administrator. Existing machines keep their settings and saved folders.\n- Whole computer with Read only blocks writes, shell commands and background jobs. Administrator checks the remote account when you test or turn it on. Commands use the remote account's permissions. Changing a setting does not change the account's operating system privileges.\n- Phone approvals show the access level and scope. Trigami rejects stale approvals after a machine changes and switches off a connection if its administrator check fails.\n- Optional local previews show exact calculations, conversions and your selected model in an empty chat or Ctrl+K. Enable them in Settings > General > Thinking. Copy takes the answer without submitting. Send still asks the model.\n",
+  "sha256": "2dd5339a5de21666113fbe9194ce912183a9297ce90cac5304274574112defd8",
+  "size": 83710864,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.1.2.exe",
+  "version": "2.1.2"
 }
