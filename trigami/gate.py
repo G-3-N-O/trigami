@@ -788,7 +788,7 @@ class Gate:
         rec = next((r for r in reversed(self.shells) if r.get("tool") == "shell" and (r["summary"] or _TEST_RUNNER.search(r["command"]))), None)
         changed = self.last_write > 0 or self.last_test_write > 0 or bool(report["weakened"] or report["modified"])
         self.end_suspect = ""
-        if self.edit_review and self.last_write:
+        if self.edit_review and (self.last_write or self.edit_review.last_artifact):
             # Own freshness for all local suites together. Never replay the same
             # command again via the legacy single-suite end check below.
             self.edit_review.check(self, run_shell)
@@ -1013,6 +1013,8 @@ class Gate:
                     if self.edit_review:
                         self.edit_review.written(self.root, args["path"])
                     self.patched_after_build = self.patched_after_build or self.last_build > 0
+                elif self.edit_review:
+                    self.edit_review.artifact(self.root, args["path"], self.calls)
                 if self.last_build:
                     self._watch_source(own_write=True)
 

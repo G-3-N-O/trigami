@@ -1,10 +1,12 @@
 """The review pass (build 27): verdict parsing, the diff since the task started, and the Agent loop around it."""
 
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from trigami.gate import Gate
 from trigami.review import (
@@ -60,6 +62,7 @@ class DiffTests(unittest.TestCase):
         self.assertIn("not shown", diff)
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    @patch.dict(os.environ, GIT_CONFIG_COUNT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     def test_git_diff_against_the_start_commit(self):
         def git(*a):
             subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@localhost", *a], cwd=self.root,

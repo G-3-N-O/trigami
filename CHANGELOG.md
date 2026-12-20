@@ -2,6 +2,15 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.1.1 build 117 (2026-12-20)
+
+### Coding and verification
+- Trigami can work directly on a focused coding change and group plan updates for work it has already checked. You can still ask for a checklist.
+- Final review checks the format of small JSON, CSV and TOML files and looks for assignments to JavaScript constants. A format check alone cannot verify that the contents are correct.
+- Review can run up to two explicitly requested, unchanged project checks and use a short error description or numeric example for one targeted repair. It rechecks the result and warns when the same action fails twice without progress.
+- If a model server rejects a malformed native reply during coding, Trigami can request a replacement once within the existing output retry budget.
+- Improved Windows protection for recursive delete commands aimed at protected paths containing spaces.
+
 ## 2.1.0 build 116 (2026-12-19)
 
 ### Quick settings

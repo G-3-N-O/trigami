@@ -253,6 +253,8 @@ def _delete_verdict(name: str, args: list[str], roots: list[Path], home: Path) -
             continue
         if low.startswith("--"):
             recursive = recursive or _is_recursive_arg(low)
+        elif (param := _PATH_PARAM.fullmatch(a)):
+            targets.append(param[1].strip("\"\x27"))
         elif _SLASH_FLAGS.fullmatch(a):
             slash_s = slash_s or "s" in low
         elif low.startswith("-") and len(low) > 1:
@@ -277,6 +279,45 @@ def _delete_verdict(name: str, args: list[str], roots: list[Path], home: Path) -
     return "", confirm
 
 
+def _delete_segments(cmd: str, pipelines=False):
+    """Keep the original checks, then add interpretations for spaced targets.
+    Additional views can tighten a verdict but never discard an existing deny.
+    A quoted Windows path keeps backslashes, spaces and shell punctuation.
+    """
+    for segment in re.split(r"[;&\n]+" if pipelines else r"[;|&\n]+", cmd):
+        yield [[t.strip("\"'\x60") for t in st.split()] for st in re.split(r"(?<!\|)\|(?!\|)", segment)]
+    if not re.search(r"(?i)\b(?:rm|remove-item|ri|rd|rmdir|del|erase)\b", cmd):
+        return
+    # Preserve quoted spans inside e.g. -LiteralPath:"...". Also consider
+    # unquoted absolute names split on spaces, without consuming another path.
+    pattern = r"""(?:[^\s;|&"']+|"[^"\r\n]*"|'[^'\r\n]*')+|[;|&\n]+"""
+    for merge in (False, True):
+        stages = [[]]
+        join = False
+        previous_end = 0
+        for match in re.finditer(pattern, cmd):
+            raw = match[0]
+            if raw[0] in ";|&\n":
+                if pipelines and raw == "|":
+                    stages.append([])
+                else:
+                    yield stages
+                    stages = [[]]
+                join = False
+                continue
+            # Remove only paired delimiters. In a double-quoted path an
+            # apostrophe (e.g. O'Brien) remains a literal filename character.
+            tok = re.sub(r"""("[^"]*"|'[^']*')""", lambda span: span[0][1:-1], raw)
+            absolute = bool(_ABSOLUTE.match(tok) or _PATH_PARAM.fullmatch(tok))
+            if merge and join and raw == tok and not absolute and not tok.startswith("-"):
+                stages[-1][-1] += cmd[previous_end:match.start()] + tok
+            else:
+                stages[-1].append(tok)
+                join = absolute and raw == tok
+            previous_end = match.end()
+        yield stages
+
+
 def delete_verdict(cmd: str, roots=(), home: Path | None = None) -> tuple[str, str]:
     """Check delete commands in `cmd`. Returns (deny label, confirm reason): a
     recursive delete of the anchor, home, a root or a parent of one is denied;
@@ -284,8 +325,8 @@ def delete_verdict(cmd: str, roots=(), home: Path | None = None) -> tuple[str, s
     root_list = [Path(r) for r in roots]
     home = home or Path.home()
     confirm = ""
-    for segment in re.split(r"[;|&\n]+", cmd):
-        toks = [t.strip("\"'`") for t in segment.split()]
+    for stages in _delete_segments(cmd):
+        toks = stages[0]
         for i, tok in enumerate(toks):
             name = re.split(r"[\\/]", tok)[-1].lower()
             if name.endswith(".exe"):
@@ -378,8 +419,7 @@ def wipe_delete_label(cmd: str, roots=(), home: Path | None = None) -> str:
     by a pipe (`gci C:\\ | ri -r`, `Get-ChildItem C:\\ -Recurse | Remove-Item`) is judged by what the pipe starts from."""
     home = home or Path.home()
     label = "recursive delete of a root, home, drive or parent"
-    for segment in re.split(r"[;&\n]+", cmd):  # a pipeline stays in one piece
-        stages = [[t.strip("\"'`") for t in st.split()] for st in re.split(r"(?<!\|)\|(?!\|)", segment)]
+    for stages in _delete_segments(cmd, pipelines=True):
         for idx, toks in enumerate(stages):
             found = _delete_stage(toks)
             if found is None:

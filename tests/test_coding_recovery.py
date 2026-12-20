@@ -194,7 +194,71 @@ class RecoveryTests(GateCase):
         self.assertEqual(len(tb_calls), 1)
 
 
+class NativeFormatTests(GateCase):
+    ERROR = "server returned HTTP 500: The model produced output that does not match the expected peg-native format"
+
+    def play(self, *turns, cap=7, task="Fix x.py", review=True):
+        from trigami.providers import ProviderError
+
+        class Native(ScriptProvider):
+            def chat(self, messages, tools, **kwargs):
+                item = super().chat(messages, tools, **kwargs)
+                if isinstance(item, str):
+                    raise ProviderError(item)
+                return item
+
+        self.model = Native(*turns)
+        agent = self.agent(self.model, gate=Gate(self.root), review=review, max_steps=cap)
+        agent.extend_budget = False
+        return agent.run(task)
+
+    def test_exact_native_format_error_gets_one_replacement(self):
+        result = self.play(self.ERROR, call("read_file", path="a.txt"), say("Which file?"))
+        self.assertEqual(result.status, "done")
+        self.assertIn("one native tool call", self.user_messages(self.model, 1))
+        self.assertEqual(len(self.model.calls), 3)
+
+    def test_repeated_server_error_or_no_budget(self):
+        self.assertEqual(self.play(self.ERROR, self.ERROR).status, "provider_error")
+        self.assertEqual(len(self.model.calls), 2)
+        self.assertEqual(self.play(self.ERROR, cap=1).status, "provider_error")
+
+    def test_excludes_other_errors_and_tasks(self):
+        self.assertEqual(self.play("server returned HTTP 500: backend unavailable").status, "provider_error")
+        self.assertEqual(self.play(self.ERROR, task="Explain the weather").status, "provider_error")
+        self.assertEqual(self.play(self.ERROR, review=False).status, "provider_error")
+
+    def test_format_and_length_share_one_replacement(self):
+        self.assertEqual(self.play(self.ERROR, cut(write("unfinished"))).status, "parse_failed")
+        self.assertFalse((self.root / "x.py").exists())
+        self.assertEqual(self.play(cut(write("unfinished")), self.ERROR).status, "provider_error")
+
+    def test_rejected_reply_cannot_duplicate_an_append(self):
+        add = write("x = 1\n", append=True)
+        result = self.play(add, self.ERROR, add)
+        self.assertEqual(result.status, "parse_failed")
+        self.assertIn("malformed", result.final)
+        self.assertEqual((self.root / "x.py").read_text(), "x = 1\n")
+
+    def test_server_rejection_during_single_repair_stops(self):
+        result = self.play(write("def foo(:"), say("Done."), self.ERROR)
+        self.assertEqual(result.status, "provider_error")
+        self.assertEqual(len(self.model.calls), 3)
+
+
 class Streams(Base):
+    def test_native_format_error_on_http_stream(self):
+        message = NativeFormatTests.ERROR.split("500: ")[1]
+        response = (500, {"error": {"message": message, "type": "server_error"}})
+        self.stub.queue(OPENAI_PATH, response, oa_text("Which file?"))
+        agent = self.make_agent(stream=True, gate=Gate(self.root), review=True, max_steps=2)
+        result = agent.run("Fix x.py")
+        self.assertEqual(result.status, "done")
+        self.assertEqual(len(self.stub.requests), 2)
+        messages = self.stub.requests[-1]["body"]["messages"]
+        self.assertIn("one native tool call", messages[-1]["content"])
+        self.assertNotIn("peg-native", str(messages))
+
     def test_openai_stream_discards_entire_batch(self):
         frames = [("", oa_chunk(calls=[(0, "one", "write_file", '{"path":"x.py","content":"discard"}')])),
                   ("", oa_chunk(calls=[(1, "two", "write_file", '{"path":"y.py",')])),

@@ -118,11 +118,16 @@ class Recovery:
         self.scope = scope
         self.coding = bool(scope.target or _CODE.search(task))
         self.used = self.pending = self.blocked = self.replaced_write = False
+        self.format_retry = False
         self.executed = set()
         self.missing = set()
 
     def applies(self, turn, wrote):
         return bool(self.pending or self.coding or wrote or turn.tool_calls or _TOOL.search(turn.text or "") or _CODE.search(turn.text or ""))
+
+    def begin_format_retry(self):
+        """No part of a server-rejected response is available to replay."""
+        self.used = self.pending = self.format_retry = True
 
     def begin(self, turn):
         self.used = self.pending = True

@@ -159,6 +159,33 @@ class DeleteTests(unittest.TestCase):
     def v(self, cmd):
         return self.policy.check("shell", {"command": cmd})
 
+    def test_spaced_targets_keep_the_strongest_verdict(self):
+        from trigami.policy import wipe_delete_label
+        for name in ("normal", "test folder", "test & folder"):
+            ws = self.base / name / "work tree"
+            home = self.base / name / "home folder"
+            for quote in ("'", '"', ""):
+                if "&" in name and not quote:
+                    continue
+                for t in (ws, ws.parent, home):
+                    with self.subTest(target=t, quote=quote):
+                        operand = f"{quote}{t}{quote}"
+                        for cmd in (f"rm -rf {operand}", f"Remove-Item -LiteralPath:{operand} -Recurse",
+                                    f"rd /s /q {operand}", f"rm -r other {operand}"):
+                            self.assertTrue(delete_verdict(cmd, [ws], home)[0], cmd)
+                ordinary = f"{quote}{ws / 'build folder'}{quote}"
+                deny, confirm = delete_verdict(f"rm -rf {ordinary}", [ws], home)
+                self.assertFalse(deny)
+                self.assertTrue(confirm)
+                self.assertTrue(wipe_delete_label(f"rm -rf {quote}{home}{quote}", home=home))
+                self.assertTrue(wipe_delete_label(f"gci {quote}{home}{quote} | ri -r", home=home))
+
+    def test_literal_apostrophe_and_multiple_spaces_in_protected_path(self):
+        target = self.base / "O'Brien  Project"
+        self.assertTrue(delete_verdict(f'rm -rf "{target}"', [target])[0])
+        target = self.base / "QA  workspace"
+        self.assertTrue(delete_verdict(f"rm -rf {target}", [target])[0])
+
     def test_recursive_flag_is_exact(self):
         for cmd in ["rm -force x", "rm --force /", "rm -f /", "Remove-Item -Force C:\\", "rm -Verbose /"]:
             with self.subTest(cmd=cmd):

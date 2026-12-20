@@ -1,3 +1,3 @@
 """Trigami: a lightweight, model-agnostic, safe-by-default agent harness."""
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"

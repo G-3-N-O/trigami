@@ -252,6 +252,18 @@ def diagnostic(path: str, source: str) -> tuple[str, str]:
         clean = _JS_LITERAL.sub(lambda m: "\n" * m[0].count("\n") + " ", source)
         # Probe an absent, inherited key against a plain numeric dictionary. Don't
         # infer failure for a Map, a null prototype, a guard or a numeric index.
+        # Only flag a direct reassignment in the same flat block. Skip
+        # properties, comparisons, shadowed names and changes to object fields.
+        bindings = set()
+        for token in re.finditer(r"[{}]|\bconst\s+([a-zA-Z_]\w*)\s*=(?!=)|"
+                                 r"(?:^|[;\n])\s*([a-zA-Z_]\w*)\s*(?:[+*/%-]?=(?![=>])|\+\+|--)", clean):
+            if token[0] in ("{", "}"):
+                bindings.clear()
+            elif token[1]:
+                bindings.add(token[1])
+            elif token[2] in bindings:
+                line = clean.count("\n", 0, token.start(2)) + 1
+                return "risk", f"line {line}, assignment to a const binding. Check whether it must be mutable."
         plain = set(_MAP.findall(clean))
         if plain:
             for match in _LOOKUP.finditer(clean):

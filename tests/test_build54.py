@@ -521,7 +521,7 @@ class FullLogTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_version(self):
-        self.assertEqual((__version__, brand.BUILD), ("2.1.0", "116"))
+        self.assertEqual((__version__, brand.BUILD), ("2.1.1", "117"))
 
 
 from tests.test_ui_server import GuiCase  # noqa: E402
