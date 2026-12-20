@@ -185,8 +185,10 @@ def test_no_alert_toggle_was_dropped():
 def test_old_aliases_keep_the_setting_highlight():
     # openSettings(section, anchor) maps the section first and still passes the anchor to flashSetting
     i = APP.index("function openSettings(section, anchor)")
-    block = APP[i:i + 700]
-    assert "anchor: anchor" in block and block.index("TAB_ALIAS") < block.index("showScreen(\"settings\"")
+    block = APP[i:APP.index("\n  }", i)]
+    # The overview has no section to translate. Explicit section links must still resolve aliases first.
+    assert 'section === "overview"' in block
+    assert block.index("TAB_ALIAS") < block.index('showScreen("settings", { tab: known') < block.rindex("anchor: anchor")
 
 
 def test_trusted_address_note_is_not_an_error():

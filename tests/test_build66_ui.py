@@ -155,7 +155,9 @@ class BraveheartWarning(unittest.TestCase):
         self.assertIn('h("p", { cls: "hint braveheart-warning", text: BRAVEHEART_WARNING })', APP)
         i = APP.index('title: "Turn Braveheart on?"')
         self.assertIn("BRAVEHEART_WARNING", APP[i:i + 500])
-        self.assertEqual(APP.count("BRAVEHEART_WARNING"), 3)
+        quick = APP[APP.index("function quickSettings(root)"):APP.index("function openSettings(section, anchor)")]
+        self.assertIn("BRAVEHEART_WARNING", quick)
+        self.assertEqual(APP.count("BRAVEHEART_WARNING"), 4)
 
     def test_the_warning_sits_in_the_braveheart_panel_before_the_button(self):
         i = APP.index('bh.appendChild(h("p", { cls: "hint braveheart-warning"')

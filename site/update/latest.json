@@ -1,10 +1,10 @@
 {
-  "build": "115",
+  "build": "116",
   "date": "2026-12-19",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.0.9\n\n- Coding tasks now review the final edits and check for stale test results after late changes. When a check finds a specific problem, Trigami can try one repair within the existing permissions and budget.\n- Focused single-function requests can skip unrelated descriptions while retaining shared requirements and dependencies.\n- When a supported provider reports an output limit, Trigami discards the interrupted coding response before running its tools. It can ask once for a shorter replacement and reports a persistent cutoff.\n- Your model choices, Braveheart, logging and other settings stay as configured.\n",
-  "sha256": "5212caee45cf37ea1b64094dc89b061b4077002b26b734ffc387acbf1254bda0",
-  "size": 83672416,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.0.9.exe",
-  "version": "2.0.9"
+  "notes": "New in Trigami 2.1.0\n\n- Open Settings for a compact overview with Permissions, Memory & logs, Models, General and Advanced. Search and the detailed controls are still available.\n- Choose Safe, Automatic or Braveheart, or open Custom for the individual rules. Braveheart requests Windows administrator access and its standard preset retains three core protections.\n- Pick Off, Basic, Detailed, Full or Custom logging on the host. Full turns on Run review, Detailed logging and Full logs. These logs can contain sensitive information.\n- Save quick presets for this project in your browser. Restore access and logging separately with confirmation. Existing settings stay as you left them until you choose a change.\n",
+  "sha256": "d6ffb3c3f67f5fbbe1d1a04a4b7826e31328b5b9701351e3e671dc57f9e6d9a9",
+  "size": 83676968,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.1.0.exe",
+  "version": "2.1.0"
 }
