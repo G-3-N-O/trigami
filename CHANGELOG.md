@@ -2,6 +2,14 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.1.0 build 116 (2026-12-19)
+
+### Quick settings
+- Open Settings for a compact overview with Permissions, Memory & logs, Models, General and Advanced. Search and the detailed controls are still available.
+- Choose Safe, Automatic or Braveheart, or open Custom for the individual rules. Braveheart requests Windows administrator access and its standard preset retains three core protections.
+- Pick Off, Basic, Detailed, Full or Custom logging on the host. Full turns on Run review, Detailed logging and Full logs. These logs can contain sensitive information.
+- Save quick presets for this project in your browser. Restore access and logging separately with confirmation. Existing settings stay as you left them until you choose a change.
+
 ## 2.0.9 build 115 (2026-12-19)
 
 ### Coding checks and output recovery

@@ -86,6 +86,8 @@ def main(out: Path, base: Path) -> int:
                 # 3: Settings
                 pg.keyboard.press("Escape")
                 pg.click("#btn-settings")
+                pg.wait_for_selector("#quick-settings", timeout=10000)
+                pg.evaluate("window.TrigamiOpenSettings('general')")
                 pg.wait_for_selector("#tab-general", timeout=10000)
                 shot(pg, out, f"settings-1-general-{label}.png")
                 pg.click("#tab-safety")

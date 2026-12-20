@@ -141,7 +141,7 @@ class StackAuditTests(unittest.TestCase):
 
 class VersionTests(unittest.TestCase):
     def test_version(self):
-        self.assertEqual((__version__, brand.BUILD), ("2.0.9", "115"))
+        self.assertEqual((__version__, brand.BUILD), ("2.1.0", "116"))
 
 
 from tests.test_ui_server import GuiCase  # noqa: E402

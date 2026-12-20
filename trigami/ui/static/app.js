@@ -6817,13 +6817,311 @@
 
 
   window.TrigamiOpenSettings = function (section, anchor) { openSettings(section, anchor); };   /* for the small scripts (the tripwire banner) */
+  /* Settings overview. Read the existing settings, never migrate them on page load. */
+  function quickAccessRules(mode) {
+    var safe = mode === "Safe";
+    return { profile: "safe", shell: safe ? "ask" : "allowlist", web: safe ? "ask" : "public",
+      web_methods: "deny", local_network: "ask", browse_level: "off", sandbox: "on", sandbox_network: "block",
+      auto_allow: { shell: false, read_file: false, write_file: false, fetch_url: false } };
+  }
+
+  function quickMode(policy, brave) {
+    if (brave) return "Braveheart";
+    if (!policy) return "";
+    var match = ["Safe", "Automatic"].filter(function (name) {
+      var rules = quickAccessRules(name);
+      return Object.keys(rules).every(function (key) {
+        if (key === "auto_allow") return !Object.values(policy.auto_allow || {}).some(Boolean);
+        return rules[key] === policy[key];
+      });
+    });
+    return match[0] || "Custom";
+  }
+
+  function quickLogLevel(bits) {
+    return ({ "000": "Off", "100": "Basic", "110": "Detailed", "111": "Full" })[bits] || "Custom";
+  }
+
+  function quickLogs() {
+    return Promise.all([api("GET", "/api/outcomes?settings=1"), api("GET", "/api/diag/state"), api("GET", "/api/advanced")])
+      .then(function (v) {
+        var flags = [v[0].enabled, v[1].detailed_logging, v[2].full_logs];
+        if (flags.some(function (b) { return typeof b !== "boolean"; })) throw new Error("Logging status unavailable.");
+        return flags.map(Number).join("");
+      });
+  }
+
+  async function quickSaveLogs(before, next) {
+    if (typeof next !== "string" || !/^[01]{3}$/.test(next) || await quickLogs() !== before) throw new Error("Logging settings changed. Review them and try again.");
+    function write(i, value) {
+      if (i === 0) return api("PUT", "/api/outcomes", { op: "toggle", enabled: value });
+      if (i === 1) return api("POST", "/api/diag/logging", { on: value });
+      return api("PUT", "/api/advanced", { full_logs: value });
+    }
+    var changed = [];
+    try {
+      for (var i = 0; i < 3; i++) {
+        if (before[i] === next[i]) continue;
+        await write(i, next[i] === "1");
+        changed.push(i);
+      }
+      if (await quickLogs() !== next) throw new Error("Could not verify logging.");
+    } catch (e) {
+      for (var j of changed.reverse()) {
+        try { await write(j, before[j] === "1"); } catch (_) { /* report the actual state below */ }
+      }
+      throw new Error("Could not finish saving. Check the logging switches. " + e.message);
+    }
+  }
+
+  function quickSettings(root) {
+    S.tab = "overview";
+    S.polPre = null;
+    root.scrollTop = 0;
+    var home = h("div", { cls: "qs", id: "quick-settings" });
+    root.appendChild(home);
+    function btn(label, click, cls) {
+      return h("button", { type: "button", cls: cls || "btn small ghost", text: label, on: { click: click } });
+    }
+    function link(label, tab, anchor) {
+      return btn(label, function () { openSettings(tab, anchor); });
+    }
+    function textLine(s) { return h("p", { cls: "hint", text: s }); }
+    function section(title, body) {
+      return h("section", { cls: "qs-section" }, h("h2", { text: title }), body);
+    }
+    function panelLink(title, note, controls) {
+      return h("details", { cls: "qs-section qs-fold" }, h("summary", {},
+        h("span", {}, h("strong", { text: title }), h("span", { cls: "qs-note", text: note }))),
+        h("div", { cls: "qs-actions" }, controls));
+    }
+    function current() { return home.isConnected && S.screen === "settings" && S.tab === "overview"; }
+    function reload(id) {
+      if (!current()) return;
+      S.polPre = null;
+      return renderSettings({ tab: "overview" }).then(function () {
+        var el = document.getElementById(id);
+        if (el && S.tab === "overview") el.focus({ preventScroll: true });
+      });
+    }
+    var locked = false;
+    async function change(id, question, save) {
+      if (locked || !current()) return;
+      locked = true;
+      try {
+        if (!await askConfirm(question) || !current()) return;
+        home.setAttribute("aria-busy", "true");
+        await save();
+        toast("Settings saved");
+      } catch (e) { fail(e); }
+      finally {
+        locked = false;
+        if (home.hasAttribute("aria-busy")) {
+          await refreshState();
+          await reload(id);
+        }
+      }
+    }
+    var perms = h("div", {}, textLine("Checking permissions…"));
+    var logs = h("div", {}, textLine("Checking logging…"));
+    var shelf = h("div", { cls: "qs-presets" });
+    var ws = (S.st && S.st.workspace) || "";
+    var model = pickedModel();
+    var position = h("div", { cls: "qs-head" },
+      h("strong", { text: "Quick settings" }),
+      h("div", { cls: "qs-actions" }, btn("Search", focusSearch), link("About", "about")));
+    var more = panelLink("Advanced", "Connections, tools and diagnostics", [
+      link("Connections", "connections"), link("Tools and diagnostics", "advanced"), link("All settings", "general"), shelf]);
+    add(home, [position, section("Permissions", perms), section("Memory & logs", logs),
+      panelLink("Models", model || "Choose a model", [link("Models and fallback", "models"), link("Tuning", "advanced", "advanced.tuning")]),
+      panelLink("General", "Appearance, startup, phone and alerts", [link("Appearance and startup", "general"), link("Phone and alerts", "phone")]), more]);
+    var logNames = ["Run review", "Detailed logging", "Full logs"];
+    var bits, access, policy, snapshot;
+    function describe(code) {
+      return logNames.filter(function (_, i) { return code[i] === "1"; }).join(" · ") || "Optional logs off";
+    }
+    function logChange(code) {
+      return change("qs-logging", {
+        title: "Change logging on this computer?",
+        message: describe(code) + ". " + (code.slice(1).includes("1") ?
+          "Logs can include sensitive chat, searches and tool activity. " : "") +
+          "Existing history and retention stay unchanged. The activity record stays on.",
+        confirmLabel: "Apply logging", danger: code.slice(1).includes("1")
+      }, function () { return quickSaveLogs(bits, code); });
+    }
+    function drawLogs(code) {
+      bits = code;
+      var level = quickLogLevel(bits);
+      var select = h("select", { id: "qs-logging", attrs: { "aria-label": "Logging level" } });
+      ["Off", "Basic", "Detailed", "Full", "Custom"].forEach(function (label) {
+        select.appendChild(h("option", { text: label, value: label }));
+      });
+      select.value = level;
+      var fields = h("div", { cls: "qs-actions qs-fields", hidden: level !== "Custom" });
+      var inputs = logNames.map(function (name, i) {
+        var cb = h("input", { type: "checkbox", checked: bits[i] === "1" });
+        fields.appendChild(h("label", {}, cb, " " + name));
+        return cb;
+      });
+      fields.appendChild(btn("Apply", function () { logChange(inputs.map(function (cb) { return Number(cb.checked); }).join("")); }));
+      select.addEventListener("change", function () {
+        fields.hidden = select.value !== "Custom";
+        if (!fields.hidden) return;
+        var code = { Off: "000", Basic: "100", Detailed: "110", Full: "111" }[select.value];
+        select.value = level;
+        if (code !== bits) logChange(code);
+      });
+      clear(logs);
+      add(logs, [h("div", { cls: "qs-log" }, h("div", {}, h("label", { for: "qs-logging", text: "Logging level" }), textLine(describe(bits))), select),
+        fields, h("div", { cls: "qs-actions" }, link("Wisdom and memory", "memory"), link("Log settings", "advanced", "advanced.tools"))]);
+    }
+    function loadPolicy() { return api("GET", "/api/policy?workspace=" + encodeURIComponent(ws)); }
+    function braveDefaults(state) {
+      var items = (state.bh_lines || {}).items || [];
+      return items.length > 0 && items.every(function (item) { return item.on === (item.kind === "protect"); });
+    }
+    async function validate() {
+      var st = await api("GET", "/api/state");
+      if (!current() || st.workspace !== ws || st.running || st.pending_resume || st.braveheart !== snapshot.braveheart ||
+          JSON.stringify(st.bh_lines) !== JSON.stringify(snapshot.bh_lines)) throw new Error("State changed. Check the project and try again when idle.");
+      if (st.braveheart && st.braveheart_source === "config") throw new Error("Braveheart is set in config.toml. Change it there.");
+      return st;
+    }
+    function choose(mode) {
+      if (mode === "Custom") { openSettings("safety", snapshot.braveheart ? "safety.braveheart" : "safety.risky"); return; }
+      var brave = mode === "Braveheart";
+      var admin = snapshot.windows_admin || {};
+      if (!brave && mode === access) return;
+      if (brave && snapshot.braveheart && braveDefaults(snapshot)) return;
+      var warning = brave ?
+        "Auto-approve Trigami questions across projects, including installs, sign-ins and paid requests. Disable the command sandbox and keep the three core protections. " +
+        (!braveDefaults(snapshot) ? "This replaces your Braveheart exceptions. " : "") +
+        (admin.supported ? "Windows administrator access requires local approval on restart. " : "") + BRAVEHEART_WARNING :
+        (snapshot.braveheart ? "Turn Braveheart off across projects. The independent administrator preference stays as saved. " : "") +
+        "For this project, turn on the command sandbox with network blocking, reset tool approvals, restrict browser actions and ask about local network access. " +
+        (mode === "Safe" ? "Ask for commands and web requests." : "Allow listed commands and public web reads automatically.") +
+        " Folder grants, connections and other independent settings stay unchanged.";
+      return change("qs-" + mode, { title: "Use " + mode + "?", message: warning, confirmLabel: "Use " + mode, danger: brave || mode === "Automatic" }, async function () {
+        var st = await validate();
+        if (brave) {
+          if (!braveDefaults(st)) await api("POST", "/api/braveheart/lines/defaults", {});
+          if (!st.braveheart) {
+            try { await api("POST", "/api/braveheart", { confirm: true }); }
+            catch (e) {
+              if (!braveDefaults(st)) await api("PUT", "/api/braveheart/lines", { lines: st.bh_lines.lines, confirm: true });
+              throw e;
+            }
+          }
+        } else {
+          var fresh = await loadPolicy();
+          if (JSON.stringify(fresh.settings) !== JSON.stringify(policy.settings)) throw new Error("Project permissions changed. Review them again.");
+          var next = Object.assign({}, fresh.settings, quickAccessRules(mode));
+          await api("PUT", "/api/policy", { workspace: ws, settings: next, confirmed: true });
+          if (st.braveheart) await api("DELETE", "/api/braveheart");
+        }
+      });
+    }
+    function drawPermissions(st, pol) {
+      snapshot = st;
+      policy = pol;
+      access = quickMode(pol.settings, st.braveheart);
+      var admin = st.windows_admin || {};
+      var group = h("div", { cls: "qs-modes", attrs: { role: "group", "aria-label": "Access mode" } });
+      var config = st.braveheart && st.braveheart_source === "config";
+      ["Safe", "Automatic", "Braveheart", "Custom"].forEach(function (mode) {
+        var b = btn(mode, function () { choose(mode); }, "qs-mode");
+        b.id = "qs-" + mode;
+        b.setAttribute("aria-pressed", String(access === mode));
+        b.disabled = mode !== "Custom" && (config || st.running || st.pending_resume || (mode === "Braveheart" && admin.local === false));
+        group.appendChild(b);
+      });
+      var note = {
+        Safe: "Ask before commands and web requests. Sandbox on.",
+        Automatic: "Allow listed commands and public web reads. Ask about riskier actions.",
+        Braveheart: "Automatic approvals across projects. Command sandbox off.",
+        Custom: "This project has its own approval rules."
+      }[access];
+      if (st.braveheart) {
+        var items = (st.bh_lines || {}).items || [];
+        var remaining = items.filter(function (item) { return item.kind === "ask" && item.on; }).length;
+        var protections = items.filter(function (item) { return item.kind === "protect" && item.on; }).length;
+        note += (remaining ? " " + remaining + " approval categories still ask." : "") + " " + protections + " of 3 protections on.";
+      }
+      if (admin.supported && admin.ready) note += admin.elevated ? " Windows administrator active." : " Standard Windows access.";
+      if (config) note += " Managed by config.toml.";
+      if (st.running || st.pending_resume) note += " Reopen Settings after the task ends to switch modes.";
+      if (!st.braveheart && admin.local === false) note += " Enable Braveheart on the host computer.";
+      var row = h("div", { cls: "qs-actions" });
+      if (st.braveheart) {
+        if (!config) row.appendChild(btn("Turn off Braveheart", function () {
+          change("qs-Custom", { title: "Restore saved permissions?", message: "Turn off Braveheart for all projects and return to your saved settings. Restart Trigami if Windows access changes.", confirmLabel: "Turn off" },
+            async function () { await validate(); await api("DELETE", "/api/braveheart"); });
+        }));
+        if (!config && !st.running && !braveDefaults(st) && admin.local !== false) row.appendChild(btn("Use standard Braveheart", function () { choose("Braveheart"); }));
+        row.appendChild(link("Restrictions", "safety", "safety.braveheart"));
+      } else if (admin.supported) row.appendChild(link("Windows access", "safety", "safety.windows_admin"));
+      clear(perms);
+      add(perms, [group, textLine(note), admin.supported && !admin.ready ? h("p", { cls: "status-bad", text: "Restart Trigami on the host PC to apply the Windows access change." }) : null, row]);
+    }
+    // Store only a small, explicit selection in this browser. Nothing here authorizes a change.
+    function presets() {
+      if (!policy || !policy.key || !bits) return;
+      var key = "trigami.quick.v1." + policy.key;
+      var list = [];
+      try { list = JSON.parse(storeGet(key) || "[]"); } catch (_) { list = []; }
+      list = (Array.isArray(list) ? list : []).filter(function (v) {
+        return v && typeof v.name === "string" && v.name.length <= 40 && typeof v.logs === "string" &&
+          /^[01]{3}$/.test(v.logs) && ["Safe","Automatic","Braveheart","Custom"].includes(v.mode);
+      }).slice(0, 8);
+      function commit(next) {
+        storeSet(key, JSON.stringify(next));
+        if (storeGet(key) !== JSON.stringify(next)) { toast("Browser storage is unavailable."); return; }
+        presets();
+      }
+      var name = h("input", { type: "text", maxLength: 40, placeholder: "Preset name", attrs: { "aria-label": "Preset name" } });
+      var save = btn("Save current", function () {
+        var n = name.value.trim();
+        if (!n || list.some(function (v) { return v.name === n; })) { toast("Enter a unique preset name."); name.focus(); return; }
+        if (list.length >= 8) { toast("Remove a preset before saving another."); return; }
+        commit(list.concat([{ name: n, mode: access === "Braveheart" && !braveDefaults(snapshot) ? "Custom" : access, logs: bits }]));
+      });
+      clear(shelf);
+      add(shelf, [h("strong", { text: "Saved presets" }),
+        textLine("For this project in this browser. Restore access and logging separately. Custom permissions and Braveheart exceptions stay in Safety."),
+        h("div", { cls: "qs-actions" }, name, save)]);
+      list.forEach(function (v, i) {
+        var actions = h("div", { cls: "qs-actions" });
+        if (v.mode !== "Custom") {
+          var b = btn("Use " + v.mode, function () { choose(v.mode); });
+          b.disabled = document.getElementById("qs-" + v.mode).disabled;
+          actions.appendChild(b);
+        }
+        add(actions, [btn("Apply logging", function () { logChange(v.logs); }),
+          btn("Remove", function () { commit(list.filter(function (_, j) { return i !== j; })); })]);
+        add(shelf, h("div", { cls: "qs-saved" }, h("strong", { text: v.name }), textLine((v.mode === "Custom" ? "Logging only · " : "") + describe(v.logs)), actions));
+      });
+    }
+    return Promise.all([
+      Promise.all([api("GET", "/api/state"), loadPolicy()]).then(function (v) {
+        if (!current()) return;
+        if (v[0].workspace !== ws) throw new Error("Project changed. Reopen Settings.");
+        drawPermissions(v[0], v[1]);
+      }).catch(function (e) { add(clear(perms), [textLine(e.message), link("Safety settings", "safety")]); }),
+      quickLogs().then(drawLogs).catch(function (e) {
+        add(clear(logs), [textLine(e.status === 403 ? "Choose a logging level on the host computer." : e.message),
+          h("div", { cls: "qs-actions" }, link("Wisdom and memory", "memory"), link("Log settings", "advanced", "advanced.tools"))]);
+      })
+    ]).then(function () { if (current()) presets(); });
+  }
+
   function openSettings(section, anchor) {
+    if (!section || section === "overview") return showScreen("settings", { tab: "overview" });
     if (section === "models") { showScreen("models", { anchor: anchor }); return; }
     if (section === "projects") { showScreen("projects", { anchor: anchor }); return; }
     if (section === "machines") { showScreen("machines", { anchor: anchor }); return; }
     if (TAB_ALIAS[section]) section = TAB_ALIAS[section];
     var known = TABS.some(function (t) { return t.id === section; });
-    showScreen("settings", { tab: known ? section : (S.tab || "general"), anchor: anchor });
+    showScreen("settings", { tab: known ? section : (S.tab === "overview" ? "general" : S.tab || "general"), anchor: anchor });
   }
 
   /* launch build (S5/U3): a tab keeps its last look while it refreshes. The page leaving a tab keeps an inert copy of it (no ids,
@@ -6852,6 +7150,9 @@
     opts = opts || {};
     keepSettingsSnap();
     var root = clear($("#screen-settings"));
+    if (!opts.tab || opts.tab === "overview") return quickSettings(root);
+    root.scrollTop = 0;
+    root.appendChild(h("div", { cls: "qs-back" }, h("button", { type: "button", cls: "btn small ghost", text: "← Quick settings", on: { click: function () { openSettings(); } } })));
     var tab = opts.tab || S.tab || "general";
     S.tab = tab;
     /* build 63 preview: one row at any width. Short labels where the meaning stays clear (the full name is the tooltip and the
@@ -7953,6 +8254,7 @@
     add("Screens", "Go to Wisdom (lessons)", "", "lessons wisdom learned approve approval pending waiting trust", function () { showScreen("wisdom"); });
     add("Screens", "Approve waiting lessons and skills", "Wisdom", "approve approval approving all pending waiting ok lessons skills wisdom", function () { showScreen("wisdom"); });
     add("Screens", "Go to Skills", "Wisdom", "skills skill saved how-to approve approval wisdom", function () { if (window.TrigamiWisdom) window.TrigamiWisdom.wantTab("skills"); showScreen("wisdom"); });
+    add("Settings", "Quick settings", "", "permissions automatic safe braveheart logging levels preset", function () { openSettings(); });
     add("Screens", "Go to Settings", "Ctrl+,", "preferences options gear", function () { openSettings(); });
 
     add("Commands", "New project", "", "folder workspace make create name", function () { quickNewProject(""); });

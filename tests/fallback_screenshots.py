@@ -123,6 +123,8 @@ def main(out: Path, base: Path) -> int:
                         shot("2b-fallback-answered", full=False)
                     # 3. Connections > worker
                     pg.evaluate("document.querySelector('#btn-settings').click()")
+                    pg.wait_for_selector("#quick-settings", timeout=10000)
+                    pg.evaluate("window.TrigamiOpenSettings('general')")
                     pg.wait_for_selector("#tab-connections", timeout=10000)
                     pg.evaluate("document.querySelector('#tab-connections').click()")
                     pg.wait_for_selector("[data-setting='connections.worker']", timeout=10000)
