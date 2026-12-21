@@ -5,6 +5,6 @@
 3. Choose **Copy** for just the answer. The browser calculates the preview without submitting your draft. **Send** always sends your original message to the selected model.
 4. In an existing chat, use Ctrl+K for a separate lookup. Choose its result to copy it. Chat follow-ups and drafts with attachments use the normal Send path.
 
-The switch starts off. Once saved, it stays on across restarts and applies to every browser and phone using this Trigami dashboard. Only the setting is shared. A different Trigami installation has its own setting. If you enabled previews in 2.1.2, turn them on once here after upgrading. Refresh any tabs left open during the upgrade.
+The switch starts off. Once saved, it stays on across restarts and applies to every browser and phone using this Trigami dashboard. Only the setting is shared. A different Trigami installation has its own setting. If your browser used to save this choice, turn previews on once here after upgrading. Refresh any tabs left open during the upgrade.
 
 Trigami delays model preloading for possible lookups, so a first reply after Send can take longer. Reasoning level is separate. Models without a configurable reasoning level can still show previews.
