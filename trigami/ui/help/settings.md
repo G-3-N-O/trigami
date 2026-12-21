@@ -1,10 +1,10 @@
 # Settings at a glance
 
-Open Settings with the gear at the bottom of the sidebar, or press Ctrl+,. Press **Ctrl+K** and type a word (theme, sandbox, steps, phone) to jump to any setting. Every control has one plain sentence under it. Most people change nothing here.
+Open Settings with the gear at the bottom of the sidebar, or press Ctrl+,. On the Quick settings page, expand **Advanced** and choose **All settings** to see the tabs below. Press **Ctrl+K** and type a word (theme, sandbox, steps, phone) to jump to any setting. Every control has one plain sentence under it. Most people change nothing here.
 
 | Tab | What is in it |
 | --- | --- |
-| **General** | Theme and text size, how long the model may think, **Always show live work** (opens Trigami in the Advanced view), and **Launch when I sign in**. |
+| **General** | Theme and text size, Local answer previews, how long the model may think, **Always show live work** (opens Trigami in the Advanced view), and **Launch when I sign in**. |
 | **Safety** | **Braveheart**, **What it can do without asking** (How careful should it be?, Commands it runs, the automatic yes switches), **Web** (Reading the web, Sending data to websites, Web browsing), **Sandbox and folders** (the command sandbox, the network block, tools the sandbox may read), and a closed **Advanced** fold (Reaching this PC and your network, Private mode, Long jobs). |
 | **Phone and alerts** | **Open on your phone** (the QR code), then **Alerts**: in Trigami, web push to a phone or browser, ntfy, Telegram (set up the bot and its alerts in one panel) and email. Each has a Test button. |
 | **Connections** | Optional links, none connected until you turn them on: **Use my own browser** (the Trigami extension, Pro), tool servers (MCP), Trigami as a worker for Claude or Codex, and **Extensions** (add-ons that bring tools or color themes; install only ones you trust). |
@@ -13,6 +13,17 @@ Open Settings with the gear at the bottom of the sidebar, or press Ctrl+,. Press
 | **About** | The version and build number, Open help, and your **License**. |
 
 Models, Projects and Machines have their own screens in the sidebar, because you use them more often than Settings.
+
+## Local answer previews
+
+1. Open **Settings > General > Appearance and startup > Thinking**. Turn on **Local answer previews**. You can also press Ctrl+K and search for Local answer previews.
+2. Start a new chat and type **0.1 + 0.2**. Look for **0.3** above the message box. Try **Convert 1 ft to mm** or **Which model is selected?** The model name tells you which model Send will use. It can still be asleep.
+3. Choose **Copy** for just the answer. The browser calculates the preview without submitting your draft. **Send** always sends your original message to the selected model.
+4. In an existing chat, use Ctrl+K for a separate lookup. Choose its result to copy it. Chat follow-ups and drafts with attachments use the normal Send path.
+
+The switch starts off. Once saved, it stays on across restarts and applies to every browser and phone using this Trigami dashboard. Only the setting is shared. A different Trigami installation has its own setting. If you enabled previews in 2.1.2, turn them on once here after upgrading. Refresh any tabs left open during the upgrade.
+
+Trigami delays model preloading for possible lookups, so a first reply after Send can take longer. Reasoning level is separate. Models without a configurable reasoning level can still show previews.
 
 ## What skips a question
 

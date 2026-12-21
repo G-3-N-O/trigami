@@ -31,6 +31,9 @@ If you are new, read 1 and 3, then try a small task in a throwaway folder.
 23. [QuantLink sharing](quantlink-sharing.md): what is sent, how to turn it off and delete what was sent.
 24. [PC sync](pc-sync.md): keep skills, lessons and notes the same on your Pro PCs (Pro).
 
+25. [Local answer previews](local-answer-previews.md) for math, conversions and the selected model.
+26. [Network machines](safety-and-braveheart.md#network-machines) for folder scope and access levels.
+
 ## Find it by what you want to do
 
 | I want to... | Read |
@@ -75,6 +78,7 @@ Every setting by the name shown in the app, what it does, and where to read more
 | --- | --- | --- |
 | Theme | Dark, Light or Follow my computer. | In-app Help: Settings |
 | Text size | Makes the text bigger or smaller. | In-app Help: Settings |
+| Local answer previews | Show a result before Send on every device using this dashboard. | [Local answer previews](local-answer-previews.md) |
 | Reasoning level | How long the model may think before it answers (slower and more careful, or faster). | In-app Help: Settings |
 | Always show live work | Opens Trigami in the Advanced view with the live details showing. | [Getting started](getting-started.md) |
 | Launch when I sign in | Starts Trigami when you sign in to Windows. | In-app Help: Settings |

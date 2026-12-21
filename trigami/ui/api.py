@@ -1552,6 +1552,8 @@ _route("POST", r"/api/focus", post_focus)
 _route("GET", r"/api/audit", get_audit)
 _route("GET", r"/api/about", get_about)
 _route("GET", r"/api/help", get_help_list)
+# The older one-segment path also hosts the help ladder's settings and run APIs.
+_route("GET", r"/api/help/pages/([^/]+)", get_help_page, True)
 _route("GET", r"/api/help/([^/]+)", get_help_page, True)
 
 

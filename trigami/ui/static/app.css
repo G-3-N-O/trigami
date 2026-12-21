@@ -1814,6 +1814,8 @@ body[data-running="1"] .statusline .sl-idle { display: none; }
   body[data-layout="clean"] .settings-tabs, body[data-layout="clean"] .models-nav {
     position: sticky; top: 0; z-index: 5; box-shadow: 0 -24px var(--bg);
   }
+  /* Keep the sticky tab shadow inside the gap below Quick settings. */
+  body[data-layout="clean"] .settings-tabs { box-shadow: 0 -8px var(--bg); }
   body[data-layout="clean"] .models-nav { background: var(--bg); }
 }
 @media (min-width: 1001px) and (min-height: 700px) {

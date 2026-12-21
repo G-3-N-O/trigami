@@ -1180,6 +1180,7 @@
     S.st = st;
     if (st && typeof st.computer_name === "string") noteComputerName({ name: st.computer_name });   /* build 74 (143): the banner names the computer from the first state call */
     applyUI(st.ui);
+    syncPreviews(st.ui && st.ui.local_previews);
     if (first && typeof loadExtTheme === "function") loadExtTheme();
     if (first) refreshModelState();
     if (st.camera) applyCamera(st.camera);
@@ -1822,7 +1823,7 @@
   function wakeEarly(reason) {
     // In opt-in mode, skip speculative loads in a fresh composer, including the first keystroke.
     // Sending still goes through the normal runner, which warms the selected engine after validation.
-    if (!window.TrigamiWake) return;
+    if (!window.TrigamiWake || !S.st) return;
     if (localPreviews && (!S.st || freshComposer()) && window.TrigamiTopSearch &&
         window.TrigamiTopSearch.mayPreview && window.TrigamiTopSearch.mayPreview($("#task-input").value)) return;
     if (!WAKER) {
@@ -3040,8 +3041,18 @@
   }
 
   /* Preview only. Never consume Send, touch the draft, call a provider or write a chat turn. */
-  var previewKey = "trigami.localPreviews";
-  var localPreviews = storeGet(previewKey) === "on";
+  // The host owns the switch. Never promote one browser's old opt-in to all users.
+  var localPreviews = false, previewSaving = false;
+  function syncPreviews(enabled) {
+    localPreviews = enabled === true;
+    var control = $('#screen-settings [data-setting="general.previews"] input');
+    if (control) {
+      control.disabled = previewSaving;
+      if (!previewSaving) control.checked = localPreviews;
+    }
+    updatePreview();
+    if (topSearch && topSearch.isOpen()) topSearch.redraw();
+  }
   function freshComposer() {
     return S.st && !S.running && !S.resumeFrom && !progJobLive() && !S.chatId && !S.msgCount &&
       !S.question && !S.confirms.length && !S.queue.length && !S.pics.length;
@@ -7597,16 +7608,21 @@
     rsel.control.addEventListener("change", function () { chooseReasoning(rsel.control.value); });
     think.appendChild(rsel.node);
     var preview = switchRow("Local answer previews", localPreviews, null, "general.previews");
+    preview.control.disabled = previewSaving;
     preview.control.addEventListener("change", function () {
-      localPreviews = preview.control.checked;
-      storeSet(previewKey, localPreviews ? "on" : null);
-      updatePreview();
-      if (topSearch) topSearch.redraw();
-      if (localPreviews !== (storeGet(previewKey) === "on")) toast("This choice lasts until you reload the page.");
+      previewSaving = preview.control.disabled = true;
+      api("PUT", "/api/ui", { local_previews: preview.control.checked }).then(function (ui) {
+        previewSaving = false;
+        syncPreviews(ui.local_previews);
+      }, function (error) {
+        previewSaving = false;
+        syncPreviews(localPreviews);
+        fail(error);
+      });
     });
     think.appendChild(preview.node);
     think.appendChild(hintP("Preview simple math, conversions and the selected model in a new chat or Ctrl+K. " +
-      "This browser delays preloading while you type a possible lookup. The first reply may take longer."));
+      "Applies to every device connected to this dashboard. Only the switch is shared. Possible lookups delay model preloading. The first reply may take longer."));
     box.appendChild(think);
 
     var start = panel("Startup");
@@ -8619,7 +8635,7 @@
   }
   function helpText(slug) {
     if (S.helpCache[slug] != null) return Promise.resolve(S.helpCache[slug]);
-    return api("GET", "/api/help/" + encodeURIComponent(slug)).then(function (r) {
+    return api("GET", "/api/help/pages/" + encodeURIComponent(slug)).then(function (r) {
       var t = typeof r === "string" ? r : String(pick(r, ["text", "markdown", "body", "content"]));
       S.helpCache[slug] = t; return t;
     });
@@ -8959,6 +8975,7 @@
       go: function (view) { return showScreen("models", { view: view }); } });
     api("GET", "/api/state").then(function (st) {
       applyState(st);
+      if (S.screen === "chat") wakeEarly("open");
       loadRecents();
       if (st.chat) api("GET", "/api/chats/" + encodeURIComponent(st.chat)).then(function (rec) { if (!S.msgCount) renderTranscript(rec); }).catch(function () {}).then(function () { S.chatReady = true; flushBacklog(); });
       else { S.chatReady = true; flushBacklog(); }

@@ -172,3 +172,12 @@ Trigami stores only the **name** of the environment variable that holds a key. K
 ## What the gate is not
 
 The gate is not a sandbox against a command **you approve**. An approved command runs with your full user rights. Read the card before you answer yes.
+
+## Network machines
+
+1. Open **Machines > Network machines**. Add the other computer by name or IP address. Use Easy setup or supply an existing SSH login.
+2. Choose **Selected folders** to limit file tools to the folders you list. An empty list disables those tools. **Whole computer** lets file tools reach drives and folders available to the login, including personal files. Credential stores and Windows network share paths stay blocked. Switching back restores the folder list.
+3. Choose an access level. **Read only** lets file tools list, search and read. With Whole computer it also blocks commands and jobs. With Selected folders, command approvals still apply. **Read and write** allows changes and commands. Folder limits apply only to file tools. **Administrator** requires an administrator login. A switch cannot grant operating system rights or remove rights the login already has.
+4. Choose **Test**, compare the SSH fingerprint with the one on the other computer and accept only a match. Turn the connection on. After expanding access, check the scope and turn it on again. Check the computer, scope and access level on phone approvals.
+
+Administrator checks the Windows session token or the relevant group on Mac or Linux. A password may still be required for sudo. Use a separate restricted login when you need fewer privileges.

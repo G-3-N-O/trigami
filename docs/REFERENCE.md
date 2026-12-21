@@ -195,7 +195,7 @@ Models > **Find a model** (terminal view: `/setup`) reads your hardware (GPUs an
 
 ## Local previews in the dashboard
 
-Turn on **Settings > General > Thinking > Local answer previews** in the browser you use. This is off by default. With previews on, the dashboard delays preloading while a new draft could be a lookup. Other requests can still wake the model as you type. The first reply after Send may take longer. An already loaded model stays loaded.
+Turn on **Settings > General > Appearance and startup > Thinking > Local answer previews**. The dashboard saves this choice for all connected devices. It starts off. After upgrading from 2.1.2, enable it once for the dashboard. Refresh open tabs. A browser-only preference cannot enable previews for other users. See the [preview guide](guide/local-answer-previews.md). With previews on, the dashboard delays preloading while a new draft could be a lookup. Other requests can still wake the model as you type. The first reply after Send may take longer. An already loaded model stays loaded.
 
 In an empty chat, type an expression such as 0.1 + 0.2, Convert 1 ft to mm, or Which model is selected? The preview appears above the draft. Copy takes just the result. Send still submits the original request to the selected model. In an existing conversation, use Ctrl+K for the same lookup. Choose the result to copy it.
 

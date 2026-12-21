@@ -8,12 +8,79 @@ from .stub_server import OPENAI_PATH, oa_stream_text
 
 class PreviewBrowser(GuiCase):
     @unittest.skipUnless(os.environ.get("TRIGAMI_BROWSER"), "set TRIGAMI_BROWSER")
+    def test_shared_setting_and_back_button(self):
+        from playwright.sync_api import sync_playwright, expect
+
+        self.c.put("/api/ui", {"tour_done": True, "advanced": True})
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["TRIGAMI_BROWSER"], headless=True)
+            desktop = browser.new_page(viewport={"width": 1490, "height": 700})
+            phone = browser.new_page(viewport={"width": 390, "height": 844})
+            for page in (desktop, phone):
+                page.set_default_timeout(6500)
+                page.add_init_script("localStorage.setItem('trigami.localPreviews','on')")
+                page.goto(self.inst.url)
+                page.locator('#nav [data-screen="chat"]').first.evaluate("e=>e.click()")
+                page.keyboard.press("Control+k")
+                page.fill("#top-search", "Local answer previews")
+                page.keyboard.press("Enter")
+                back = page.locator(".qs-back button")
+                back.scroll_into_view_if_needed()
+                # The opaque sticky shadow must not paint over the button or its focus ring.
+                assert page.evaluate("""() => {
+                    const tabs = document.querySelector(".settings-tabs");
+                    const btn = document.querySelector(".qs-back button").getBoundingClientRect();
+                    const shadow = getComputedStyle(tabs).boxShadow.match(/-?[0-9.]+px/g);
+                    const offset = shadow ? parseFloat(shadow[1]) : 0;
+                    return !tabs.offsetHeight || tabs.getBoundingClientRect().top + offset >= btn.bottom + 2;
+                }""")
+                back.click()
+                expect(page.locator(".qs-head")).to_be_visible()
+                page.locator(".qs-fold summary").filter(has_text="General").first.click()
+                page.get_by_role("button", name="Appearance and startup", exact=True).click()
+                expect(page.locator('[data-setting="general.previews"] input')).not_to_be_checked()
+                page.keyboard.press("F1")
+                page.locator('#help-topics-select option[value="settings"]').wait_for(state="attached")
+                if page.locator("#help-topics-select").is_visible():
+                    page.select_option("#help-topics-select", "settings")
+                else:
+                    page.locator('.help-nav button[data-slug="settings"]').click()
+                expect(page.locator(".help-main")).to_contain_text("Local answer previews")
+                page.keyboard.press("Escape")
+            phone.locator('#nav [data-screen="chat"]').first.evaluate("e=>e.click()")
+            phone.fill("#task-input", "2+2")
+            result = phone.locator("#local-result")
+            expect(result).to_be_hidden()
+            desktop.keyboard.press("Control+k")
+            desktop.fill("#top-search", "Local answer previews")
+            desktop.keyboard.press("Enter")
+            toggle = desktop.locator('[data-setting="general.previews"] input')
+            expect(toggle).not_to_be_checked()
+            toggle.evaluate("e=>e.click()")
+            expect(result).to_have_text("Local calculator = 4")
+            phone.evaluate("localStorage.clear()")
+            phone.reload()
+            phone.locator('#nav [data-screen="chat"]').first.evaluate("e=>e.click()")
+            phone.fill("#task-input", "2+2")
+            expect(result).to_be_visible()
+            self.c.put("/api/ui", {"local_previews": False})
+            expect(result).to_be_hidden()
+            expect(toggle).not_to_be_checked()
+            desktop.route("**/api/ui", lambda route: route.fulfill(status=503, json={"error": "test failure"}))
+            toggle.evaluate("e=>e.click()")
+            expect(toggle).to_be_enabled()
+            expect(toggle).not_to_be_checked()
+            assert self.c.get("/api/ui")[2]["local_previews"] is False
+            browser.close()
+
+    @unittest.skipUnless(os.environ.get("TRIGAMI_BROWSER"), "set TRIGAMI_BROWSER")
     def test_preview_and_send(self):
         from playwright.sync_api import sync_playwright, expect
 
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.environ["TRIGAMI_BROWSER"], headless=True)
             for width in (1280, 390):
+                self.c.put("/api/ui", {"local_previews": False})
                 pg = browser.new_page(viewport={"width": width, "height": 844})
                 pg.set_default_timeout(5000)
                 errors, runs = [], []
@@ -44,6 +111,7 @@ class PreviewBrowser(GuiCase):
                 expect(toggle).not_to_be_checked()
                 toggle.evaluate("e=>e.click()")
                 expect(toggle).to_be_checked()
+                expect(toggle).to_be_enabled()
                 warm.clear()
                 pg.reload()
                 pg.locator('#nav [data-screen="chat"]').first.evaluate('e=>e.click()')
@@ -98,7 +166,7 @@ class PreviewBrowser(GuiCase):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.environ["TRIGAMI_BROWSER"], headless=True)
             pg = browser.new_page()
-            pg.add_init_script("localStorage.setItem('trigami.localPreviews','on')")
+            self.c.put("/api/ui", {"local_previews": True})
             pg.goto(self.inst.url)
             pg.locator('#nav [data-screen="chat"]').first.evaluate('e=>e.click()')
             pg.locator("#model-select").select_option("other", force=True)
@@ -159,6 +227,7 @@ class RegistryPreviewBrowser(GuiCase):
         from trigami.ui.runner import Runner
         image = pdfpages.png_from_rgb(2, 2, [b"\xff\x00\x00" * 2, b"\x00\xff\x00" * 2])
         self.c.put("/api/ui", {"tour_done": True})
+        self.c.put("/api/ui", {"local_previews": True})
         with sync_playwright() as pw, patch.object(Runner, "_warm_engine") as warm_engine:
             browser = pw.chromium.launch(executable_path=os.environ["TRIGAMI_BROWSER"], headless=True)
             for model in self.selections:
@@ -169,8 +238,7 @@ class RegistryPreviewBrowser(GuiCase):
                         self.assertEqual(self.c.post("/api/chats/new", {})[0], 200)
                         pg = browser.new_page()
                         pg.set_default_timeout(7000)
-                        pg.add_init_script("""localStorage.setItem('trigami.localPreviews', 'on');
-                            Object.defineProperty(navigator, 'clipboard', {
+                        pg.add_init_script("""Object.defineProperty(navigator, 'clipboard', {
                               value: {writeText: async text => { window.copied = text; }}
                             });""")
                         starts, wakes, errors = [], [], []

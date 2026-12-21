@@ -22,6 +22,7 @@ from ._pro import needs_pro
 
 # One concrete GET and one concrete mutating request for every route in the table.
 GET_PATHS = [
+    "/api/help/pages/settings",
     "/api/update",  # build 83
     "/api/tripwire", "/api/safety/home_trust", "/api/autostart",
     "/", "/app.js", "/app.css", "/help.js", "/markdown.js", "/rig.js", "/logo-mark-64.png", "/trigami.ico", "/favicon.ico", "/api/events", "/api/state",
@@ -284,6 +285,14 @@ class StaticTests(GuiCase):
             self.assertIn("markdown", headers["Content-Type"])
         self.assertEqual(self.c.get("/api/help/..%2f..%2fpyproject")[0], 404)
         self.assertEqual(self.c.get("/api/help/nope")[0], 404)
+        for page in pages:
+            status, headers, text = self.c.get("/api/help/pages/" + page["slug"])
+            self.assertEqual(status, 200, page)
+            self.assertIn("markdown", headers["Content-Type"], page)
+            if page["slug"] == "settings":
+                self.assertIn(b"Local answer previews", text)
+        self.assertIn("settings", self.c.get("/api/help/settings")[2])
+        self.assertEqual(self.c.get("/api/help/pages/..%2fsettings")[0], 404)
 
     def test_about_and_state(self):
         status, _h, about = self.c.get("/api/about")

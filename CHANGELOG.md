@@ -2,6 +2,13 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.1.3 build 119 (2026-12-20)
+
+### Shared previews and clearer settings
+- Save Local answer previews once for all browsers and phones on this dashboard. Choose Settings > General > Appearance and startup > Thinking. Previews start off. If you used browser previews in 2.1.2, enable them once after updating.
+- Preview math, conversions and your selected model locally. Copy takes the answer. Send still asks the selected model.
+- The Quick settings button stays visible above the tabs. F1 Help and the user guide now explain previews and network computer access.
+
 ## 2.1.2 build 118 (2026-12-20)
 
 ### Network machines and local previews

@@ -567,11 +567,15 @@ class SettingsApiTests(GuiCase):
         self.assertEqual(self.c.post("/api/models/ghost/test", {})[0], 404)
 
     def test_ui_and_advanced_prefs(self):
-        self.assertEqual(self.c.get("/api/ui")[2], {"theme": "dark", "text_size": 1.0, "advanced": False, "tour_done": False})
+        self.assertEqual(self.c.get("/api/ui")[2], {"theme": "dark", "text_size": 1.0, "advanced": False, "tour_done": False, "local_previews": False})
         status, _h, ui = self.c.put("/api/ui", {"theme": "dark", "text_size": 1.2, "advanced": True})
         self.assertEqual((ui["theme"], ui["text_size"], ui["advanced"]), ("dark", 1.2, True))
-        for bad in ({"theme": "blue"}, {"text_size": 2}, {"text_size": True}, {"advanced": "yes"}, {"x": 1}):
+        for bad in ({"theme": "blue"}, {"text_size": 2}, {"text_size": True}, {"advanced": "yes"}, {"local_previews": 1}, {"x": 1}):
             self.assertEqual(self.c.put("/api/ui", bad)[0], 400, bad)
+        self.assertTrue(self.c.put("/api/ui", {"local_previews": True})[2]["local_previews"])
+        self.assertTrue(self.state()["ui"]["local_previews"])
+        self.assertTrue(self.c.put("/api/ui", {"tour_done": True})[2]["local_previews"])
+        self.assertFalse(self.c.put("/api/ui", {"local_previews": False})[2]["local_previews"])
         self.assertEqual(self.state()["ui"]["theme"], "dark")
         self.assertTrue((self.home / "gui.json").is_file())
         adv = self.c.get("/api/advanced")[2]

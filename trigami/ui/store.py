@@ -26,7 +26,7 @@ from ..registry import RegistryError, find_registry_path, load_registry
 MAX_BODY = 1_000_000
 GUI_FILE = "gui.json"
 
-UI_DEFAULTS = {"theme": "dark", "text_size": 1.0, "advanced": False, "tour_done": False}
+UI_DEFAULTS = {"theme": "dark", "text_size": 1.0, "advanced": False, "tour_done": False, "local_previews": False}
 UPDATE_CHECK_KEY = "update_check"  # build 83: "Check for updates", a TOP-LEVEL key of gui.json (not inside "advanced": see the build 79 note in GuiConfig.update)
 OLD_DEFAULT_MAX_STEPS = 40  # build 75: the default before 1.15.1
 ADVANCED_DEFAULTS = {"max_steps": 150, "compact_at": None, "confirm_timeout_s": 600.0, "probe_recall": False,
@@ -133,7 +133,7 @@ def check_ui(patch: dict) -> dict:
             if not _is_num(v) or not 0.9 <= v <= 1.3:
                 raise ApiError(400, "text_size must be a number from 0.9 to 1.3")
             v = float(v)
-        elif k in ("advanced", "tour_done"):
+        elif k in ("advanced", "tour_done", "local_previews"):
             if not isinstance(v, bool):
                 raise ApiError(400, f"{k} must be true or false")
         else:

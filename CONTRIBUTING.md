@@ -47,3 +47,10 @@ Changes to these files get an extra careful review, and we may ask for more test
 ## Community
 
 Be kind. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Release documentation checklist
+
+- [ ] Compare the release notes and changelog with the controls that changed. Check defaults, upgrade behavior and access limits.
+- [ ] Follow the steps in the user guide and F1 Help on desktop and phone. Check that Ctrl+K finds the setting and that the visible labels match.
+- [ ] Update the guide index, reference and GUI API for changed options. Check links and confirm the packaged app includes Help.
+- [ ] Run the documentation tests and record any gaps in the release QA notes before publishing.
