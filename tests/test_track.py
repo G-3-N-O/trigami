@@ -5,13 +5,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from trigami.agent import TICK_NUDGE
 from trigami.audit import AuditLog
 from trigami.executor import Executor
 from trigami.policy import Policy
 from trigami.providers.anthropic import convert_messages
 from trigami.registry import RegistryError, load_registry
+from trigami.speed import FINISH_NUDGE
 from trigami.tools import Toolbox
-from trigami.track import SUMMARY_LABEL, split_units
+from trigami.track import SUMMARY_LABEL, CompactionCtx, Tracker, split_units
 
 from .stub_server import ANTHROPIC_PATH, OPENAI_PATH, an_text, an_tool_use, oa_calls, oa_text
 from .test_agent import Base
@@ -174,12 +176,12 @@ class PlanTests(TrackBase):
                 progress = [(d["done"], d["total"]) for d in self.kinds("progress")]
                 self.assertEqual(progress, [(0, 3), (1, 3), (2, 3)])
                 self.assertEqual(self.kinds("plan")[0]["steps"][0]["text"], "read b")  # bullets stripped
-                # the model sees the checklist in the trailing anchor
+                # the model sees what is left in the trailing anchor
                 last_anchor = self.sent(5)[-1]["content"]
                 self.assertIn("Plan (2/3 done)", last_anchor)
-                self.assertIn("[x] 1. read b", last_anchor)
+                self.assertNotIn("1. read b", last_anchor)  # 2.1.4: a finished step and the task are not repeated in every note
                 self.assertIn("[ ] 3. write summary", last_anchor)
-                self.assertIn("Goal: read b and c", last_anchor)
+                self.assertNotIn("Goal:", last_anchor)
 
     def test_plan_tool_is_listed_in_both_modes(self):
         self.stub.queue(OPENAI_PATH, oa_text("x"))
@@ -228,9 +230,65 @@ class PlanTests(TrackBase):
             call("native", 2, "read_file", {"path": "b.txt"}),
             oa_text("x"),
         )
-        self.agent("native").run("the real goal")
-        anchor = self.sent(1)[-1]["content"]  # build 43: the note comes with the plan update, not at every step
-        self.assertIn("Goal: the real goal", anchor)
+        agent = self.agent("native")
+        agent.run("the real goal")
+        tracker = agent._tracker
+        tracker.on_compaction(CompactionCtx(9, 3, "summary"))
+        self.assertIn("Goal: the real goal\n", tracker.anchor(4))  # the stored task, whatever the plan calls itself
+
+
+class NoteSizeTests(unittest.TestCase):
+    """2.1.4: what a step adds stays small; the task and the whole plan come back only now and then."""
+    GOAL = ("Fix the unread count. " * 45).strip()  # about 1,000 characters, like a real task
+
+    def tracker(self, steps=5):
+        t = Tracker(self.GOAL, 100, ladder=None)
+        t.plan.call({"action": "set", "steps": "\n".join(f"step {n} " + "of the work " * 7 for n in range(1, steps + 1))})
+        return t
+
+    def test_a_plan_note_is_small_and_names_what_is_next(self):
+        t = self.tracker()
+        for step in range(2, 7):
+            note = t.anchor(step)
+            self.assertTrue(note)
+            self.assertLess(len(note) + len(TICK_NUDGE), 800)  # about 200 tokens
+            self.assertNotIn("Goal:", note)
+            left = 5 - t.plan.done_count
+            self.assertIn(f"Steps left: {left}.", note)
+            self.assertEqual(note.count("[ ]"), min(3, left))
+            t.plan.call({"action": "done", "step": step - 1})
+        self.assertLess(len(t.anchor(7)) + len(FINISH_NUDGE), 800)
+
+    def test_no_note_when_there_is_nothing_to_say(self):
+        t = Tracker(self.GOAL, 100, ladder=None)
+        self.assertIn("No plan yet", t.anchor(2))
+        self.assertEqual(t.anchor(10), "")
+
+    def test_the_task_comes_back_after_a_while_and_after_a_cut(self):
+        t = self.tracker()
+        said = [s for s in range(1, 60) if "Goal: " + self.GOAL in t.anchor(s)]
+        self.assertTrue(said)
+        self.assertGreaterEqual(said[0], 17)
+        self.assertLessEqual(said[0], 25)
+        self.assertTrue(all(16 <= b - a <= 24 for a, b in zip(said, said[1:])), said)
+        t.plan.call({"action": "done", "step": 1})
+        t.on_compaction(CompactionCtx(9, 3, "summary"))
+        note = t.anchor(60)
+        self.assertIn("Goal: " + self.GOAL, note)
+        self.assertIn("[x] 1.", note)
+        self.assertIn("[ ] 5.", note)
+
+
+class ResumedPlanTests(TrackBase):
+    def test_a_resumed_run_is_shown_its_whole_plan_once(self):
+        self.stub.queue(OPENAI_PATH, *(call("native", i, "read_file", {"path": f"{n}.txt"}) for i, n in enumerate("bc")), oa_text("fin"))
+        agent = self.agent()
+        agent.initial_plan = [{"text": f"part {i}", "done": i < 2} for i in range(1, 7)]
+        agent.run("do the parts")
+        note = self.sent(1)[-1]["content"]
+        for row in ("[x] 1. part 1", "[ ] 6. part 6"):
+            self.assertIn(row, note)
+        self.assertNotIn("part 6", str(self.sent(2)[-1]["content"]))
 
 
 class AnchorTests(TrackBase):

@@ -93,7 +93,7 @@ def build_prompt(task: str, files: list[tuple[str, str]]) -> str:
     return "\n\n".join(parts)
 
 
-def parse_gaps(text: str) -> list[str]:
+def parse_gaps(text: str, limit: int = GAP_CHARS) -> list[str]:
     """The gap lines of the reader's answer. Empty means accept: "ALL MET", no gap lines, or an answer that is not readable."""
     body = _CONTROL.sub(" ", str(text or "")).strip()
     if not body or re.match(r"^\W*all\s+(requirements\s+)?met\b", body, re.I):
@@ -102,14 +102,15 @@ def parse_gaps(text: str) -> list[str]:
     for line in body.splitlines():
         m = re.match(r"^\W*(?:\d+[.)]\s*)?gap\s*[:\-]\s*(.+)$", line.strip(), re.I)
         if m:
-            gaps.append(m.group(1).strip()[:GAP_CHARS])
+            gaps.append(m.group(1).strip()[:limit])
     return gaps[:MAX_GAPS]
 
 
-_NOISE = re.compile(
+UNSEEN = re.compile(
     r"not\s+(?:present\s+)?in\s+the\s+(?:supplied|provided|shown|given|changed)\s+(?:files?|code|set)|"
-    r"(?:cannot|can't|can\s+not|unable\s+to)\s+(?:be\s+)?(?:verif|confirm|determin|tell)|not\s+(?:be\s+)?(?:verifiable|verified|confirmable|determinable)|"
-    r"(?:final\s+)?(?:report|answer|summary|message)\s+(?:must|should|needs?\s+to)\s+(?:include|state|mention|say|contain|list)|"
+    r"(?:cannot|can't|can\s+not|unable\s+to)\s+(?:be\s+)?(?:verif|confirm|determin|tell)|not\s+(?:be\s+)?(?:verifiable|verified|confirmable|determinable)", re.I)
+_NOISE = re.compile(
+    UNSEEN.pattern + r"|(?:final\s+)?(?:report|answer|summary|message)\s+(?:must|should|needs?\s+to)\s+(?:include|state|mention|say|contain|list)|"
     r"(?:the\s+)?(?:report|final\s+answer|summary)\s+(?:wording|text|does\s+not)", re.I)
 
 

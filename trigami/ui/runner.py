@@ -14,6 +14,7 @@ from ..cli import _recall, clean, workspace_problem
 from ..config import ConfigError, audit_log_path, banner_lines
 from ..agent import MAX_AUTO_RESUMES
 from ..gate import asks_the_user, plan_key, reports_budget_out, says_finished
+from ..greenrun import last_milestone
 from ..history import call_path
 from ..runcard import build_card
 from . import mcp_api, remote_api
@@ -681,6 +682,7 @@ class Runner:
             agent.compact_request = self.compact_event  # build 61
             agent.run_id = run_id  # build 64: the id the saved chat turn carries (history `run_id`); Wisdom's shown_log and runs use it too
             agent.is_job = bool(job)  # build 42: a job keeps the full checks
+            agent.last_milestone = last_milestone(milestones() if callable(milestones) else milestones)
             if not job:
                 agent.time_limit = self._deadline
                 agent.goldfish_done, agent.extra_turns_used = self._goldfish_done, self._extra_turns
@@ -1859,7 +1861,7 @@ class Runner:
             if isinstance(base, dict):  # the review base and count of this attempt, carried by the loop
                 hc = base.get("help_counts")
                 review_base = {"sha": base.get("sha", ""), "snap": base.get("snap")}
-                for flag in ("repair_used", "output_retry_used"):
+                for flag in ("repair_used", "output_retry_used", "finish_checked", "had_refusal", "ran"):
                     if base.get(flag):
                         review_base[flag] = True
                 self._carry = (int(base.get("review_cycles") or 0), review_base,

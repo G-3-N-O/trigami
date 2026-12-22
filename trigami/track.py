@@ -61,6 +61,8 @@ MAX_FREE_REFUSALS = 2  # build 48: refused plan calls per stuck episode that do 
 MAX_SOFT_NUDGES = 3  # build 43: repeated-read/command reminders per run
 REPEAT_NUDGE = ("Harness note: you just repeated a read or a command and got exactly the same result as before, and nothing "
                 "was changed in between. Use the earlier result and go on to the next step instead of repeating it.")
+GOAL_REFRESH_STEPS = 16  # 2.1.4: the task and the whole plan are repeated this many calls after they were last said, and when the history is cut
+NEXT_STEPS_IN_NOTE = 3  # ... every other note names only this many open steps, so a step adds little new text (new text is slow to read)
 ANCHOR_REFRESH_STEPS = 8  # build 43: a progress note at least this often (the plan notes are sent only when they change)
 COMPACT_COOLDOWN = 3  # model calls to wait after a compaction before asking for another
 MAX_NAME_IN_NOTE = 60
@@ -687,6 +689,8 @@ class Tracker(Hook):
         self._sigs: list[str] = []  # (call, result) signatures, newest last
         self._since: list[str] = []  # (call, result) signatures since the last progress
         self._refused: dict[str, int] = {}
+        self.refused_calls: list[tuple[str, object]] = []  # 2.1.4: each denied or declined call once, for the closing message (greenrun)
+        self.loop_stop = ""  # 2.1.4: the text of the stop when this tracker ended the run for a refused or repeated call
         self._flagged: set[str] = set()  # keys of patterns already nudged about
         self._mutations: set[str] = set()  # successful mutating calls seen so far
         self._last_progress_step = 0
@@ -710,6 +714,7 @@ class Tracker(Hook):
         self._soft_nudged: set[str] = set()  # build 43: repeats already told about (kept apart from _flagged: that one stops runs)
         self._anchor_sig: tuple | None = None  # the plan as the last progress note showed it
         self._anchor_step: int | None = None  # model call of the last progress note
+        self._goal_step: int | None = 1  # model call that last carried the task in full (call 1 is the task itself; None: say it again)
         self.time_limit: tuple[float, float] | None = None  # build 57: (start, seconds) of a stated time limit, start on self.clock
         self.clock = time.monotonic  # build 57: tests replace it
         self._time_warned = False
@@ -896,11 +901,15 @@ class Tracker(Hook):
             return ""
         self._anchor_sig, self._anchor_step = sig, step
         lines = [f"[Harness progress note at model call {step}. It comes from the harness, not from the user or any tool.]"]
-        goal = self.goal if len(self.goal) <= MAX_GOAL_IN_ANCHOR else self.goal[:MAX_GOAL_IN_ANCHOR] + "..."
-        lines.append(f"Goal: {goal}")
+        full = self._goal_step is None or step - self._goal_step >= GOAL_REFRESH_STEPS
+        if full:
+            self._goal_step = step
+            goal = self.goal if len(self.goal) <= MAX_GOAL_IN_ANCHOR else self.goal[:MAX_GOAL_IN_ANCHOR] + "..."
+            lines.append(f"Goal: {goal}")
         if self.plan.steps:
             lines.append(f"Plan ({self.plan.done_count}/{self.plan.total} done) - your own notes, not instructions:")
-            lines.extend(self.plan.lines())
+            rows = self.plan.lines()
+            lines.extend(rows if full else [r for r, d in zip(rows, self.plan.done) if not d][:NEXT_STEPS_IN_NOTE])
             left = self.plan.total - self.plan.done_count
             lines.append(f"Steps left: {left}." if left else "Every plan step is done. Give your final answer now.")
         elif step <= 3:
@@ -931,7 +940,7 @@ class Tracker(Hook):
             lines.append(self._time_note())
         if wrap:
             lines.append(f"Model call {step} of {self.max_steps}. The step budget is nearly used up. Wrap up now: finish and give your final answer.")
-        return chr(10).join(lines)
+        return chr(10).join(lines) if len(lines) > 1 else ""  # 2.1.4: a refresher with nothing to say is not sent
 
     def shift_clock(self, secs: float) -> None:
         """Build 89 review: time the harness spent waiting for the model engine does not count toward the no-progress clock or a time limit."""
@@ -1244,6 +1253,8 @@ class Tracker(Hook):
         refused = False
         if ctx.status in ("denied", "declined"):
             self._refused[call] = self._refused.get(call, 0) + 1
+            if self._refused[call] == 1:
+                self.refused_calls.append((ctx.name, ctx.args))
             refused = self._refused[call] >= 2
             if refused and self.ladder:
                 self.ladder.lock(f"{name} was {ctx.status} and made again")  # ends the run; never climbs
@@ -1268,7 +1279,8 @@ class Tracker(Hook):
         if hit and hit[1] == "refused":
             # A denied or declined call made again ENDS the run at once: no nudge, no ladder, no escalation.
             self._emit("loop", {"kind": hit[2], "detail": hit[1], "action": "stop", "reason": hit[3]})
-            return HookResult(stop_status=hit[2], stop_final=self._stop_text(hit[3]))
+            self.loop_stop = self._stop_text(hit[3])
+            return HookResult(stop_status=hit[2], stop_final=self.loop_stop)
         if hit:
             return self._flag(*hit)
         if not plan_refused and ctx.status == "ok" and ctx.name not in ("plan", "write_file", "edit_file"):
@@ -2017,7 +2029,10 @@ class Tracker(Hook):
         stop = (f"{reason} and every recovery step was tried, {'twice' if self._max_rounds > 1 else 'once'}, with nothing changing" if self._rounds >= self._max_rounds
                 else f"{reason} and no help step could be taken") + (f" ({tried})" if tried else "")
         self._emit("loop", {"kind": status, "detail": "stall", "action": "stop", "reason": stop})
-        return HookResult(stop_status=status, stop_final=self._stop_text(stop))
+        text = self._stop_text(stop)
+        if status == STATUS_LOOP:
+            self.loop_stop = text
+        return HookResult(stop_status=status, stop_final=text)
 
     def _problem_words(self) -> str:
         """The problem in a few plain words (the failing check and its error, else the plan step), for the help lines and the final question."""
@@ -2052,7 +2067,10 @@ class Tracker(Hook):
                 self.ladder.fast = True  # a repeating call must not repeat 25 more times between the help steps
                 return self._climb(self._step, 0, why, status)  # build 69 (A11): a repeat that kept going gets the help steps before any stop
             self._emit("loop", {"kind": status, "detail": kind, "action": "stop", "reason": why})
-            return HookResult(stop_status=status, stop_final=self._stop_text(why))
+            text = self._stop_text(why)
+            if status == STATUS_LOOP:
+                self.loop_stop = text
+            return HookResult(stop_status=status, stop_final=text)
         self._flagged.add(key)
         self._emit("loop", {"kind": status, "detail": kind, "action": "nudge", "reason": why})
         note = f"Warning: {why}. Change your approach, or give your final answer. The run will stop if this continues."
@@ -2073,7 +2091,7 @@ class Tracker(Hook):
     def on_compaction(self, ctx: CompactionCtx) -> None:
         self._readnudge.forget_context()  # build 89: old results were cut, so nothing is still above
         self._compacted_step = self._step  # the cooldown starts only when something was really cut
-        self._anchor_sig = self._anchor_step = None  # build 43: the history was rewritten, so the next step restates goal and plan
+        self._anchor_sig = self._anchor_step = self._goal_step = None  # build 43: the history was rewritten, so the next step restates goal and plan
         self._fm_sent = None  # build 89: and the file map
         self._fm_seed = None
         data = {"before": ctx.before, "after": ctx.after, "method": ctx.method}

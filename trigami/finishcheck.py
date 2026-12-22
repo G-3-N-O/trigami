@@ -596,13 +596,17 @@ class FinishCheck:
     # -- the model call
     def _call(self, system: str, user: str, purpose: str = "finish_check"):
         """(reply text, turn) from ONE call on the run's own provider: no tools, fresh messages (the review pass's way). ("", None) on failure."""
+        return self.ask([{"role": "system", "content": system}, {"role": "user", "content": user}], None, len(user), purpose)
+
+    def ask(self, messages: list[dict], tools, chars: int, purpose: str = "finish_check", low: bool = True):
+        """The call itself. `low`: at the Low thinking level, put back afterwards (off for a question inside the run's own conversation,
+        where a changed level could change the prompt the engine has cached)."""
         a = self.agent
         prov = a.provider
-        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         set_level = getattr(prov, "set_reasoning", None)
         old = getattr(prov, "reasoning_level", None)
         lowered = False
-        if callable(set_level) and old not in (None, "default", "low"):
+        if low and callable(set_level) and old not in (None, "default", "low"):
             try:
                 set_level("low")
                 lowered = True
@@ -620,7 +624,7 @@ class FinishCheck:
                 cancel.set()
             kwargs["cancel"] = cancel
         try:
-            turn = prov.chat(messages, None, **kwargs)
+            turn = prov.chat(messages, tools, **kwargs)
         except Exception:
             return "", None
         finally:
@@ -635,9 +639,9 @@ class FinishCheck:
             return "", None  # canceled while the call ran: its answer is not used
         spent = time.monotonic() - t0
         try:
-            a.timing.model_call(a.timing.rows[-1].step if a.timing.rows else 0, "finish_check", turn, spent, len(user))
+            a.timing.model_call(a.timing.rows[-1].step if a.timing.rows else 0, "finish_check", turn, spent, chars)
             if a.usage is not None:
-                a.usage.call(turn, len(user), spent, purpose=purpose)
+                a.usage.call(turn, chars, spent, purpose=purpose)
         except Exception:
             pass
         from .coding import limited

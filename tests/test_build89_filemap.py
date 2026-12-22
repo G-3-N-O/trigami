@@ -172,7 +172,7 @@ class TestTrackerNote(MapCase):
         self.put("c.py", "def c():\n    pass\n")
         tr.fm.dirty = True
         self.assertIn("c.py", tr.anchor(10))
-        for step in (18, 26, 34):  # refresh notes are due, the names did not change
+        for step in (18, 34):  # notes with the task are due, the names did not change
             note = tr.anchor(step)
             self.assertTrue(note)
             self.assertNotIn(MARK, note)

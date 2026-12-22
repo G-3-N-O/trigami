@@ -6,6 +6,7 @@ it is never put in models.toml, a header dict that outlives the call, an error m
 
 from __future__ import annotations
 
+import re
 import ssl
 import threading
 import time
@@ -16,7 +17,7 @@ import httpx
 
 from .. import tokens as tkn
 from ..config import config_home
-from ..providers.base import ProviderError, gist
+from ..providers.base import ProviderError, error_text, gist
 from ..providers.openai_compat import OpenAICompatProvider
 from . import certs
 from .secret_store import default_store
@@ -95,6 +96,12 @@ class PairedProvider(OpenAICompatProvider):
             raise err
         return super().chat(messages, tools, **kw)
 
+    @staticmethod
+    def _error_body(body: dict, status: int, text: str) -> str:
+        """The host passes its engine's error on as a 502 that names the engine's status, so that status decides."""
+        engine = re.match(r"the model returned HTTP (\d{3})\b", error_text(text)) if status == 502 else None
+        return OpenAICompatProvider._error_body(body, int(engine[1]) if engine else status, text)
+
     def _http_error(self, status: int, text: str, key: str) -> ProviderError:
         if status in (401, 403):
             return ProviderError(f"This computer was unpaired from {self.host_name}. Pair it again on the Models screen.")
@@ -102,7 +109,7 @@ class PairedProvider(OpenAICompatProvider):
         try:
             import json
             err = json.loads(text).get("error")
-            detail = err if isinstance(err, str) else ""
+            detail = error_text(err) if isinstance(err, str) else ""  # without the reply an engine may quote
         except (ValueError, AttributeError):
             pass
         if status == 429:

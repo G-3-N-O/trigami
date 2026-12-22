@@ -2,6 +2,19 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.1.4 build 120 (2026-12-22)
+
+### Faster coding on your own models
+- Coding jobs on local models finished about twice as fast as in 2.1.3 in our own tests (1.75 to 2.6 times as fast, depending on the model). Your results depend on the model, the computer and the job. Trigami keeps a local model's reasoning for the length of one run, so the engine can reuse what it has already read. If your model runs on another computer, update Trigami on both computers to get the full speedup.
+- Checking now fits the job. A small change with passing tests ends sooner. Longer or harder work, and the last milestone of a big job, still gets a full review.
+- If a local model server can't read the model's reply, Trigami asks again up to twice instead of stopping.
+
+### Files and finishing
+- Files on this computer keep their Windows line endings and byte order mark when Trigami rewrites them.
+- If your task says that one named function calls another, Trigami checks that the code does it.
+- If plan steps are still open when the tests pass, Trigami asks the model whether that work is done before the run ends.
+- A finished run that is stopped for repeating itself now ends with a closing message.
+
 ## 2.1.3 build 119 (2026-12-20)
 
 ### Shared previews and clearer settings

@@ -4,10 +4,34 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from ..textclip import clip as _clip
+
+
+# 2.1.4: the engine (llama.cpp) wrote a whole reply, could not read it as its chat format and threw it away: nothing in it ran.
+FORMAT_ERROR = re.compile(r"(?:returned HTTP 500|reported an error in the stream): The model produced output that does not match "
+                          r"the expected peg-[a-z0-9]+ format$")
+
+
+_tool_needed: ContextVar[bool] = ContextVar("tool_needed", default=False)
+
+
+@contextmanager
+def tool_needed(on: bool = True):
+    """2.1.4: calls made inside ask the server for a tool call and nothing else ("tool_choice": "required"), where it has that option."""
+    token = _tool_needed.set(on)
+    try:
+        yield
+    finally:
+        _tool_needed.reset(token)
+
+
+def needs_tool() -> bool:
+    return _tool_needed.get()
 
 
 class ProviderError(Exception):
@@ -90,9 +114,17 @@ def redact(text: str, secret: str) -> str:
     return text
 
 
+# llama.cpp puts the model's whole reply, thinking included, behind this phrase. The reply is not shown.
+_QUOTED_REPLY = re.compile(r"(?is)(failed to parse input at pos \d+).*")
+
+
 def error_text(body: str) -> str:
     """The human message inside an error reply body. OpenAI-style servers send {"error": {"message": ...}};
     Ollama sends {"error": "..."}; some send {"detail": ...} or {"message": ...}. Anything else is the raw text."""
+    return _QUOTED_REPLY.sub(r"\1", _error_text(body))
+
+
+def _error_text(body: str) -> str:
     raw = (body or "").strip()
     try:
         data = json.loads(raw)

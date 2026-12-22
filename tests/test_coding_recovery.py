@@ -8,7 +8,7 @@ from trigami.gate import Gate
 from trigami.providers import anthropic, ollama, openai_compat
 from trigami.review import run_review
 from .gate_helpers import GateCase, ScriptProvider, call, say
-from .stub_server import ANTHROPIC_PATH, OPENAI_PATH, Sse, oa_chunk, oa_text
+from .stub_server import ANTHROPIC_PATH, OPENAI_PATH, Sse, oa_calls, oa_chunk, oa_text
 from .test_agent import Base
 from .test_streaming import an_frames
 from .ui_harness import GuiCase
@@ -168,7 +168,7 @@ class RecoveryTests(GateCase):
         a = self.agent(model, gate=Gate(self.root), review=True, max_steps=8)
         a.help_home = self.root
         specs = a.executor.toolbox.specs
-        specs["shell"] = dataclasses.replace(specs["shell"], func=lambda args: "exit code 0\n1/1 passed")
+        specs["shell"] = dataclasses.replace(specs["shell"], func=lambda args: "exit code 0\nok")  # no test count: not a green run, so the finish check runs
         res = a.run("Implement x.py")
         self.assertIn("finish check reached its output limit", res.final)
         self.assertNotIn("have evidence", res.final)
@@ -197,7 +197,7 @@ class RecoveryTests(GateCase):
 class NativeFormatTests(GateCase):
     ERROR = "server returned HTTP 500: The model produced output that does not match the expected peg-native format"
 
-    def play(self, *turns, cap=7, task="Fix x.py", review=True):
+    def play(self, *turns, cap=7, task="Fix x.py", review=True, shell=None, **attrs):
         from trigami.providers import ProviderError
 
         class Native(ScriptProvider):
@@ -210,6 +210,11 @@ class NativeFormatTests(GateCase):
         self.model = Native(*turns)
         agent = self.agent(self.model, gate=Gate(self.root), review=review, max_steps=cap)
         agent.extend_budget = False
+        if shell:
+            specs = agent.executor.toolbox.specs
+            specs["shell"] = dataclasses.replace(specs["shell"], func=shell)
+        for k, v in attrs.items():
+            setattr(agent, k, v)
         return agent.run(task)
 
     def test_exact_native_format_error_gets_one_replacement(self):
@@ -218,9 +223,49 @@ class NativeFormatTests(GateCase):
         self.assertIn("one native tool call", self.user_messages(self.model, 1))
         self.assertEqual(len(self.model.calls), 3)
 
-    def test_repeated_server_error_or_no_budget(self):
-        self.assertEqual(self.play(self.ERROR, self.ERROR).status, "provider_error")
-        self.assertEqual(len(self.model.calls), 2)
+    def test_the_second_retry_leaves_the_native_format_and_there_is_no_third(self):
+        result = self.play(self.ERROR, self.ERROR, say('{"tool": "read_file", "args": {"path": "a.txt"}}'), say('{"final": "Which file?"}'))
+        self.assertEqual((result.status, result.final, len(self.model.calls)), ("done", "Which file?", 4))
+        first, second, third = self.model.calls[:3]
+        self.assertTrue(first[1] and second[1])
+        self.assertIsNone(third[1])  # no native tools: the server has no tool format to match
+        self.assertNotEqual(str(first[0]), str(second[0]))
+        self.assertNotEqual(str(second[0]), str(third[0]))
+        self.assertIn("nothing in them ran", str(third[0]))
+        self.assertEqual([d["reason"] for k, d in self.events if k == "tool_mode"], ["format"])
+        self.assertEqual(self.play(self.ERROR, self.ERROR, self.ERROR).status, "provider_error")
+        self.assertEqual(len(self.model.calls), 3)
+
+    def test_a_good_reply_makes_room_for_the_next_lost_one(self):
+        read = [call("read_file", path="a.txt"), call("read_file", path="a.txt", start_line=1)]
+        result = self.play(self.ERROR, read[0], self.ERROR, read[1], self.ERROR, say("Which file?"))
+        self.assertEqual((result.status, len(self.model.calls)), ("done", 6))
+
+    def test_the_tests_may_run_again_after_a_lost_reply(self):
+        """What ended a Glimmer run with correct files: tests, edit, a lost reply, and then the same test command."""
+        ran = []
+        test = call("shell", command="python test_cases.py")
+        result = self.play(test, write("x = 1\n"), self.ERROR, test, self.ERROR, test, say("Done."), cap=9,
+                           shell=lambda a: ran.append(a["command"]) or "exit code 0\n1/1 passed")
+        self.assertEqual((result.status, len(ran)), ("done", 3))
+
+    def test_a_finished_command_may_run_again_after_a_lost_reply(self):
+        ran, status = [], call("shell", command="git status")
+        result = self.play(status, self.ERROR, status, say("Which file?"), is_job=True, shell=lambda a: ran.append(a["command"]) or "exit code 0\nclean")
+        self.assertEqual((result.status, len(ran)), ("done", 2))
+        self.assertIn("Do not repeat a completed action.", "\n".join(str(m.get("content")) for m in result.messages))  # a commit or an append
+
+    def test_the_replacement_may_hold_several_calls(self):
+        both = write("x = 1\n")
+        both.tool_calls += call("shell", command="python test_cases.py").tool_calls
+        result = self.play(self.ERROR, both, say("Done."), shell=lambda a: "exit code 0\n1/1 passed")
+        self.assertEqual(result.status, "done")
+        self.assertEqual((self.root / "x.py").read_text(), "x = 1\n")
+
+    def test_a_job_gets_the_retry_too(self):
+        self.assertEqual(self.play(self.ERROR, say("Which file?"), is_job=True).status, "done")
+
+    def test_no_budget(self):
         self.assertEqual(self.play(self.ERROR, cap=1).status, "provider_error")
 
     def test_excludes_other_errors_and_tasks(self):
@@ -238,6 +283,26 @@ class NativeFormatTests(GateCase):
         result = self.play(add, self.ERROR, add)
         self.assertEqual(result.status, "parse_failed")
         self.assertIn("malformed", result.final)
+        self.assertEqual((self.root / "x.py").read_text(), "x = 1\n")
+
+    def test_an_edit_may_be_made_again_once_the_file_has_changed(self):
+        """What ended a Glimmer run: the edit it sent after a lost reply was one it had made before, undone since by other changes."""
+        change = call("edit_file", path="x.py", old_text="x = 1", new_text="x = 2")
+        result = self.play(write("x = 1\n"), change, write("x = 1\n"), self.ERROR, change, *[say("Which file?")] * 4, cap=12)
+        self.assertEqual(result.status, "done", result.final)
+        self.assertEqual((self.root / "x.py").read_text(), "x = 2\n")
+
+    def test_a_change_made_by_a_command_counts_too(self):
+        change = call("edit_file", path="x.py", old_text="x = 1", new_text="x = 2")
+        result = self.play(write("x = 1\n"), change, call("shell", command="python fix.py"), self.ERROR, change, *[say("Which file?")] * 4, cap=12,
+                           shell=lambda a: (self.root / "x.py").write_text("x = 1\n") and "exit code 0")
+        self.assertEqual(result.status, "done", result.final)
+        self.assertEqual((self.root / "x.py").read_text(), "x = 2\n")
+
+    def test_an_append_is_refused_twice_in_a_row_even_after_a_change_to_another_file(self):
+        add = write("x = 1\n", append=True)
+        result = self.play(add, call("write_file", path="y.py", content="y = 1\n"), self.ERROR, add)
+        self.assertEqual(result.status, "parse_failed")
         self.assertEqual((self.root / "x.py").read_text(), "x = 1\n")
 
     def test_server_rejection_during_single_repair_stops(self):
@@ -258,6 +323,86 @@ class Streams(Base):
         messages = self.stub.requests[-1]["body"]["messages"]
         self.assertIn("one native tool call", messages[-1]["content"])
         self.assertNotIn("peg-native", str(messages))
+
+    def test_native_format_error_inside_the_stream(self):
+        """llama.cpp reads the whole reply at its end, so with streaming the error comes after the pieces."""
+        message = NativeFormatTests.ERROR.split("500: ")[1]
+        lost = ("", {"error": {"code": 500, "message": message, "type": "server_error"}})
+        for pieces in ([("", oa_chunk("Let me "))], []):
+            with self.subTest(pieces=len(pieces)):
+                self.stub.requests.clear()
+                self.stub.queue(OPENAI_PATH, Sse([*pieces, lost]), Sse([*pieces, lost]), oa_text('{"final": "Which file?"}'))
+                agent = self.make_agent(stream=True, gate=Gate(self.root), review=True, max_steps=4)
+                result = agent.run("Fix x.py")
+                self.assertEqual((result.status, result.final), ("done", "Which file?"))
+                bodies = [r["body"] for r in self.stub.requests]
+                self.assertEqual([bool(b.get("tools")) for b in bodies], [True, True, False])
+                self.assertEqual(len({json.dumps(b["messages"]) for b in bodies}), 3)  # no request is sent twice unchanged
+                self.assertEqual([b.get("tool_choice") for b in bodies], [None, "required", None])
+
+    LOST = (500, {"error": {"message": NativeFormatTests.ERROR.split("500: ")[1], "type": "server_error"}})
+
+    def test_the_first_retry_asks_for_a_tool_call_only(self):
+        """Glimmer writes its own tool call header, which llama.cpp cannot read. Asked for a tool call only, the server holds the reply to
+        the format it can read. One call only: the next lost reply starts again from an ordinary request."""
+        read = lambda **kw: oa_calls(("c1", "read_file", {"path": "a.txt", **kw}))
+        for stream in (False, True):
+            with self.subTest(stream=stream):
+                self.stub.requests.clear()
+                self.stub.queue(OPENAI_PATH, self.LOST, read(), self.LOST, read(start_line=1), oa_text("Which file?"))
+                result = self.make_agent(stream=stream, gate=Gate(self.root), review=True, max_steps=7).run("Fix x.py")
+                self.assertEqual((result.status, result.final), ("done", "Which file?"))
+                bodies = [r["body"] for r in self.stub.requests]
+                self.assertEqual([b.get("tool_choice") for b in bodies], [None, "required", None, "required", None])
+                note = bodies[1]["messages"][-1]["content"]
+                self.assertIn("Only a tool call can come through now", note)
+                self.assertNotIn("or a short final answer", note)
+
+    def test_a_run_whose_last_answer_was_lost_can_still_finish(self):
+        """The work was done and the reply lost was the final answer. The retry can only bring a tool call; the answer comes in the call after it."""
+        def turn(name, **args):
+            return oa_calls(("c1", name, args))
+        self.confirm_answer = True
+        for stream in (False, True):
+            for forced in (turn("read_file", path="x.py"), turn("shell", command="python test_cases.py")):  # what it was told, or its tests again
+                with self.subTest(stream=stream, forced=forced["choices"][0]["message"]["tool_calls"][0]["function"]["name"]):
+                    (self.root / "x.py").unlink(missing_ok=True)
+                    self.stub.requests.clear()
+                    self.stub.queue(OPENAI_PATH, turn("write_file", path="x.py", content="x = 1\n"), turn("shell", command="python test_cases.py"),
+                                    self.LOST, forced, oa_text("Done: x.py sets x."), oa_text("ALL MET"))  # the last one answers the usual question before a finish
+                    agent = self.make_agent(stream=stream, gate=Gate(self.root), review=True, max_steps=8)
+                    specs = agent.executor.toolbox.specs
+                    specs["shell"] = dataclasses.replace(specs["shell"], func=lambda a: "exit code 0\n1/1 passed")
+                    result = agent.run("Fix x.py")
+                    self.assertEqual((result.status, result.final), ("done", "Done: x.py sets x."))
+                    self.assertEqual([r["body"].get("tool_choice") for r in self.stub.requests], [None, None, None, "required", None, None])
+                    self.assertEqual((self.root / "x.py").read_text(), "x = 1\n")
+
+    def test_the_last_step_is_not_spent_on_a_forced_tool_call(self):
+        for steps, choice in ((2, None), (3, "required")):
+            with self.subTest(steps=steps):
+                self.stub.requests.clear()
+                self.stub.queue(OPENAI_PATH, self.LOST, oa_text("Which file?"))
+                result = self.make_agent(gate=Gate(self.root), review=True, max_steps=steps).run("Fix x.py")
+                self.assertEqual((result.status, result.final), ("done", "Which file?"))
+                bodies = [r["body"] for r in self.stub.requests]
+                self.assertEqual([b.get("tool_choice") for b in bodies], [None, choice])
+                self.assertTrue(bodies[1]["tools"])
+                self.assertEqual("or a short final answer" in bodies[1]["messages"][-1]["content"], choice is None)
+
+    def test_a_server_that_refuses_the_option_gets_the_retry_without_it(self):
+        for status, said in ((400, "unknown field"), (422, "extra fields"), (500, "tool_choice is not supported"), (404, "no endpoint takes 'tool_choice'")):
+            for stream in (False, True):
+                with self.subTest(status=status, stream=stream):
+                    self.stub.requests.clear()
+                    refused = (status, {"error": {"message": said}})
+                    self.stub.queue(OPENAI_PATH, self.LOST, refused, self.LOST, oa_text('{"final": "Which file?"}'))
+                    result = self.make_agent(stream=stream, gate=Gate(self.root), review=True, max_steps=3).run("Fix x.py")
+                    self.assertEqual((result.status, result.final), ("done", "Which file?"))
+                    bodies = [r["body"] for r in self.stub.requests]
+                    self.assertEqual([b.get("tool_choice") for b in bodies], [None, "required", None, None])
+                    self.assertEqual(bodies[1]["messages"], bodies[2]["messages"])  # the same retry, not the second one
+                    self.assertEqual([bool(b.get("tools")) for b in bodies], [True, True, True, False])
 
     def test_openai_stream_discards_entire_batch(self):
         frames = [("", oa_chunk(calls=[(0, "one", "write_file", '{"path":"x.py","content":"discard"}')])),

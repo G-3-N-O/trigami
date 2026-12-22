@@ -188,8 +188,13 @@ class Model:
 
 
 class EvidenceCheckTests(GateCase):
+    """The checks of a run that is not green. How a green run is checked is in test_greenrun.py."""
+
     def setUp(self):
         super().setUp()
+        not_green = mock.patch("trigami.greenrun.GreenRun._why_not", return_value="not green")
+        not_green.start()
+        self.addCleanup(not_green.stop)
         self._home = tempfile.TemporaryDirectory()
         self.addCleanup(self._home.cleanup)
         self.home = Path(self._home.name)

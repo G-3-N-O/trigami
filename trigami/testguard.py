@@ -19,6 +19,7 @@ MAX_TEST_BYTES = 300_000
 
 _TEST_NAME = re.compile(r"(^|/)(test_[^/]*\.py|[^/]*_test\.py|[^/]*\.(test|spec)\.[A-Za-z0-9]+|[^/]*_spec\.[A-Za-z0-9]+)$", re.I)
 _TEST_DIR = re.compile(r"(^|/)(tests?|__tests__|spec)/", re.I)
+_EXPECT_DIR = re.compile(r"(^|/)(tests?|__tests__|specs?|testdata|_*snapshots?_*)/", re.I)
 _TEXT_EXT = (".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".rb", ".php", ".go", ".rs", ".java", ".kt", ".cs", ".ps1")
 
 _ASSERT = re.compile(r"(?:^|[\s;(])(?:assert\b|self\.assert\w*\s*\(|assert\w*\s*\(|expect\s*\(|pytest\.raises|should\.)", re.I)
@@ -34,6 +35,12 @@ def is_test_path(rel: str) -> bool:
     if not p.lower().endswith(_TEXT_EXT):
         return False
     return bool(_TEST_NAME.search(p) or _TEST_DIR.search(p))
+
+
+def holds_expectations(rel: str) -> bool:
+    """2.1.4: a test file, or any other file that says what the tests expect: a snapshot, or whatever sits in a test folder."""
+    p = str(rel).replace("\\", "/")
+    return is_test_path(p) or p.lower().endswith(".snap") or _EXPECT_DIR.search(p) is not None
 
 
 def capture(root: Path | str | None) -> dict[str, str] | None:

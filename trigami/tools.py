@@ -406,10 +406,69 @@ _EDIT_NEAR_LINES = 4
 _EDIT_SCAN_LINES = 20000
 
 
+_DOUBLED_CR = re.compile(r"\r{2,}\n")
+_DOUBLED_NOTE = "doubled carriage returns were written as one"
+
+
+def _single_cr(text: str, there: bytes = b"") -> str:
+    """2.1.4: text a model sent, with "\\r\\r\\n" as the one line break it stands for; as sent when the file itself (`there`) has such breaks."""
+    return text if b"\r\r\n" in there else _DOUBLED_CR.sub("\r\n", text)
+
+
 def _edit_eol(text: str, eol: str) -> str:
     """`text` with every line break turned into `eol` ("\\n" or "\\r\\n")."""
     flat = text.replace("\r\n", "\n")
     return flat if eol == "\n" else flat.replace("\n", "\r\n")
+
+
+def _keep_ends(old: str, new: str, eol: str) -> str:
+    """`new` with `eol` line breaks. When `old` mixes line endings, a line that did not change keeps the one it has."""
+    out = _edit_eol(new, eol)
+    if old.count("\r\n") in (0, old.count("\n")) or max(len(old), len(out)) > _COUNT_DIFF_MAX_BYTES:
+        return out
+    was, now = old.split("\n"), _edit_eol(new, "\n").split("\n")
+    ends = [eol] * (len(now) - 1)
+    bodies = [ln.removesuffix("\r") for ln in was[:-1]]
+    for a, b, size in difflib.SequenceMatcher(None, bodies, now[:-1]).get_matching_blocks():
+        for i in range(size):
+            ends[b + i] = "\r\n" if was[a + i].endswith("\r") else "\n"
+    return "".join(ln + end for ln, end in zip(now, [*ends, ""]))
+
+
+def _format_of(data: bytes) -> tuple[str, bool]:
+    """(the most common line ending, a byte order mark is there) of a file's bytes; the ending is "" when it has no line break."""
+    crlf, breaks = data.count(b"\r\n"), data.count(b"\n")
+    return ("" if not breaks else "\r\n" if crlf * 2 > breaks else "\n"), data.startswith(b"\xef\xbb\xbf")
+
+
+def _line_end(now: str, began: str, sent: str) -> str:
+    """The line ending a change gets: the one the file has. The one it had when the run first saw it (`began`) counts when the file has no
+    line break left (a model wrote "\\n" out as two characters), or when it was CRLF and the text sent puts CRLF back."""
+    return began or now if not now or (began == "\r\n" and "\r\n" in sent) else now
+
+
+def _keep_format(old: bytes, new: str, append: bool = False, began: tuple[str, bool] = ("", False)) -> tuple[str, str]:
+    """2.1.4: what a write puts in a text file that already exists, with the line endings (the most common one) and the byte order mark
+    the file has, and a few words on what was kept ("" when the text is written as sent). A model hardly ever sends either of them, so text
+    that uses CRLF throughout means it and is written as sent.
+    `began`: the format the file had when this run first saw it, for a file that has no line break left."""
+    try:
+        text = old.decode("utf-8")
+    except UnicodeDecodeError:
+        return new, ""
+    if "\x00" in text:
+        return new, ""
+    out, kept = new, []
+    now, bom = _format_of(old)
+    eol = "" if not append and 0 < new.count("\n") == new.count("\r\n") else _line_end(now, began[0], "" if append else new)
+    if eol:
+        out = _edit_eol(new, eol) if append else _keep_ends(text, new, eol)
+        if out != new:
+            kept.append("line endings")
+    if not append and bom and not out.startswith("\ufeff"):
+        out = "\ufeff" + out
+        kept.append("byte order mark")
+    return out, " and ".join(kept)
 
 
 def _edit_lines(text: str) -> int:
@@ -657,6 +716,7 @@ class Toolbox:
         # 2.0 (S9): files read only in part (a cut read or a line range): key -> (hash of the file then, line spans shown). Enough for
         # edit_file; write_file needs `_seen`, which a part read only fills once the shown spans cover every line of the same bytes.
         self._parts: dict[str, tuple[str, list[tuple[int, int]]]] = {}
+        self._began: dict[str, tuple[str, bool]] = {}  # 2.1.4: file -> its line ending and byte order mark when this run first saw it
         self._created: dict[str, str] = {}  # file -> hash of this toolbox's last write, for files its write_file created
         self._run_made: set[str] = set()  # files that appeared during a guarded (no-click) command of this task
         # Set by the executor just before a shell call that runs without a click (the Safe-project rule, a job's
@@ -808,6 +868,26 @@ class Toolbox:
             return None
         return h.hexdigest()
 
+    def _began_as(self, target: Path, data: bytes | None = None) -> tuple[str, bool]:
+        """2.1.4: the format (`_format_of`) this file had when the run first read or changed it; noted now when this is the first time."""
+        key = self._seen_key(target)
+        if key not in self._began:
+            try:
+                if data is None:
+                    data = target.read_bytes() if target.stat().st_size <= _RANGE_READ_MAX_BYTES else b""
+            except OSError:
+                return "", False
+            self._began[key] = _format_of(data)
+        return self._began[key]
+
+    def file_state(self, path: object) -> str | None:
+        """The hash of a file write_file or edit_file may change; None when there is none or it cannot be read."""
+        try:
+            target, _why, _r, _h = self.guard.resolve(str(path), write=True)
+            return self._file_hash(target) if target is not None else None
+        except Exception:
+            return None
+
     def _note_part(self, target: Path, digest: str, a: int, last: int, total: int) -> None:
         """2.0 (S9): record that lines a..last of a file with these bytes were shown. The file counts as read (`_seen`, which
         write_file needs) only once the shown spans of the same bytes cover every line; until then it is only partly read, which
@@ -871,6 +951,7 @@ class Toolbox:
                 break
             out.append(row)
             last = n
+        self._began_as(target)
         self._note_part(target, h.hexdigest(), a, last, total)  # only after a good read, and only the lines shown whole
         if long_line:
             shown = f"lines {a}-{long_line}"
@@ -917,6 +998,7 @@ class Toolbox:
             return data.decode("utf-8", "replace") + (
                 f"\n[file truncated at {self.read_max_bytes} bytes: only the start was shown. Look at the rest with a command]")
         self._seen[self._seen_key(target)] = hashlib.sha256(data).hexdigest()
+        self._began_as(target, data)
         return data.decode("utf-8", "replace")
 
     def created_by_this_run(self, args: dict) -> bool:
@@ -1044,11 +1126,29 @@ class Toolbox:
         target2, why2, _r, _h = self.guard.resolve(args["path"], write=True)
         if target2 is None:
             return f"error: {why2}"
-        data = args["content"].encode("utf-8")
+        content, kept, doubled = args["content"], "", ""
+        sent = content
         existed = target2.exists()
         append = args.get("append") is True
         if edit_base is not None and self._file_hash(target2) != edit_base:
             return f"error: {args['path']} changed while it was being edited. Nothing was changed; read it again and retry."
+        if existed and edit_base is None:
+            try:
+                if target2.stat().st_size <= _RANGE_READ_MAX_BYTES:
+                    was = target2.read_bytes()
+                    content = sent = _single_cr(content, was)
+                    fit, kept = _keep_format(was, content, append, self._began_as(target2, was))
+                    if len(fit.encode("utf-8")) <= self.max_edit_bytes:  # never past the size limit the write was allowed under
+                        content = fit
+                    else:
+                        kept = ""
+            except OSError:
+                kept = ""
+        elif edit_base is None:
+            content = sent = _single_cr(content)
+        if sent != args["content"]:
+            doubled = f" ({_DOUBLED_NOTE}; a shell command can change that)"
+        data = content.encode("utf-8")
         shrink_warning = ("" if append or not existed or edit_base is not None
                           else _shrink_warning(target2, args["path"], args["content"]))  # build 75 (item 158)
         key = self._seen_key(target2)
@@ -1077,7 +1177,7 @@ class Toolbox:
             if existed and edit_base is None and len(data) <= _COUNT_DIFF_MAX_BYTES:  # build 85: "(+N -M)" lines for a replaced file
                 try:
                     if target2.stat().st_size <= _COUNT_DIFF_MAX_BYTES:
-                        add, rem = _line_counts(target2.read_bytes().decode("utf-8", "replace"), args["content"])
+                        add, rem = _line_counts(target2.read_bytes().decode("utf-8", "replace"), sent)
                         counts = f" (+{add} -{rem})"
                 except Exception:
                     counts = ""
@@ -1099,7 +1199,8 @@ class Toolbox:
                 note = f" (purpose not saved: {exc})"
         verb = "appended" if append and existed else "wrote"
         to = "to the end of" if verb == "appended" else "to"
-        return f"{verb} {len(data)} bytes {to} {args['path']}{counts}{note}{shrink_warning}"
+        kept = f" (kept the file's {kept}; a shell command can change that)" if kept else ""
+        return f"{verb} {len(data)} bytes {to} {args['path']}{counts}{kept}{doubled}{note}{shrink_warning}"
 
     def _plan_edit(self, args: dict) -> tuple[str, dict]:
         """Work out an edit without touching the file: (error, {}) or ("", info). One place for the real edit, the dry run the executor
@@ -1141,12 +1242,17 @@ class Toolbox:
         except UnicodeDecodeError:
             return (f"error: {path} is not UTF-8 text, so edit_file would damage it. Use write_file to replace the whole file "
                     "or change it with a command."), {}
+        doubled = _single_cr(new, data) != new
+        old, new = _single_cr(old, data), _single_cr(new, data)
         if old == "":
             return "error: old_text is empty. Give the exact text to replace.", {}
         if old == new:
             return "error: old_text and new_text are the same, so nothing would change.", {}
-        crlf, lf_all = text.count("\r\n"), text.count("\n")
-        eol = "\r\n" if crlf * 2 > lf_all else "\n"
+        now = _format_of(data)[0]
+        eol = _line_end(now, self._began_as(target, data)[0], new) or "\n"
+        back = bool(now) and eol != now  # 2.1.4: the file lost its CRLF in this run and this edit puts one back: all of it goes back
+        if back:
+            text = _edit_eol(text, eol)
         other = "\n" if eol == "\r\n" else "\r\n"
         pairs: list[tuple[str, str]] = []
         for pair in ((_edit_eol(old, eol), _edit_eol(new, eol)), (old, new), (_edit_eol(old, other), _edit_eol(new, other))):
@@ -1168,6 +1274,7 @@ class Toolbox:
             if found:
                 at, stop, n, line_no, shifted = found
                 o, hits = text[at:stop], [at]
+                n = _keep_ends(o, n, eol)
                 fuzzy = (f"; old_text matched line {line_no} only after ignoring indentation, trailing spaces and line breaks"
                          + (", so new_text was re-indented to match the file" if shifted else "")
                          + ". Copy old_text exactly as read_file shows it next time")
@@ -1194,6 +1301,10 @@ class Toolbox:
             region = ""
             note = (f"replaced {len(hits)} matches at lines {shown} (numbers from before the edit; the file had "
                     f"{_edit_lines(text)} lines, now {_edit_lines(new_text)})")
+        if back:
+            note += "; the whole file has its CRLF line endings back"
+        if doubled:
+            note += "; " + _DOUBLED_NOTE
         return "", {"path": path, "base": base, "new_text": new_text, "note": note, "region": region}
 
     def edit_error(self, args: dict) -> str:

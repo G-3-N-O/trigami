@@ -31,8 +31,10 @@ from .ladder import Escalator, Ladder, LadderConfig
 from .helpsteps import ENDED_WORDS, HelpSteps
 from . import track as track_mod
 from .memory import TINY_WINDOW
+from .greenrun import GreenRun  # 2.1.4: how much checking a finished run gets
 from .finishcheck import FinishCheck  # build 74: each stated requirement is matched to evidence before "done"
 from .providers import AssistantTurn, ProviderError
+from .providers.base import FORMAT_ERROR, tool_needed
 from .providers.stream import StreamCancel
 from .replyguard import REPLY_CAP_TOKENS, RETRY_CAP_FACTOR, ReplyGuard
 from .track import (
@@ -247,6 +249,9 @@ class _SchemaRefused:
 _SCHEMA_REFUSED = _SchemaRefused()
 
 
+FORMAT_RETRIES = 2  # 2.1.4: tries after a reply the server could not read; the second one uses tool calls written as text
+
+
 def _server_rejected_tool_call(text: str) -> bool:
     """True when a provider error says the model server failed to read a tool call in the reply."""
     low = text.lower()
@@ -328,6 +333,8 @@ class Agent:
     ):
         if tool_mode not in ("native", "text"):
             raise ValueError("tool_mode must be 'native' or 'text'")
+        from .providers.continuity import Run
+        self._continuity = Run()
         self.provider = provider
         self.executor = executor
         self._time_approvals()
@@ -443,6 +450,7 @@ class Agent:
         self.server_quant, self.server_kv_cache = server_quant, server_kv_cache
         self._charge = 0  # budget steps used by ladder rungs, applied by the loop
         self._switch = False
+        self._switch_why = "stuck"  # or "format": the server could not read two native replies in a row
         self._last_sig: str | None = None
         self._prev_request: _RequestSnapshot | None = None
         self.cache_stats: dict = {}
@@ -474,6 +482,7 @@ class Agent:
         self.overrides = None  # build 55: set by make_agent when <home>/tuning.json is usable
         self.light_checks = light_checks
         self.is_job = is_job
+        self.last_milestone = False  # 2.1.4: the job runners set it: every other milestone has passed (greenrun)
         self.elide_after = elide_after
         # Build 43: a step that only picks the next tool call thinks for at most this many tokens (step 1, the planning
         # step, keeps the level's full budget). A call whose thinking runs far past its budget is cut off (a runaway).
@@ -494,6 +503,7 @@ class Agent:
         self._result_status = ""
         self.helpsteps = HelpSteps(self)
         self._fc = FinishCheck(self)  # build 74: the finish check (reset at the start of every run)
+        self._green = GreenRun(self)  # 2.1.4: matches the checking to the job when the tests already passed
         self._fc_context = ""
         _orig_row = self.helpsteps.row
 
@@ -526,7 +536,9 @@ class Agent:
     def run(self, task: str, context: str = "", request: str | None = None) -> AgentResult:
         """Run `task` and write its usage record (1.20) however it ends. See `_run`. `request` (build 95) is the person's own words when
         `task` is text the app wrote for an automatic resume: the model still gets `task`, every check judges the work against `request`."""
+        from .providers.continuity import Run
         result = None
+        self._continuity = Run()  # start fresh even on an embedded agent created without __init__
         release_hold = None
         hold = getattr(self.provider, "hold_run", None)  # build 62: a waking engine stays up while the run lives, even when it waits for approval
         if callable(hold):
@@ -544,6 +556,7 @@ class Agent:
             self.pre_waits = {}
             self._live_checks = []
             result = self._run(task, context, request=request) if request else self._run(task, context)  # build 95: a plain run calls _run as before
+            self._green.report()
             result.final = self._fc_tail(result.final)  # build 74: a run that ended while the check was open still reports it
             result.final = self._unsolved_tail(result.final)  # build 90: pieces set aside after the fallback model's advice are named, whatever the end
             self._finish_card(result)
@@ -561,6 +574,7 @@ class Agent:
                 pass
             return result
         finally:
+            self._continuity.clear()
             if release_hold is not None:
                 try:
                     release_hold()
@@ -828,6 +842,7 @@ class Agent:
                 tracker.plan.steps = steps
                 tracker.plan.done = [bool(s.get("done")) for s in self.initial_plan if isinstance(s, dict) and s.get("text")]
                 tracker.plan._changed()
+                tracker._goal_step = None  # 2.1.4: this run has not seen its plan yet, so the first note shows all of it
         tracker.install(toolbox)
         tracker.time_limit = self.time_limit  # build 57: the time-aware wrap-up note
         tracker.on_event = self._audit_event  # build 58: time_warning row
@@ -853,6 +868,7 @@ class Agent:
         if self.gate is not None and hasattr(self.gate, "set_task"):
             self.gate.set_task(judged)  # build 87: after start_run (it clears the task): the gate reads the numeric targets the task states
         self.health.report_static(self.server_quant, self.server_kv_cache)
+        self._switch_why = "stuck"
         self._charge, self._switch, self._last_sig = 0, False, None
         self._model_ok = False  # build 89 review: a call to this model has succeeded in THIS run (only then is an outage waited out)
         self._down_since, self._down_n = None, 0  # build 89: when the engine was first found down in this outage (None: it is up)
@@ -879,9 +895,11 @@ class Agent:
         self._merged_review = False  # 2.0.0: the evidence check carried the review this run (the review pass does not run on its own)
         self._tool_skip = self._decide_tools(task, context)  # 2.0.0: fixed for the run, so the tool list (and the cache) stays stable
         self._tidied_moved = []
+        self._need_tool = False  # 2.1.4: the next call asks the server for a tool call only
         self._run_id = self.run_id or uuid.uuid4().hex[:12]
         self.helpsteps.start(self._run_id)  # build 69 (A11): the user's no-progress setting, the help record, the harness search
         self._fc.reset()  # build 74: the finish check starts over (its settings come from helpsteps.tuning, loaded just above)
+        self._green.reset()
         self._fc_context = context
         if self.helpsteps.tuning.second_look_full and self.base is None and self.gate is not None:
             try:  # build 74 (A3): the larger second look sends the diff, so the start of the task is captured even when the review pass is off
@@ -1036,6 +1054,8 @@ class Agent:
             if self.hints.pending():
                 self._take_hints()
             anchor = self._anchor(pre.anchor)
+            if self.input_budget and self._continuity.saved and self._held_request(messages, tools) > self.input_budget:
+                self._continuity.clear()  # discard optional context before trimming real messages
             payload = self._payload(messages, anchor, tools)
             if self.input_budget:
                 # Never let the server silently truncate. Build 93 order: the floored trim already tried in `_payload` above (it is made
@@ -1106,9 +1126,11 @@ class Agent:
             waiter.start()  # build 69 (A11): every call, so "Waiting on the engine, N s" shows even where the engine answered a moment ago
             try:
                 from . import redact as _redact  # build 69 (S4): backstop for a provider that is not metered; a filled login value never leaves in a prompt
+                need_tool, self._need_tool = self._need_tool, False
                 while True:
                     try:
-                        turn = self.provider.chat(_redact.scrub_registered(self._with_pictures(payload)), tools, **kwargs)
+                        with self._continuity.call(payload), tool_needed(need_tool):
+                            turn = self.provider.chat(_redact.scrub_registered(self._with_pictures(payload)), tools, **kwargs)
                         break
                     except ProviderError as down:
                         # Build 92: an engine that is down is waited for HERE, and the SAME request goes out again. Going round the loop
@@ -1158,17 +1180,29 @@ class Agent:
                     self._emit("warning", {"message": "the model server refused the tool-call schema; going on without it"})
                     continue
                 if (self.tool_mode == "native" and tools and self._edits and not self._edits.pending
-                        and recovery.coding and not scope.raw and not self.is_job
-                        and str(exc).endswith("returned HTTP 500: The model produced output that does not match "
-                                             "the expected peg-native format")
-                        and self._reserve_replacement(recovery, step, retries)):
-                    # The server discarded this reply before handing us any actions.
-                    # Use the existing single replacement and duplicate-action guard.
+                        and recovery.coding and not scope.raw and FORMAT_ERROR.search(str(exc))
+                        and recovery.format_tries < FORMAT_RETRIES and (recovery.format_retry or not recovery.pending)
+                        and self._reply_room(step, retries)):
+                    # The server discarded this reply before handing us any actions. The same request would fail the same way, so the
+                    # first retry says what happened and asks the server for a tool call only, which makes it hold the reply to its own
+                    # format; the second leaves the server's tool format: tool calls written as text.
+                    # The duplicate-action guard holds for both.
                     self._attempt("malformed", why="native_format")
                     self.health.check()
                     recovery.begin_format_retry()
+                    if self.base is not None:
+                        self.base["output_retry_used"] = True
+                    if recovery.format_tries == FORMAT_RETRIES:
+                        self._switch, self._switch_why = True, "format"
+                        self._nudges.append("The server could not read your last two replies, so nothing in them ran.")
+                        self._emit("retry", {"reason": "The server could not parse the reply again. Trying with tool calls written as text."})
+                        continue
+                    self._need_tool = self._reply_room(step + 1, retries)  # with one step left, that reply may have to be the final answer
                     nudge = ("The server discarded the last reply because it could not parse it. "
-                             "Send one native tool call for the next unfinished action or a short final answer. "
+                             + ("Send one native tool call: the next unfinished action or, when all the work is done, read_file on a file you "
+                                "worked on. Only a tool call can come through now; your final answer goes in the reply after it. "
+                                if self._need_tool else
+                                "Send one native tool call for the next unfinished action or a short final answer. ") +
                              "Keep previous results. Do not repeat a completed action.")
                     if messages[-1].get("role") == "user" and isinstance(messages[-1].get("content"), str):
                         messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + nudge}
@@ -1270,7 +1304,7 @@ class Agent:
                 continue
             prompt_tokens = turn.prompt_tokens or None  # 0 means no usage was reported
             if prompt_tokens:
-                raw = self._raw_estimate(payload, tools, self._prev_request)
+                raw = self._raw_estimate(payload, tools, self._prev_request) + self._continuity.estimate(payload)
                 if raw > 0:  # remember the worst under-estimate; the pre-send check scales by it
                     self._ratio = min(MAX_RATIO, max(self._ratio, prompt_tokens / raw))
             self._timing_event(turn, step, t_done - t_call, (first_tok[0] - t_call) if first_tok else None)
@@ -1280,8 +1314,8 @@ class Agent:
                     f"{self.input_budget}: it may have truncated the prompt")})
             self._emit("model", self._model_event(turn, step))
             hooks.after_model_call(ModelCallCtx(step, self.max_steps, list(messages), prompt_tokens))
-            if recovery.pending and (any(c.parse_error for c in turn.tool_calls)
-                                     or (recovery.missing and len(turn.tool_calls) > 1)):
+            if recovery.pending and not recovery.format_retry and (
+                    any(c.parse_error for c in turn.tool_calls) or (recovery.missing and len(turn.tool_calls) > 1)):
                 return self._output_stop(step, messages, "The replacement contained an incomplete or ambiguous batch.")
             if scope.raw and (turn.tool_calls or not recovery.valid_answer(turn.text or "")):
                 if recovery.pending:
@@ -1295,10 +1329,12 @@ class Agent:
                 outcome = self._text_step(turn, messages, hooks, step)
             if recovery.pending and not self._stop and not self._cancel.is_set():
                 recovery.pending = False
-                if (recovery.blocked or outcome == "bad" or (recovery.missing and self._edits)
+                if (recovery.blocked or (outcome == "bad" and not recovery.format_retry) or (recovery.missing and self._edits)
                         or (outcome == "final" and not recovery.valid_answer(self._final or turn.text or ""))):
                     return self._output_stop(step, messages, "The replacement was incomplete, rejected or repeated an earlier action.")
                 recovery.format_retry = False
+                if outcome != "bad":
+                    recovery.format_tries = 0
             if repairing and not self._stop and not self._cancel.is_set():
                 self._edits.pending = False
                 self._edits.repair_time = time.perf_counter() - self._edits.started
@@ -1354,6 +1390,7 @@ class Agent:
                     if decision == "repair":
                         continue
                     if decision == "stop":
+                        self._green.judge(judged, final_text or "")  # for the audit row only
                         return self._with_target_miss(judged, tracker, step, self._close_run(
                             judged, tracker, messages, step, final_text, hooks, prompt_tokens))
                 if self._built and not self._ran_after_build and not self._verify_nudged and step < self.max_steps:
@@ -1374,6 +1411,8 @@ class Agent:
                     messages.append({"role": "user", "content": owner_note(QUIET_END_NUDGE)})
                     self._emit("warning", {"message": "the model ended without saying what it did; asking it for a status line"})
                     continue
+                self._green.judge(judged, final_text or "")  # 2.1.4: green, and how much checking this work needs
+                self._green.tick(tracker.plan, messages, turn, tools)  # asks about open steps that need work
                 if self.gate is not None and step >= self.max_steps and not asks_the_user(final_text):
                     # Build 87: a final at the last step used to skip every end check. With no ceiling the checks that are still owed (the
                     # target, the goldfish review, the finish check) get steps; with a cap the limit stays and the miss is said in _close.
@@ -1424,10 +1463,13 @@ class Agent:
                         return held
                     if held:
                         continue
-                    if problem is None and not (MERGE_GOLDFISH and self._merged_check_next(step, final_text)):
+                    if self._green.covers():
+                        if self._green.check(judged, tracker.plan, messages, turn, step, tools):
+                            continue
+                    elif problem is None and not (MERGE_GOLDFISH and self._merged_check_next(step, final_text)):
                         if self._goldfish(judged, messages, turn, step, final_text):
                             continue
-                    if problem is None and not self._merged_check_next(step, final_text):  # 2.0.0: else the review rides in the evidence check
+                    if problem is None and not self._green.covers() and not self._merged_check_next(step, final_text):  # 2.0.0: else the review rides in the evidence check
                         at = len(messages)
                         t_chk = time.monotonic()
                         reviewed = self._review_final(judged, tracker, messages)
@@ -1448,8 +1490,11 @@ class Agent:
                         self._fc.round_over(judged, context)
                     except Exception:
                         self._fc.state = "done"
+                elif self._green.covers():
+                    self._fc.skipped = self._green.words()
                 # build 97: the end hold's 3 more steps are the whole allowance, so the first look does not start inside them.
                 elif self._fc.state == "idle" and step < self.max_steps and not self._stop and not self._in_hold_overrun():
+                    self._fc.skipped = ""
                     try:
                         fc_msg = self._fc.first(judged, context, final_text or "", step)
                     except Exception:
@@ -1478,6 +1523,10 @@ class Agent:
                     continue
                 return self._with_target_miss(judged, tracker, step, self._close_run(judged, tracker, messages, step, final_text, hooks, prompt_tokens))
             if self._stop:
+                closing = self._green.close(judged, tracker, messages) if self._stop == (track_mod.STATUS_LOOP, tracker.loop_stop) else ""
+                if closing:  # 2.1.4: the work is done and tested, so the run ends with its closing message instead of as a loop
+                    self._stop, self._fc.skipped = None, self._green.words()
+                    return self._with_target_miss(judged, tracker, step, self._close_run(judged, tracker, messages, step, closing, hooks, prompt_tokens))
                 return AgentResult(self._stop[0], self._miss_first(self._stop[0], self._stop[1]), step, messages)
             retries = retries + 1 if outcome == "bad" else 0
             if outcome != "bad":
@@ -2307,6 +2356,8 @@ class Agent:
             why = "the answer came at the step limit with the target unmet"
         elif self._end_check()[0] == "tests_failed":  # build 88: cached by the gate (nothing runs twice)
             why = "the answer came at the step limit while the project's tests fail"
+        elif self._green.covers():
+            why = "the answer came at the step limit before the last check" if self._green.owed() else ""
         elif (self.spec_check and not self.goldfish_done and self._work_calls and self._written and self.extra_turns_used < MAX_EXTRA_TURNS
               and spec_rules(task)):
             why = "the answer came at the step limit before the review of the stated requirements"
@@ -2446,7 +2497,10 @@ class Agent:
         args = {"command": cmd}
         pre = self._judge_end_check(args, None)
         try:
-            return self._execute_observed("shell", args)
+            res = self._execute_observed("shell", args)
+            if self._judge is not None and res.status == "ok":
+                self._judge.harness_ran(cmd)
+            return res
         finally:
             self._judge_end_check(args, pre)
 
@@ -2462,6 +2516,26 @@ class Agent:
         except Exception:
             return "", ""
 
+    def _diff_chars(self) -> int:
+        """How much of the change a review reads: about a quarter of the input budget."""
+        return int(tkn.chars_for(tkn.estimate(self.input_budget, tkn.ROUGH), CHARS_PER_TOKEN)) if self.input_budget else review_mod.DEFAULT_DIFF_CHARS
+
+    def _ask_here(self, messages: list[dict], tools, cap: int | None = None) -> str:
+        """2.1.4: one question at the end of this run's own conversation, so the engine reuses the prompt it has. The reply's text only: a
+        tool call in it never runs. "" when it does not fit, fails or is cut short. The history is not changed."""
+        payload = speed.elide_old_writes(messages, self.elide_after, cut=self._elide_cut) if self._elide_cut else messages
+        payload = self._anchors.apply(payload)
+        if self.input_budget and self._estimate(payload, tools) > self.input_budget:
+            return ""
+        setter = getattr(self.provider, "set_thinking_cap", None)
+        if cap and callable(setter):
+            setter(cap)  # the next step sets its own
+        from . import redact as _redact
+        with self._continuity.call(payload):
+            text, turn = self._fc.ask(_redact.scrub_registered(self._with_pictures(payload)), tools,
+                                      sum(len(str(m.get("content", ""))) for m in payload), low=False)
+        return "" if turn is None or turn.tool_calls else text
+
     def _review_final(self, task: str, tracker: Tracker, messages: list[dict]) -> bool:
         """The review pass. True when it found a problem and the run must go on (a corrective message was added);
         False when the final answer stands: the pass is off, spent, had nothing to look at, passed, or gave no
@@ -2470,8 +2544,7 @@ class Agent:
         if not self.review or not plan.steps or self.review_cycles >= review_mod.MAX_REVIEW_CYCLES:
             return False
         gate = self.gate
-        chars = int(tkn.chars_for(tkn.estimate(self.input_budget, tkn.ROUGH), CHARS_PER_TOKEN)) if self.input_budget else review_mod.DEFAULT_DIFF_CHARS
-        diff = review_mod.collect_diff(gate.root or self.executor.toolbox.root, self.base, chars)
+        diff = review_mod.collect_diff(gate.root or self.executor.toolbox.root, self.base, self._diff_chars())
         if not diff.strip():
             return False  # nothing changed on disk: nothing to review
         changed = self._changed_files() if self.light_checks else []
@@ -2972,14 +3045,17 @@ class Agent:
 
     def _reserve_replacement(self, recovery, step, retries):
         """Limit format and length recovery together, including across a resume."""
-        if (recovery.used or (self.base or {}).get("output_retry_used")
-                or retries >= self.max_parse_retries or self._review_expired()
-                or step + self._charge >= self.max_steps or self._stop or self._cancel.is_set()
-                or (self._fc.state == "round_open" and step + self._charge >= self._fc.round_end)):
+        if recovery.used or (self.base or {}).get("output_retry_used") or not self._reply_room(step, retries):
             return False
         if self.base is not None:
             self.base["output_retry_used"] = True
         return True
+
+    def _reply_room(self, step, retries):
+        """There is a step left for one more reply in place of a lost one."""
+        return not (retries >= self.max_parse_retries or self._review_expired()
+                    or step + self._charge >= self.max_steps or self._stop or self._cancel.is_set()
+                    or (self._fc.state == "round_open" and step + self._charge >= self._fc.round_end))
 
     def _output_stop(self, step, messages, reason):
         bad_format = self._recovery and self._recovery.format_retry
@@ -3046,6 +3122,7 @@ class Agent:
         first, method = fresh_start(messages, task, make_summarizer(self.provider, max(2000, window * 2), self._summary_usage))
         system, tools = self._mode_setup()
         before = len(messages)
+        self._continuity.clear()
         messages[:] = [{"role": "system", "content": system}, first]
         self._constrain_next = False
         self._prev_request = None  # a new prefix: the cache starts over
@@ -3054,7 +3131,8 @@ class Agent:
         hooks.on_compaction(CompactionCtx(before, len(messages), method))
         self._nudges.append(f"The harness restarted from a summary of your earlier work and now uses "
                             f"{self.tool_mode} tool calls. Keep following the plan.")
-        self._emit("tool_mode", {"step": step, "from": old, "to": self.tool_mode, "reason": "stuck"})
+        self._emit("tool_mode", {"step": step, "from": old, "to": self.tool_mode, "reason": self._switch_why})
+        self._switch_why = "stuck"
         return system, tools
 
     # ---- cache-friendly prompts and server timings ---------------------------
@@ -3156,7 +3234,8 @@ class Agent:
         """Conservative size of the whole request: messages plus tool schemas at about 3
         characters per token (JSON and code run denser than prose), with a 10% margin,
         scaled up by the worst ratio of reported to estimated tokens seen so far."""
-        return int(self._raw_estimate(payload, tools, self._prev_request) * 1.1 * max(1.0, self._ratio))
+        raw = self._raw_estimate(payload, tools, self._prev_request) + self._continuity.estimate(payload)
+        return int(raw * 1.1 * max(1.0, self._ratio))
 
     @staticmethod
     def _raw_estimate(payload: list[dict], tools: list[dict] | None, request: _RequestSnapshot | None = None) -> float:
@@ -3205,6 +3284,7 @@ class Agent:
         new, method = res
         before = len(messages)
         tokens_before = estimate_tokens(messages)
+        self._continuity.clear()
         messages[:] = new
         self._anchors.clear()  # the history was rewritten: the old notes and the elision point go with it
         self._elide_cut = 0
@@ -3468,6 +3548,7 @@ class Agent:
                 for tc in turn.tool_calls
             ],
         })
+        self._continuity.attach(turn, messages[-1])
         any_ok = False
         failed_earlier = False
         for tc in turn.tool_calls:
@@ -3560,7 +3641,8 @@ class Agent:
         """executor.run with its wall time added to the run's tool time."""
         recovery = getattr(self, "_recovery", None)
         key = recovery.key(tool, args) if recovery else None
-        if recovery and recovery.reject(tool, args, key):
+        state = getattr(self.executor.toolbox, "file_state", None) if recovery else None
+        if recovery and recovery.reject(tool, args, key, state):
             recovery.blocked = True
             return ToolResult("invalid", "Repeated or unrelated action blocked during output recovery.", "bad_args")
         if self._edits and self._edits.pending and (self._review_expired() or not self._edits.allow_edit(self.gate.root, tool, args)):
@@ -3592,7 +3674,7 @@ class Agent:
                 self._nudges.append("The same action failed twice on unchanged edits. Inspect the failing condition "
                                     "or a different example before retrying. If blocked, report what remains.")
             if recovery:
-                recovery.record(tool, args, key, res)
+                recovery.record(tool, args, key, res, state)
             return self._with_retry_lesson(tool, args, res)
         finally:
             self._last_tool_secs = time.monotonic() - t0
@@ -3775,6 +3857,7 @@ class Agent:
             else:
                 results.append("Harness note: the follow-up calls were not run because the first call did not succeed.")
         messages.append({"role": "assistant", "content": turn.text})
+        self._continuity.attach(turn, messages[-1])
         messages.append({
             "role": "user",
             "content": "\n\n".join(results),

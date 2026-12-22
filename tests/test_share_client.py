@@ -89,6 +89,78 @@ class PairedProviderTests(Env):
         self.assertEqual(turn.text, "stream")
         self.assertEqual("".join(seen), "stream")
 
+    def failing(self, name, *replies):
+        """A paired provider with one kept reply, and the engine's next answers."""
+        from trigami.providers.continuity import Run
+        _res, _key, entry = self.pair_and_register(name)
+        provider, run = make_provider(entry), Run()
+        self.addCleanup(provider.close)
+        thought = {"choices": [{"message": {"role": "assistant", "content": "OK", "reasoning_content": "sentinel"}, "finish_reason": "stop"}]}
+        self.rig.stub.queue("/v1/chat/completions", thought)
+        with run.call([]):
+            turn = provider.chat([], None)
+        message = {"role": "assistant", "content": turn.text}
+        run.attach(turn, message)
+        self.rig.stub.requests.clear()
+        self.rig.stub.queue("/v1/chat/completions", *replies)
+
+        def ask(**kw):
+            with run.call([message]):
+                return provider.chat([message], None, **kw)
+        return ask, lambda: ["sentinel" in json.dumps(r["body"]) for r in self.rig.stub.requests if r["body"]]
+
+    def test_an_engine_error_with_kept_reasoning_is_still_understood(self):
+        from trigami.providers.base import FORMAT_ERROR
+        peg = "The model produced output that does not match the expected peg-native format"
+        for kw in ({}, {"on_delta": lambda _t: None}):
+            with self.subTest(kw=kw):
+                ask, carried = self.failing(f"m{len(kw)}", (500, {"error": {"message": peg}}))
+                with self.assertRaises(ProviderError) as cm:
+                    ask(**kw)
+                self.assertTrue(FORMAT_ERROR.search(str(cm.exception)), str(cm.exception))
+                self.assertEqual(carried(), [True])
+
+    def test_an_engine_that_refuses_kept_reasoning_is_asked_again_without_it(self):
+        for status in (400, 422):
+            with self.subTest(status=status):
+                ask, carried = self.failing(f"m{status}", (status, {"error": {"message": "extra fields not permitted"}}), CHAT)
+                self.assertEqual(ask().text, "OK")
+                self.assertEqual(carried(), [True, False])
+
+    def test_a_paired_model_can_be_asked_for_a_tool_call_only(self):
+        from trigami.providers.base import tool_needed
+        _res, _key, entry = self.pair_and_register()
+        provider = make_provider(entry)
+        self.addCleanup(provider.close)
+        tools = [{"name": "f", "description": "d", "parameters": {"type": "object", "properties": {}}}]
+        messages = [{"role": "user", "content": "hi"}]
+
+        def sent():
+            out = [r["body"].get("tool_choice") for r in self.rig.stub.requests if r["body"]]
+            self.rig.stub.requests.clear()
+            return out
+        self.rig.stub.queue("/v1/chat/completions", CHAT, CHAT, CHAT, (400, {"error": {"message": "tool_choice: not supported"}}), CHAT, CHAT)
+        sent()
+        with tool_needed():
+            provider.chat(messages, tools)
+            provider.chat(messages, None)  # nothing to choose from
+        provider.chat(messages, tools)
+        self.assertEqual(sent(), ["required", None, None])
+        with tool_needed():
+            self.assertEqual(provider.chat(messages, tools).text, "OK")  # refused by the engine behind the other computer
+            provider.chat(messages, tools)
+        self.assertEqual(sent(), ["required", None, None])
+
+    def test_a_quoted_reply_never_reaches_the_error_message(self):
+        _res, _key, entry = self.pair_and_register()
+        provider = make_provider(entry)
+        self.addCleanup(provider.close)
+        self.rig.stub.queue("/v1/chat/completions", (500, {"error": {"message": "Failed to parse input at pos 7: <think>sentinel"}}))
+        with self.assertRaises(ProviderError) as cm:
+            provider.chat([{"role": "user", "content": "hi"}], None)
+        self.assertNotIn("sentinel", str(cm.exception))
+        self.assertIn("at pos 7", str(cm.exception))
+
     def test_empty_token_says_not_paired_before_sending(self):
         _res, _key, entry = self.pair_and_register()
         self.secrets.data.clear()

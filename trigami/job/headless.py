@@ -18,6 +18,7 @@ from __future__ import annotations
 import threading
 
 from .. import growth, runcard
+from ..greenrun import last_milestone
 from ..session import make_agent, memory_block, tune_session
 from .loop import JobLoop, judge_shell
 
@@ -43,7 +44,7 @@ def apply_base(agent, base) -> None:
     if isinstance(base, dict):
         agent.review_cycles = int(base.get("review_cycles") or 0)
         agent.base = {"sha": base.get("sha", ""), "snap": base.get("snap")}
-        for flag in ("repair_used", "output_retry_used"):
+        for flag in ("repair_used", "output_retry_used", "finish_checked", "had_refusal", "ran"):
             if base.get(flag):
                 agent.base[flag] = True
         hc = base.get("help_counts")
@@ -135,6 +136,8 @@ class SessionRunner:
                 instructions=self.instructions, memory=memory_block(session, tuning),
                 milestones=self.loop.milestones_view, **{"guard_stream": True, "tidy": False, "origin": "job", **self.agent_kwargs})
             agent.is_job = True  # build 42: a job keeps the full checks (the reviewer pass included)
+            view = self.loop.milestones_view
+            agent.last_milestone = last_milestone(view() if callable(view) else view)
             agent.grow_mode = self.loop.grow_mode  # build 79: a job run earns raises from evidence, up to the job's ceiling
             agent.raise_ceiling = self.loop.run_ceiling()
             agent.unmetered = self.loop.unmetered

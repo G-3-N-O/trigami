@@ -8,16 +8,16 @@ import time
 import httpx
 
 from .. import reasoning
-from . import roles
+from . import continuity, roles
 from . import cancelctl
 from .. import outcomes
-from .base import (AssistantTurn, ProviderError, ToolCall, error_text, gist, http_error, is_role_order_error,
-                   make_timings, redact, token_count, transport_message)
+from .base import (FORMAT_ERROR, AssistantTurn, ProviderError, ToolCall, error_text, gist, http_error, is_role_order_error,
+                   make_timings, needs_tool, redact, token_count, transport_message)
 from ..coding import limited
 from .stream import DeltaFn, StreamCancel, StreamCanceled, StreamFallback, open_stream, run_stream
 
 
-def _parse(data: dict) -> AssistantTurn:
+def _parse(data: dict, parts=None) -> AssistantTurn:
     msg = data["choices"][0]["message"]
     calls = []
     for tc in msg.get("tool_calls") or []:
@@ -41,9 +41,10 @@ def _parse(data: dict) -> AssistantTurn:
     tokens = token_count(usage.get("prompt_tokens")) if isinstance(usage, dict) else None
     reason = data["choices"][0].get("finish_reason") or data["choices"][0].get("stop_reason")
     outcomes.note("reported", data.get("model"), usage.get("completion_tokens") if isinstance(usage, dict) else None)
-    return AssistantTurn(text=content if isinstance(content, str) else "", tool_calls=calls,
+    turn = AssistantTurn(text=content if isinstance(content, str) else "", tool_calls=calls,
                          prompt_tokens=tokens, timings=_timings(data),
                          finish_reason="length" if limited(reason) else "")
+    return continuity.remember(turn, data, parts)
 
 
 def _timings(data: dict) -> dict | None:
@@ -65,8 +66,9 @@ class _Assembler:
     Tool calls arrive in pieces keyed by `index`: the id and name come in the first piece
     and the arguments string in many small ones."""
 
-    def __init__(self, on_delta: DeltaFn, on_thinking=None, key: str = ""):
+    def __init__(self, on_delta: DeltaFn, on_thinking=None, key: str = "", private: bool = False):
         self.key = key
+        self.private = private  # the request carried reasoning, which an error may quote
         self.t0 = time.monotonic()  # the call's start; ttft, last token and end are measured from here (build 82, item 209)
         self.t_first: float | None = None  # the first chunk of any kind
         self.t_first_token: float | None = None  # build 85: the first chunk that carried text, thinking or a tool call piece (diagnostic)
@@ -74,7 +76,9 @@ class _Assembler:
         self.on_delta = on_delta
         self.on_thinking = on_thinking  # called with the running count of thinking characters, about once a second
         self.think_chars = 0
+        self.think_seen = False
         self._think_told = 0.0
+        self._parts = continuity.Pieces() if continuity.receiving() else None
         self.text: list[str] = []
         self.calls: dict[int, dict] = {}
         self.usage = None
@@ -110,7 +114,10 @@ class _Assembler:
         if self.t_first is None:
             self.t_first = time.monotonic()
         if isinstance(obj.get("error"), (dict, str)):
-            said = gist(redact(error_text(json.dumps(obj)), self.key))
+            raw = json.dumps(obj)
+            if self.private or self.think_seen:
+                raw = continuity.safe_error(raw)
+            said = gist(redact(error_text(raw), self.key))
             raise ProviderError("the model server reported an error in the stream" + (f": {said}" if said else ""))
         if isinstance(obj.get("model"), str):
             self.reported = obj["model"]
@@ -127,8 +134,13 @@ class _Assembler:
             delta = choice.get("delta") if isinstance(choice, dict) else None
             if not isinstance(delta, dict):
                 continue
+            if self._parts is not None:
+                if choice.get("index", 0) != 0 or len(obj["choices"]) != 1:
+                    self._parts.invalid = True
+                self._parts.add(delta)
             # Build 85 (item 238): thinking counts as tokens whichever key the server uses (`reasoning_content` or `reasoning`).
             think = delta.get("reasoning_content") or delta.get("reasoning")
+            self.think_seen = self.think_seen or bool(think)
             if delta.get("content") or think or delta.get("tool_calls"):
                 self.t_last = time.monotonic()
                 if self.t_first_token is None:
@@ -182,6 +194,10 @@ class _Assembler:
         return out
 
 
+class _NoToolChoice(ProviderError):
+    """The server refused a request that asked for a tool call only."""
+
+
 class OpenAICompatProvider:
     supports_stream = True
 
@@ -194,6 +210,7 @@ class OpenAICompatProvider:
         self.thinking_cap: int | None = None  # build 43: lower thinking budget for tool-calling steps (None: the level's own)
         self.schema_ok = False  # set by tuning when the engine accepts a response schema
         self._stream_broken = False  # the server refused streaming once; do not ask again
+        self._no_tool_choice = False  # the server refused "tool_choice" once; do not send it again
         self.strict_roles = False  # the engine's chat template needs strict user/assistant alternation (roles.py)
         self.sampling: dict = {}  # {"temperature": 0, "seed": 7}: set only by the Rig Score run, applied when a call sets none
 
@@ -231,12 +248,17 @@ class OpenAICompatProvider:
         messages (a 500 "roles must alternate") gets them again in the strict order, and stays on it."""
         try:
             return self._chat_once(messages, tools, **kw)
+        except _NoToolChoice:
+            self._no_tool_choice = True
+            return self.chat(messages, tools, **kw)
+        except continuity.Refused:
+            return self.chat(messages, tools, **kw)  # once: this run sends no reasoning from here on
         except ProviderError as exc:
             cancel = kw.get("cancel")
             if self.strict_roles or not is_role_order_error(str(exc)) or (cancel is not None and cancel.is_set()):
                 raise
             self.strict_roles = True
-            return self._chat_once(messages, tools, **kw)
+            return self.chat(messages, tools, **kw)
 
     @outcomes.observe
     def _chat_once(self, messages: list[dict], tools: list[dict] | None, *,
@@ -247,7 +269,8 @@ class OpenAICompatProvider:
         arrive) and the same AssistantTurn comes back at the end; any streaming trouble
         before the first piece falls back to the ordinary request."""
         # "is_error" is internal bookkeeping for the Anthropic adapter; strict servers reject it.
-        wire = [{k: v for k, v in m.items() if k != "is_error"} for m in messages]
+        wire = [{k: v for k, v in m.items() if k != "is_error" and k not in continuity.FIELDS} for m in messages]
+        continuity.prepare(self, wire)
         wire = roles.merge_adjacent(wire)
         if self.strict_roles:
             wire = roles.fold_user_into_tool(wire)
@@ -256,6 +279,8 @@ class OpenAICompatProvider:
             body["tools"] = [
                 {"type": "function", "function": t} for t in tools
             ]
+            if needs_tool() and not self._no_tool_choice:
+                body["tool_choice"] = "required"
         if temperature is None:
             temperature = self.sampling.get("temperature")
         if temperature is not None:
@@ -291,20 +316,33 @@ class OpenAICompatProvider:
         except httpx.HTTPError as exc:
             raise self._transport_error(exc) from None
         if resp.status_code != 200:
-            raise self._http_error(resp.status_code, resp.text, key)
+            raise self._http_error(resp.status_code, self._error_body(body, resp.status_code, resp.text), key)
         try:
             return _parse(resp.json())
         except Exception:  # any malformed shape is a provider failure, not a crash
             raise ProviderError(f"{self.entry.name} returned an unexpected response shape") from None
 
+    @staticmethod
+    def _error_body(body: dict, status: int, text: str) -> str:
+        """What of an error reply may be shown. A request that carried reasoning is asked again without it after a 400 or 422 (a strict
+        server, or a prompt that no longer fits); for any other failure only the known phrases are kept. A request that asked for a tool call
+        only is asked again without that first."""
+        if "tool_choice" in body and (status in (400, 422) or "tool_choice" in text):
+            raise _NoToolChoice("the model server did not accept the request")
+        if not continuity.private(body):
+            return text
+        if status in (400, 422):
+            continuity.refuse()
+        return continuity.safe_error(text)
+
     def _chat_stream(self, url: str, body: dict, headers: dict, key: str, on_delta: DeltaFn,
                      cancel: StreamCancel | None, on_thinking=None) -> AssistantTurn:
         sbody = dict(body, stream=True, stream_options={"include_usage": True})
-        asm = _Assembler(on_delta, on_thinking, key)
+        asm = _Assembler(on_delta, on_thinking, key, continuity.private(body))
         try:
             with open_stream(self._client, url, sbody, headers, cancel) as resp:
                 if resp.status_code != 200:
-                    text = resp.read().decode("utf-8", "replace")
+                    text = self._error_body(body, resp.status_code, resp.read().decode("utf-8", "replace"))
                     if resp.status_code in (401, 403) or resp.status_code == 429 or (
                             resp.status_code >= 500 and resp.status_code != 501):
                         # Auth: never resend the key. Rate limit or server failure: a second request
@@ -324,8 +362,9 @@ class OpenAICompatProvider:
                 try:
                     run_stream(resp, asm.handle, cancel, lambda: asm.delivered, self.entry.name,
                                complete=lambda: asm.finished)
-                except ProviderError:
-                    if asm.delivered or (cancel is not None and cancel.is_set()):
+                except ProviderError as exc:
+                    # A reply the engine could not read would fail the same way again: the agent asks in another way instead.
+                    if asm.delivered or (cancel is not None and cancel.is_set()) or FORMAT_ERROR.search(str(exc)):
                         raise
                     raise StreamFallback() from None
         except StreamCanceled:
@@ -341,7 +380,7 @@ class OpenAICompatProvider:
                 raise ProviderError(f"the stream from {self.entry.name} was interrupted") from None
             raise StreamFallback() from None
         try:
-            return asm.stamp(_parse(asm.data()))
+            return asm.stamp(_parse(asm.data(), asm._parts))
         except Exception:
             raise ProviderError(f"{self.entry.name} returned an unexpected response shape") from None
 

@@ -228,6 +228,40 @@ def _is_noise(rel: str) -> bool:
     return name.endswith(NOISE_SUFFIXES) or name.startswith(NOISE_PREFIXES)
 
 
+_SUITES = {**dict.fromkeys(("python", "python3", "py", "pytest", "tox", "nox", "uv"), "python"),
+           **dict.fromkeys(("node", "npm", "npx", "yarn", "pnpm", "bun", "deno", "jest", "vitest", "mocha"), "node")}
+
+
+_PARTS = re.compile(r"&&|\|\||(?<!>)&|[;|\n]")  # what separates the commands in one shell line
+_ENV = re.compile(r"""^\s*(?:(?:cross-)?env\s+)?(?:\w+=(?:'[^']*'|"[^"]*"|\S*)\s+)+""")  # NAME=value in front of a command
+_REDIRECT = re.compile(r"(?i)>(?!&|\s*(?:/dev/null|\$null|nul)\b)")
+_BESIDE_TESTS = frozenset("cd pushd popd set-location tail head grep findstr select-object select-string out-string".split())
+
+
+def suites(cmd: str) -> set[str]:
+    """The kinds of test suite a command runs. A run of a few files and a run of all of them are the same kind."""
+    from .gate import is_test_command
+    first = [evidence.program_names(_ENV.sub("", part))[:1] for part in _PARTS.split(cmd) if is_test_command(part)]
+    return {_SUITES.get(p[0], p[0]) for p in first if p} or {""}
+
+
+def only_tests(cmd: str) -> bool:
+    """Every part of the command runs tests, changes the folder or filters what the tests print, so any file it wrote is the tests' own. The
+    program must be a test runner or the script it runs a test file: `python fix.py tests/test_a.py` only names one."""
+    from .gate import _TEST_RUNNER, _build_tool_test
+    from .testguard import is_test_path
+
+    def ok(part: str) -> bool:
+        part = _ENV.sub("", part)
+        names = evidence.program_names(part) or [""]
+        if names[0] in _BESIDE_TESTS:
+            return True
+        if names[0] in evidence._INTERPRETERS:
+            return names[-1] in ("pytest", "unittest", "py.test") or is_test_path(names[-1])
+        return _build_tool_test(part) or _TEST_RUNNER.search(" ".join(part.split()[:3])) is not None
+    return not _REDIRECT.search(cmd) and all(ok(p) for p in _PARTS.split(cmd) if p.strip())
+
+
 def _test_command(cmd: str) -> bool:
     try:
         from .gate import is_test_command, real_check  # build 96: one shared classifier; import and smoke checks count as checks here only
@@ -402,6 +436,11 @@ class EvidenceJudge(Hook):
         self._quiet = False
         self._seq = 0
         self._seen: dict[str, dict] = {}
+        self.failed_states: set[int] = set()  # 2.1.4: the change counts at which a test command failed after an edit (greenrun)
+        self._suite_at: dict[str, int] = {}  # 2.1.4: kind of test suite -> `_chg` at its newest run
+        self._rerun_at: dict[str, int] = {}  # 2.1.4: the same for the reruns the harness made itself
+        self._by_check: set[str] = set()  # 2.1.4: files that commands which only run tests changed
+        self._by_other: set[str] = set()  # 2.1.4: files anything else in this run wrote
         self._chg_at: dict[str, int] = {}  # build 96: file -> `_chg` after its latest counted change (shell-made changes too)
         self._wrote_seq: dict[str, int] = {}  # build 95: file -> check-run number (`_seq`) at its latest write; newest write last
         self.on_first_pass = None  # build 99: set by the agent: called once as (command, step) when the run's own test command first passes
@@ -458,6 +497,7 @@ class EvidenceJudge(Hook):
         elif ctx.name in ("write_file", "edit_file") and not text.startswith("error"):
             rel = self._rel(args.get("path"))
             if rel:
+                self._by_other.add(rel)
                 self.wrote_new_content(rel, self._hash(rel))
         elif ctx.name in ("shell", "remote_run"):
             self._shell(" ".join(str(args.get("command") or "").split()), text, str(args.get("command") or "").strip())
@@ -479,7 +519,7 @@ class EvidenceJudge(Hook):
         wide_check = bool(is_check or summary or score is not None)
         self._quiet = wide_check
         try:
-            self._pick_up_shell_changes(credit=not (is_check or rerun))
+            self._pick_up_shell_changes(credit=not (is_check or rerun), tests=only_tests(raw or cmd))
         finally:
             self._quiet = False
         self._cmd_files[cmd] = self._files
@@ -536,6 +576,49 @@ class EvidenceJudge(Hook):
         rec = self._seen.setdefault(cmd, {"n": 0})
         passed, total = evidence.stated_test_count(text)  # build 97: only what this run's own output states
         rec.update(n=rec["n"] + 1, chg=self._chg, seq=self._seq, raw=raw, failed=failed, detail=detail[:160], passed=passed, total=total)
+        from .gate import is_test_command
+        rec["test"] = is_test_command(raw)
+        if rec["test"]:
+            self._suite_at.update(dict.fromkeys(suites(raw), self._chg))
+        if failed and rec["test"] and self._chg:
+            self.failed_states.add(self._chg)
+
+    # ---- 2.1.4: what greenrun asks ------------------------------------------------------------------------------
+    @property
+    def changes(self) -> int:
+        """How many project file changes this run made so far (Markdown and what a check wrote itself are not counted)."""
+        return self._chg
+
+    def changed_since(self, mark: int) -> list[str]:
+        return sorted(rel for rel, n in self._chg_at.items() if n > mark)
+
+    def changed_after_last_test(self, reruns: bool = False) -> list[str] | None:
+        """The files changed after the newest run of any of the test suites this run used, or after the model's own newest test run; None when
+        no test command ran. A rerun by the harness brings a suite up to date. `reruns`: it stands in for the model's own run as well."""
+        if not self._suite_at:
+            return None
+        at = min(max(n, self._rerun_at.get(kind, 0)) for kind, n in self._suite_at.items())
+        return self.changed_since(at if reruns else min(at, max(self._suite_at.values())))
+
+    def harness_ran(self, cmd: str) -> None:
+        """The harness ran this command itself, on the files as they are now."""
+        from .gate import is_test_command
+        if is_test_command(cmd):
+            self._pick_up_shell_changes(credit=False, tests=only_tests(cmd))
+            self._rerun_at.update(dict.fromkeys(suites(cmd), self._chg))
+
+    @property
+    def by_other(self) -> set[str]:
+        """The files this run wrote other than by only running tests."""
+        return set(self._by_other)
+
+    def only_checks_wrote(self, rel: str) -> bool:
+        """The file changed in this run, and only while a command ran that does nothing but run tests (its report or cache)."""
+        return rel in self._by_check and rel not in self._by_other
+
+    def touched(self) -> set[str]:
+        """Every project file this run read or changed."""
+        return set(self._hist)
 
     def stale_check(self, skip=()) -> dict | None:
         """The check command run most often (ties: the most recent) whose project files changed after its last run, or None.
@@ -638,9 +721,10 @@ class EvidenceJudge(Hook):
             self._file_sig = (self._step, f"{self._file_count} file change{'s' if self._file_count != 1 else ''} on disk")
         hist.append(h)
 
-    def _pick_up_shell_changes(self, credit: bool = True) -> None:
+    def _pick_up_shell_changes(self, credit: bool = True, tests: bool = False) -> None:
         """Files changed on disk since the last look that no write_file explained (a script, a formatter, a generator).
-        With credit=False the changes are only taken in (a check's own output): the snapshot moves on, nothing is counted."""
+        With credit=False the changes are only taken in (a check's own output): the snapshot moves on, nothing is counted.
+        `tests`: the command did nothing but run tests."""
         if self.root is None or self._snap is None:
             return
         try:
@@ -649,6 +733,7 @@ class EvidenceJudge(Hook):
             return
         now = {k: v for k, v in now.items() if not _is_noise(k)}
         changed = [k for k in now if self._snap.get(k) != now[k]] + [k for k in self._snap if k not in now]
+        (self._by_check if tests else self._by_other).update(changed)
         if not credit:
             for rel in changed[:HASH_FILES_PER_CHECK]:
                 h = self._hash(rel) if rel in now else "gone"

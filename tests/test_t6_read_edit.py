@@ -14,6 +14,188 @@ def body(n):
     return "".join(f"line {i}\n" for i in range(1, n + 1))
 
 
+class KeepFormat(Base):
+    """2.1.4: a whole-file write keeps the line endings and the byte order mark the file has. A model sends plain LF, and a write used to
+    turn a Windows file into LF with no way back."""
+
+    def write(self, before: bytes | None, content, **kw):
+        ex = self.executor()
+        if before is not None:
+            self.put("a.js", before)
+            ex.run("read_file", {"path": "a.js"})
+        res = ex.run("write_file", {"path": "a.js", "content": content, **kw})
+        self.assertTrue(res.text.startswith(("wrote", "appended")), res.text)
+        return (self.ws / "a.js").read_bytes(), res.text
+
+    def test_a_crlf_file_stays_crlf(self):
+        for sent in ("// keep\ntwo\nthree\n", "// keep\r\ntwo\r\nthree\r\n", "// keep\ntwo\r\nthree\n"):
+            with self.subTest(sent=sent):
+                data, text = self.write(b"// keep\r\nold\r\n", sent)
+                self.assertEqual(data, b"// keep\r\ntwo\r\nthree\r\n")
+                self.assertIn(f"wrote {len(data)} bytes to a.js (+2 -1)", text)
+                self.assertEqual("kept the file's line endings" in text, data != sent.encode())
+
+    def test_an_lf_file_stays_lf(self):
+        self.assertEqual(self.write(b"one\nold\n", "one\r\ntwo\n")[0], b"one\ntwo\n")
+        data, text = self.write(b"one\nold\n", "one\ntwo")
+        self.assertEqual(data, b"one\ntwo")
+        self.assertNotIn("kept", text)
+
+    def test_text_that_is_crlf_throughout_is_written_as_sent(self):
+        for before in (b"one\nold\n", b"one\nold\r\n"):
+            data, text = self.write(before, "one\r\ntwo\r\n")
+            self.assertEqual(data, b"one\r\ntwo\r\n")
+            self.assertNotIn("kept", text)
+
+    def test_doubled_carriage_returns_are_written_as_one(self):
+        """2.1.4: a Glimmer run wrote "\\r\\r\\n" through a whole file, and its tests then read an empty line after every line."""
+        for before, sent, want in (
+                (b"one\r\nold\r\n", "one\r\r\ntwo\r\r\n", b"one\r\ntwo\r\n"),
+                (b"one\r\nold\r\n", "one\ntwo\r\r\r\n", b"one\r\ntwo\r\n"),
+                (b"one\nold\n", "one\ntwo\r\r\n", b"one\ntwo\n"),
+                (b"one\nold\n", "one\r\r\ntwo\r\n", b"one\r\ntwo\r\n"),  # CRLF throughout once it is read as meant: as sent
+                (b"one", "one\r\r\ntwo\r\r\n", b"one\r\ntwo\r\n"),
+                (None, "one\r\r\ntwo\r\r\n", b"one\r\ntwo\r\n")):
+            with self.subTest(before=before, sent=sent):
+                (self.ws / "a.js").unlink(missing_ok=True)
+                data, text = self.write(before, sent)
+                self.assertEqual(data, want)
+                self.assertIn("doubled carriage returns were written as one", text)
+                if before and b"\n" in before:
+                    self.assertIn("(+1 -1)", text)
+        self.assertEqual(self.write(b"one\r\n", "two\r\r\n", append=True)[0], b"one\r\ntwo\r\n")
+        self.assertEqual(self.write(b"one\r\n", "a\rb\r\r\n")[0], b"a\rb\r\n")  # a lone CR is not a line break
+
+    def test_a_file_that_has_doubled_carriage_returns_keeps_them(self):
+        old = b"one\r\r\nold\r\r\n"
+        data, text = self.write(old, "one\r\r\ntwo\r\r\n")
+        self.assertEqual(data, b"one\r\r\ntwo\r\r\n")
+        self.assertNotIn("doubled", text)
+        self.assertEqual(self.write(old, "one\r\ntwo\r\n")[0], b"one\r\ntwo\r\n")  # and they can be taken out
+        self.assertEqual(self.edited(old, "old\r\r\n", "new\r\r\n")[0], b"one\r\r\nnew\r\r\n")
+
+    def edited(self, before, old, new):
+        ex = self.executor()
+        self.put("a.js", before)
+        ex.run("read_file", {"path": "a.js"})
+        res = ex.run("edit_file", edit("a.js", old=old, new=new))
+        self.assertEqual(res.status, "ok", res.text)
+        return (self.ws / "a.js").read_bytes(), res.text
+
+    def test_an_edit_writes_doubled_carriage_returns_as_one(self):
+        for before, want in ((b"one\r\nold\r\nend\r\n", b"one\r\nnew\r\nmore\r\nend\r\n"), (b"one\nold\nend\n", b"one\nnew\nmore\nend\n")):
+            for old in ("old\n", "old\r\r\n"):
+                with self.subTest(before=before, old=old):
+                    data, text = self.edited(before, old, "new\r\r\nmore\r\r\n")
+                    self.assertEqual(data, want)
+                    self.assertIn("doubled carriage returns were written as one", text)
+
+    def test_a_mark_that_was_kept_can_be_removed_by_a_command_for_good(self):
+        p, ex = self.put("a.js", b"\xef\xbb\xbfone\n"), self.executor()
+        ex.run("read_file", {"path": "a.js"})
+        res = ex.run("write_file", {"path": "a.js", "content": "one"})
+        self.assertIn("(kept the file's byte order mark; a shell command can change that)", res.text)
+        p.write_bytes(b"one")
+        ex.run("read_file", {"path": "a.js"})
+        ex.run("write_file", {"path": "a.js", "content": "two\n"})
+        self.assertEqual(p.read_bytes(), b"two\n")
+
+    def test_a_mixed_file_keeps_unchanged_lines_and_uses_the_common_ending_for_the_rest(self):
+        old = b"a\r\nb\nc\r\nd\r\n"
+        self.assertEqual(self.write(old, "a\nb\nc\nd\n")[0], old)
+        self.assertEqual(self.write(old, "a\nb\nnew\nd\nlast")[0], b"a\r\nb\nnew\r\nd\r\nlast")
+        self.assertEqual(self.write(b"a\nb\r\nc\n", "x\nb\ny\n")[0], b"x\nb\r\ny\n")
+
+    def test_the_byte_order_mark_stays_and_is_not_doubled(self):
+        bom = b"\xef\xbb\xbf"
+        data, text = self.write(bom + b"one\r\n", "two\n")
+        self.assertEqual(data, bom + b"two\r\n")
+        self.assertIn("kept the file's line endings and byte order mark", text)
+        self.assertEqual(self.write(bom + b"one\n", "\ufefftwo\n")[0], bom + b"two\n")
+
+    def test_new_files_and_files_without_a_line_break_are_written_as_sent(self):
+        self.assertEqual(self.write(None, "one\r\ntwo\n")[0], b"one\r\ntwo\n")
+        self.assertEqual(self.write(b"one", "one\r\ntwo\n")[0], b"one\r\ntwo\n")
+
+    def test_an_added_part_takes_the_endings_of_the_file(self):
+        self.assertEqual(self.write(b"\xef\xbb\xbfone\r\n", "two\nthree\n", append=True)[0], b"\xef\xbb\xbfone\r\ntwo\r\nthree\r\n")
+
+    def test_the_file_can_be_written_again_and_undone(self):
+        """The bookkeeping works on the bytes that were written, not on the text that was sent."""
+        p, ex = self.put("a.js", b"one\r\n"), self.executor()
+        ex.run("read_file", {"path": "a.js"})
+        for text in ("two\n", "three\n"):
+            self.assertTrue(ex.run("write_file", {"path": "a.js", "content": text}).text.startswith("wrote"))
+        self.assertEqual(p.read_bytes(), b"three\r\n")
+        self.assertEqual(ex.run("edit_file", edit("a.js", old="three\n", new="four\nfive\n")).status, "ok")
+        self.assertEqual(p.read_bytes(), b"four\r\nfive\r\n")
+
+    def test_a_write_never_grows_past_the_size_limit(self):
+        self.put("a.js", b"one\r\n")
+        tb = Toolbox(self.ws, guard=self.policy().guard)
+        tb.read_file({"path": "a.js"})
+        tb.max_edit_bytes = 10
+        self.assertTrue(tb.write_file({"path": "a.js", "content": "1234\n1234\n"}).startswith("wrote 10 bytes"))
+
+    CRLF = b"// keep\r\nold\r\n"
+
+    def test_a_file_that_lost_its_line_breaks_gets_its_own_endings_back(self):
+        """A model wrote "\\n" out as two characters, so the file on disk was one long line with no ending left to go by."""
+        for old, end in ((self.CRLF, b"\r\n"), (b"\xef\xbb\xbf" + self.CRLF, b"\r\n"), (b"// keep\nold\n", b"\n")):
+            for how in ("write_file", "edit_file", "append"):
+                with self.subTest(old=old, how=how):
+                    p, ex = self.put("a.js", old), self.executor()
+                    ex.run("read_file", {"path": "a.js"})
+                    self.assertTrue(ex.run("write_file", {"path": "a.js", "content": "// keep\\nnew\\n"}).text.startswith("wrote"))
+                    self.assertNotIn(b"\n", p.read_bytes())
+                    if how == "edit_file":
+                        res = ex.run("edit_file", edit("a.js", old="// keep\\nnew\\n", new="// keep\nnew\n"))
+                        self.assertNotIn("line endings back", res.text)
+                    else:
+                        res = ex.run("write_file", {"path": "a.js", "content": "// keep\nnew\n", "append": how == "append"})
+                        self.assertEqual("kept the file's line endings" in res.text, end == b"\r\n", res.text)
+                    self.assertTrue(p.read_bytes().endswith(b"// keep" + end + b"new" + end), p.read_bytes())
+                    self.assertEqual(p.read_bytes().startswith(b"\xef\xbb\xbf"), old.startswith(b"\xef"))
+
+    def test_a_file_that_became_lf_goes_back_to_crlf_when_the_model_sends_it(self):
+        for tool, args in (("edit_file", edit("a.js", old="// keep\nold", new="// keep\r\nold")),
+                           ("write_file", {"path": "a.js", "content": "// keep\r\nold\n"})):
+            with self.subTest(tool=tool):
+                p, ex = self.put("a.js", self.CRLF), self.executor()
+                ex.run("read_file", {"path": "a.js"})
+                p.write_bytes(b"// keep\nold\n")  # a command of the run did this
+                ex.run("read_file", {"path": "a.js"})
+                res = ex.run(tool, args)
+                self.assertEqual(p.read_bytes(), self.CRLF, res.text)
+                if tool == "edit_file":
+                    self.assertRegex(res.text, r"^Edited a\.js: lines 1-2 \(\+2 -2\); the whole file has its CRLF line endings back")
+
+    def test_a_file_turned_to_lf_on_purpose_stays_lf(self):
+        p, ex = self.put("a.js", self.CRLF), self.executor()
+        ex.run("read_file", {"path": "a.js"})
+        p.write_bytes(b"// keep\nold\n")
+        ex.run("read_file", {"path": "a.js"})
+        ex.run("edit_file", edit("a.js", old="old\n", new="new\nmore\n"))
+        self.assertEqual(p.read_bytes(), b"// keep\nnew\nmore\n")
+        ex.run("write_file", {"path": "a.js", "content": "// keep\nlast\n"})
+        self.assertEqual(p.read_bytes(), b"// keep\nlast\n")
+
+    def test_a_file_that_started_as_lf_does_not_turn_into_crlf(self):
+        p, ex = self.put("a.js", b"// keep\nold\n"), self.executor()
+        ex.run("read_file", {"path": "a.js"})
+        ex.run("edit_file", edit("a.js", old="// keep\nold", new="// keep\r\nnew"))
+        self.assertEqual(p.read_bytes(), b"// keep\nnew\n")
+
+    def test_edit_file_keeps_the_mark_and_the_endings_of_a_mixed_file(self):
+        ex = self.executor()
+        p = self.put("a.js", b"\xef\xbb\xbfone\r\ntwo\nthree\r\nfour\r\n")
+        ex.run("read_file", {"path": "a.js"})
+        self.assertEqual(ex.run("edit_file", edit("a.js", old="one", new="1")).status, "ok")
+        self.assertEqual(p.read_bytes(), b"\xef\xbb\xbf1\r\ntwo\nthree\r\nfour\r\n")
+        self.assertEqual(ex.run("edit_file", edit("a.js", old="two\nthree\nfour", new="two\n3\nfour")).status, "ok")  # old_text spans both kinds
+        self.assertEqual(p.read_bytes(), b"\xef\xbb\xbf1\r\ntwo\n3\r\nfour\r\n")
+
+
 class CutRead(Base):
     def setUp(self):
         super().setUp()

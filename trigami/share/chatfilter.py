@@ -51,6 +51,18 @@ def _message(m: object) -> dict:
     out = {k: m[k] for k in MESSAGE_KEYS if k in m}
     if out.get("role") not in ROLES:
         raise ChatRefused("each message needs a role")
+    from ..providers.continuity import FIELDS, PER_REPLY
+    fields = [key for key in FIELDS if key in m]
+    if fields:
+        value = m[fields[0]]
+        if len(fields) != 1 or out["role"] != "assistant" or not isinstance(value, str):
+            raise ChatRefused("only one assistant reasoning text field is allowed")
+        try:
+            if len(value) > PER_REPLY or len(value.encode()) > PER_REPLY:
+                raise ChatRefused("assistant reasoning is too long")
+        except UnicodeError:
+            raise ChatRefused("invalid assistant text") from None
+        out[fields[0]] = value
     content = out.get("content")
     if isinstance(content, list):
         out["content"] = [_part(p) for p in content]
@@ -73,7 +85,10 @@ def sanitize_chat(body: dict, model_name: str) -> dict:
     if "messages" in out:
         if not isinstance(msgs, list) or len(msgs) > MAX_MESSAGES:
             raise ChatRefused("messages must be a list")
+        from ..providers.continuity import FIELDS, TOTAL
         out["messages"] = [_message(m) for m in msgs]
+        if sum(len(m[k].encode()) for m in out["messages"] for k in FIELDS if k in m) > TOTAL:
+            raise ChatRefused("too much assistant reasoning")
     tools = out.get("tools")
     if tools is not None and (not isinstance(tools, list) or len(tools) > MAX_TOOLS
                               or not all(isinstance(t, dict) for t in tools)):

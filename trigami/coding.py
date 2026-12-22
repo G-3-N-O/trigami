@@ -119,7 +119,8 @@ class Recovery:
         self.coding = bool(scope.target or _CODE.search(task))
         self.used = self.pending = self.blocked = self.replaced_write = False
         self.format_retry = False
-        self.executed = set()
+        self.format_tries = 0  # replies in a row the server could not read
+        self.executed = {}  # finished action -> the state of the file it left (None for anything but a file change)
         self.missing = set()
 
     def applies(self, turn, wrote):
@@ -128,6 +129,7 @@ class Recovery:
     def begin_format_retry(self):
         """No part of a server-rejected response is available to replay."""
         self.used = self.pending = self.format_retry = True
+        self.format_tries += 1
 
     def begin(self, turn):
         self.used = self.pending = True
@@ -155,19 +157,24 @@ class Recovery:
         data = json.dumps([tool, args], sort_keys=True, default=str, ensure_ascii=True)
         return hashlib.sha256(data.encode()).digest()
 
-    def reject(self, tool, args, key):
+    def reject(self, tool, args, key, state=None):
+        """`state`: gives the state of a file (Toolbox.file_state). A finished edit counts as a repeat only while the file is as it left it."""
         if not self.pending:
             return False
-        if self.blocked or self.replaced_write or key in self.executed:
+        done = key in self.executed and (self.executed[key] is None or state is None or state(args.get("path")) == self.executed[key])
+        if self.format_retry:  # the whole reply was dropped, so only a finished edit is refused; a command may always run again
+            return self.blocked or (done and tool in ("edit_file", "write_file"))
+        if self.blocked or self.replaced_write or done:
             return True
         if self.missing:
             return (tool not in ("edit_file", "write_file") or not isinstance(args, dict)
                     or ("" not in self.missing and args.get("path") not in self.missing))
         return False
 
-    def record(self, tool, args, key, result):
+    def record(self, tool, args, key, result, state=None):
         if key and result.status == "ok" and not str(result.text).startswith("error"):
-            self.executed.add(key)
+            changed = tool in ("edit_file", "write_file") and isinstance(args, dict)
+            self.executed[key] = state(args.get("path")) if changed and state else None
             if self.pending and tool in ("edit_file", "write_file") and isinstance(args, dict):
                 self.replaced_write = True
                 self.missing.discard(str(args.get("path") or ""))
