@@ -1,10 +1,10 @@
 {
-  "build": "119",
-  "date": "2026-12-20",
+  "build": "120",
+  "date": "2026-12-22",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.1.3\n\n- Save Local answer previews once for all browsers and phones on this dashboard. Choose Settings > General > Appearance and startup > Thinking. Previews start off. If you used browser previews in 2.1.2, enable them once after updating.\n- Preview math, conversions and your selected model locally. Copy takes the answer. Send still asks the selected model.\n- The Quick settings button stays visible above the tabs. F1 Help and the user guide now explain previews and network computer access.\n",
-  "sha256": "f6e9fa49618df9f68920d870e63980ff697ce01a2c76671ade3f6995a63ef257",
-  "size": 83703680,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.1.3.exe",
-  "version": "2.1.3"
+  "notes": "New in Trigami 2.1.4\n\n- Coding on your own models is faster. In our tests with three local models, coding jobs finished about twice as fast as in 2.1.3. Your results depend on the model, the computer and the job.\n- Checking now fits the job. A small change with passing tests ends sooner. Longer or harder work still gets a full review.\n- If a local model server can't read the model's reply, Trigami asks again instead of stopping.\n- Files keep their Windows line endings when Trigami rewrites them.\n- If your model runs on another computer, update Trigami on both computers to get the full speedup.\n",
+  "sha256": "5fd860ebc52fa4d26a9308b3970b9b1d9fda011bcc01b10ea9db7409c487b499",
+  "size": 83819256,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.1.4.exe",
+  "version": "2.1.4"
 }
