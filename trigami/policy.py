@@ -1699,7 +1699,7 @@ class Policy:
         """A read-only GET to one fixed host: allowed in every profile, no confirm. The 10-per-run cap is in the
         tool. Only the web "ask" setting and a local-network answer for the host can turn it into a prompt, as for
         fetch_url. Resolves and pins the host so the tool connects to exactly what was checked."""
-        from .tools import SEARCH_HOST
+        from .tools import SEARCH_HOST, SEARCH_HOST_2
         for k in args:
             if k not in ("query", "count"):
                 return Decision(DENY, f"unexpected argument '{k}'", rule="web.bad_args")
@@ -1724,6 +1724,14 @@ class Policy:
                 addr = addr.ipv4_mapped
             if not addr.is_global and s.local_network != "allow":
                 return Decision(CONFIRM, f"'{SEARCH_HOST}' resolves to a local or private address", rule="web.private_host")
+        # The second engine (2.2.2) never leads to a question: without a public address it is not pinned, and the tool cannot reach it.
+        self._pins.pop((SEARCH_HOST_2, 443), None)
+        try:
+            second = [str(i[4][0]).split("%")[0] for i in self._resolver(SEARCH_HOST_2, 443, proto=socket.IPPROTO_TCP)]
+            if second and all(ipaddress.ip_address(a).is_global for a in second):
+                self._pins[(SEARCH_HOST_2, 443)] = second
+        except (OSError, ValueError):
+            pass
         return Decision(ALLOW, rule="web.search")
 
     # ---- pages (build 36) ----------------------------------------------

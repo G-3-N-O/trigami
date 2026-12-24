@@ -2,6 +2,13 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.2.2 build 123 (2026-12-24)
+
+### Fixes
+- Web search works again when DuckDuckGo turns Trigami away. It then uses a second search service, Keenable, by itself; there is nothing to set up. Your search words go to that service in that case.
+- A shared model now says "Ready" only when it is really loaded, and shows "Waking the model" until then, also when a message woke it. Update both computers.
+- On Windows, the model can no longer search the entire computer through Git Bash, which could crash Windows. It is told to search a named folder and goes on.
+
 ## 2.2.1 build 122 (2026-12-24)
 
 ### Checking finished work

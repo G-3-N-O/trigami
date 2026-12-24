@@ -98,8 +98,8 @@ class Wake:
         self._wake_began: float | None = None
         self.last_wake_s: float | None = None  # how long the last full load took (the "about N s" on the page)
         # An engine can answer the probe long before its weights are loaded (Basalt: about 1 s after it starts, a full
-        # load takes minutes). When set, `ready_check()` must really succeed (a tiny completion) before an early wake
-        # reports "ready".
+        # load takes minutes). When set, a completion must really have worked (`ready_check()`, a tiny one, or a request:
+        # see `answered`) before the state is "ready".
         self.ready_check = None
         self._loaded = False
 
@@ -171,6 +171,8 @@ class Wake:
                             self._loaded = True
                             self.last_wake_s = self._clock() - began
                             break
+                        if not _alive(self._proc) and not self._probe():
+                            raise WakeError("The model stopped while it was loading.")
                         if self._clock() > deadline:
                             break
                         self._sleep(self.poll_s)
@@ -189,8 +191,7 @@ class Wake:
     def info(self, waking: bool = False) -> dict:
         """State for a page: {state, eta_s}, and `busy` (words for the person) while the model cannot be loaded. Reading it never
         wakes the engine and never counts as use."""
-        up = self._probe() and (self.ready_check is None or self._loaded)  # answering is not loaded (see ready_check)
-        state = "waking" if (waking or self.waking or self._early) else ("ready" if up else "off")
+        state = "waking" if waking else self.state()
         eta = 0.0
         if state == "waking":
             typical = self.last_wake_s or 240.0
@@ -207,9 +208,21 @@ class Wake:
 
     # ---- status ----------------------------------------------------------------------------------------------
     def state(self) -> str:
+        """"waking", "ready" or "off", the same for every page. An engine that answers is not ready while its weights still load (see
+        `ready_check`). One that was up before us counts as ready, and so does one that completed nothing for `wake_timeout_s`: no page
+        waits forever. Quick: asks only whether the engine answers, never wakes it, never counts as use."""
         if self.waking:
             return "waking"
-        return "ready" if self._probe() else "off"
+        up, began = self._probe(), self._wake_began
+        if up and (self.ready_check is None or self._loaded):
+            return "ready"
+        if self._early or (up and began is not None and self._clock() - began < self.wake_timeout_s):
+            return "waking"
+        return "ready" if up else "off"
+
+    def answered(self) -> None:
+        """The engine completed a real request, so its weights are loaded."""
+        self._loaded = True
 
     # ---- per request -----------------------------------------------------------------------------------------
     def begin(self, keepalive=None) -> None:
@@ -285,7 +298,7 @@ class Wake:
                 raise WakeError(busy)  # said at once, not after a wait that cannot succeed
             self.waking = True
             self._loaded = False
-            if self._wake_began is None:
+            if not self._early:  # an early wake keeps its own time
                 self._wake_began = self._clock()
             try:
                 proc = self._spawn(self.start_argv)

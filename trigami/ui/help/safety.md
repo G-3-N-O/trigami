@@ -48,7 +48,7 @@ Each of these is under Settings, Safety, and applies on the next run. The Safety
 | Setting | Choices |
 | --- | --- |
 | Commands it runs | Allowlist (harmless commands run, others ask), Ask every time, Allow all |
-| Reading the web | Public pages only, Ask every time, Allow all. This also governs web search: the assistant can search DuckDuckGo and read a result page, under the same rule |
+| Reading the web | Public pages only, Ask every time, Allow all. This also governs web search: the assistant can search DuckDuckGo (or Keenable, when DuckDuckGo turns the search away) and read a result page, under the same rule |
 | Sending data to websites | Never, Ask every time, Allow |
 | Reaching this PC and your network | Ask every time, Allow |
 | Ask before commands that change folders | Off (default) or on. Extra caution when a command changes into another folder and the project allows the whole machine. |

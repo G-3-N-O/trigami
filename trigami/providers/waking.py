@@ -121,7 +121,9 @@ class WakingProvider:
         except WakeError as exc:
             raise ProviderError(str(exc)) from None
         try:
-            return self._inner.chat(messages, tools, **kw)
+            out = self._inner.chat(messages, tools, **kw)
+            self._wake.answered()
+            return out
         finally:
             self._wake.end()
 

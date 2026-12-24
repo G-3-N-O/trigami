@@ -3527,7 +3527,7 @@
     write_file: ["Write files", "Creates, changes or deletes files in the project."],
     edit_file: ["Edit files", "Changes part of a file in the project. Turned off with Write files."],
     fetch_url: ["Fetch web pages", "Reads a web page you or the task names."],
-    web_search: ["Search the web", "Looks things up on DuckDuckGo when it is unsure, then reads a result."],
+    web_search: ["Search the web", "Looks things up on DuckDuckGo (or Keenable, if DuckDuckGo turns it away) when it is unsure, then reads a result."],
     remember: ["Remember", "Saves a note for future chats, after you approve the text."],
     forget: ["Forget", "Removes a saved note, after you approve."],
     skill_propose: ["Draft skills after tasks", "Lets Trigami draft a skill after a multi-step task. Turning this off turns the after-task skill draft off too."],

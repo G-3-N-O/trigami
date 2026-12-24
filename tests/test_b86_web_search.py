@@ -21,7 +21,9 @@ class SearchTests(unittest.TestCase):
         self.sent: list[str] = []
         self.page = RESULTS
 
-        def fake_fetch(args, *, _form=None):
+        def fake_fetch(args, *, _form=None, _headers=None):
+            if _headers:  # the second engine (2.2.2) is out of reach here
+                return "HTTP 503\n"
             self.sent.append((_form or b"").decode())
             return "HTTP 200\n" + self.page
         self.tb.fetch_url = fake_fetch

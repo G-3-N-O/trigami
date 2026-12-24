@@ -12,7 +12,7 @@ from trigami.share import client
 from trigami.ui.store import GuiConfig
 
 from ._rmtree_wait import wait_exit
-from .share_harness import FakeSecrets, Rig
+from .share_harness import CHAT, FakeSecrets, Rig
 from .test_build121_switch import BUSY, BusyWake, engine_wake
 from .test_build54 import _browser_or_skip
 from .ui_harness import GuiCase, wait_for
@@ -98,6 +98,9 @@ class ScreenTests(GuiCase):
         self.wake.other = ""
         self.choose("#model-select", "stub")
         self.choose("#model-select", GLIM)
+        self.until("document.querySelector('#wake-state').textContent.startsWith('Waking the model')")
+        wait_for(lambda: self.wake.eng.up)  # the engine answers, and it is not ready: it has completed nothing yet
+        self.rig.stub.queue("/v1/chat/completions", CHAT)
         self.until("document.querySelector('#wake-state').textContent === 'Ready'")
         self.assertEqual(self.wake.eng.starts, 1)
 

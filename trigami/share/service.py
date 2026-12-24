@@ -469,6 +469,8 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 self._json(502, {"error": "the model did not answer"})
             return None
+        if box["resp"].status_code == 200:
+            svc.wake.answered()
         return box["resp"]
 
     @staticmethod
@@ -618,7 +620,7 @@ class ShareService:
     def status(self) -> dict:
         info = self.wake.info()
         return {"name": self.label, "model": self.model_name, "models": self.model_list(),
-                "state": self.wake.state(), "eta_s": info["eta_s"],
+                "state": info["state"], "eta_s": info["eta_s"],
                 "context_window": self.context_window, "reasoning": self.reasoning, "note": OWNER_NOTE,
                 **({"busy": info["busy"]} if info.get("busy") else {}),
                 **({"tool_mode": self.tool_mode} if self.tool_mode else {})}

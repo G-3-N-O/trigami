@@ -4,7 +4,7 @@ The assistant can read the web in two ways. For a simple lookup it uses its **we
 
 ## Reading the web without a browser
 
-Search uses DuckDuckGo. By default the assistant reads public pages only, with GET requests, a size cap and a time limit. It asks before it reaches your own computer or home network (your router, other computers at home). The browser refuses those addresses too.
+Search uses DuckDuckGo. When DuckDuckGo asks for a human check or gives an error instead of results, the same search goes to Keenable, a search service that lets programs search without an account. Each service sees your search words and your internet address; Keenable says it keeps a record of searches. By default the assistant reads public pages only, with GET requests, a size cap and a time limit. It asks before it reaches your own computer or home network (your router, other computers at home). The browser refuses those addresses too.
 
 Change these under **Settings > Safety > Web**:
 

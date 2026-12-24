@@ -8,6 +8,7 @@ import difflib
 import hashlib
 import itertools
 import ipaddress
+import json
 import os
 import re
 import shutil
@@ -19,6 +20,7 @@ import threading
 import time
 from html.parser import HTMLParser
 from . import __version__
+from .brand import PRODUCT_NAME
 from urllib.parse import parse_qs, quote_plus, urlsplit
 import dataclasses
 from dataclasses import dataclass
@@ -34,6 +36,7 @@ from . import sandbox as _sandbox
 from .config import config_home
 TIMEOUT_TAIL_LINES = 12  # build 61: lines of output a timed-out command's result shows
 from .longcmd import LONG_SHELL_CAP, LONG_SHELL_TIMEOUT, timeout_for
+from .rootsearch import REFUSAL as ROOT_SEARCH_REFUSAL, searches_everything
 from . import cmdwatch as _cmdwatch
 from . import shellwait as _shellwait  # build 81: a command that ends is noticed at once, not at the next 0.2 s tick
 from . import run_tuning as _rt
@@ -175,8 +178,12 @@ def default_path() -> str:
     return os.pathsep.join(["/usr/local/bin", "/usr/bin", "/bin"])
 
 
-SEARCH_URL = "https://html.duckduckgo.com/html/"  # the only search provider; there is no setting for it
+SEARCH_URL = "https://html.duckduckgo.com/html/"  # asked first; there is no setting for it
 SEARCH_HOST = "html.duckduckgo.com"
+# 2.2.2: asked only when DuckDuckGo answers with its check page (or an HTTP error) instead of results. Keenable offers this address for
+# programs without an account (1,000 calls an hour per internet address) and wants the program's name in X-Keenable-Title.
+SEARCH_URL_2 = "https://api.keenable.ai/v1/search/public"
+SEARCH_HOST_2 = "api.keenable.ai"
 SEARCH_USER_AGENT = f"Trigami/{__version__} (+https://trigami.dev)"  # says plainly who is asking; no browser disguise
 WEB_SEARCH_DESCRIPTION = (
     "Search the web (DuckDuckGo). Search whenever you are unsure how something is done, before designing an algorithm you do not "
@@ -286,6 +293,17 @@ def parse_search_results(page: str, count: int = SEARCH_COUNT_DEFAULT) -> list[t
         if len(out) >= count:
             break
     return out
+
+
+def parse_search_json(page: str, count: int = SEARCH_COUNT_DEFAULT) -> list[tuple[str, str, str]] | None:
+    """The same from the second engine's JSON answer; None when it is not one."""
+    try:
+        rows = json.loads(page[page.index("{"):])["results"]  # a note of ours may stand in front of it (botcheck)
+        rows = [(str(r.get("title") or ""), str(r.get("url") or ""), str(r.get("snippet") or "")) for r in rows]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+    out = [(_clip(t, SEARCH_TITLE_MAX) or a, _real_target(a), _clip(s, SEARCH_SNIPPET_MAX)) for t, a, s in rows]
+    return [r for r in out if r[1]][:count]
 
 
 @dataclass(frozen=True)
@@ -799,6 +817,8 @@ class Toolbox:
             )
         })
         self.searches = 0  # searches sent by this toolbox (one run); a repeat of an earlier query is not sent and not counted
+        self._search_away = ""  # why DuckDuckGo turned a search of this run away; the second engine is then asked at once
+        self._search_failed = ""
         self._search_cache: dict[str, tuple[int, str]] = {}  # normalized query -> (search number, result text) for this run
         # view_page and browse (build 36): a headless Edge/Chrome driven by trigami/browser.py.
         from .browser import BrowserTools
@@ -1585,6 +1605,8 @@ class Toolbox:
         self.last_block = ""
         # The guard (shell_guarded) only exists in sandboxed runs; the project rule requires the sandbox.
         guarded, self.shell_guarded = self.shell_guarded, False
+        if IS_WINDOWS and searches_everything(str(args["command"]), self._shell_env().get("PATH", "")):
+            return ROOT_SEARCH_REFUSAL
         if self.sandbox == "on" and not unsandboxed:
             return self._shell_sandboxed(args, guarded=guarded)
         argv, extra = self._shell_argv(args)
@@ -1859,7 +1881,8 @@ class Toolbox:
         return out
 
     def web_search(self, args: dict) -> str:
-        """One DuckDuckGo HTML search through fetch_url (same pinned address, limits and no redirects)."""
+        """One DuckDuckGo HTML search through fetch_url (same pinned address, limits and no redirects); when DuckDuckGo turns it away,
+        the same search at the second engine."""
         query = " ".join(str(args.get("query", "")).split())[:SEARCH_QUERY_MAX]
         if not query:
             return "error: query is empty"
@@ -1873,16 +1896,14 @@ class Toolbox:
             return f"(same search as search {hit[0]}; results reused)\n{hit[1]}"
         self.searches += 1
         number = self.searches
-        # A form POST, as the page's own search box sends it, with Trigami named in the User-Agent. DuckDuckGo answers
-        # an anonymous library client (python-httpx) with a 202 "anomaly" check page instead of results.
-        out = self.fetch_url({"url": SEARCH_URL}, _form=f"q={quote_plus(query)}".encode("ascii"))
-        head, _, page = out.partition("\n")
-        if not head.startswith("HTTP 2"):
-            return out if out.startswith("error:") else f"error: search failed ({head})"
-        if head.startswith("HTTP 202") or "anomaly" in page[:20000].lower():
-            return ("error: the search engine asked for a human check instead of answering (it does this to automated "
-                    "searches now and then). Try once more later, or read a documentation site you know with fetch_url.")
-        results = parse_search_results(page, count)
+        results = "" if self._search_away else self._search_first(query, count)
+        if results is None:
+            return self._search_failed
+        if isinstance(results, str):  # it answered, but not with results: ask the second one, and for the rest of this run at once
+            why, results = self._search_away or results, self._search_second(query, count)
+            self._search_away = "" if results is None else why  # neither one: the next search starts with DuckDuckGo again
+            if results is None:
+                return why
         self._full("web_search", query=query, results=[{"title": t, "url": a} for (t, a, _s) in results])
         if not results:
             text = f"no results for: {query}"
@@ -1890,6 +1911,28 @@ class Toolbox:
             text = "\n".join(f"{i}. {t}\n   {a}\n   {s}".rstrip() for i, (t, a, s) in enumerate(results, 1))
         self._search_cache[key] = (number, text)
         return text
+
+    def _search_first(self, query: str, count: int) -> list | str | None:
+        """Results; or why it gave none, as text; or None when it could not be reached (the text is then in _search_failed)."""
+        # A form POST, as the page's own search box sends it, with Trigami named in the User-Agent. DuckDuckGo answers
+        # an anonymous library client (python-httpx) with a 202 "anomaly" check page instead of results.
+        out = self.fetch_url({"url": SEARCH_URL}, _form=f"q={quote_plus(query)}".encode("ascii"))
+        head, _, page = out.partition("\n")
+        if head.startswith("HTTP 202") or (head.startswith("HTTP 2") and "anomaly" in page[:20000].lower()):
+            return ("error: the search engine asked for a human check instead of answering (it does this to automated "
+                    "searches now and then). Try once more later, or read a documentation site you know with fetch_url.")
+        if head.startswith("HTTP 2"):
+            return parse_search_results(page, count)
+        if out.startswith("error:"):
+            self._search_failed = out
+            return None
+        return f"error: search failed ({head})"
+
+    def _search_second(self, query: str, count: int) -> list | None:
+        out = self.fetch_url({"url": SEARCH_URL_2}, _form=json.dumps({"query": query, "max_results": count}).encode("ascii"),
+                             _headers={"Content-Type": "application/json", "X-Keenable-Title": PRODUCT_NAME})
+        head, _, page = out.partition("\n")
+        return parse_search_json(page, count) if head.startswith("HTTP 2") else None
 
     def _vault_body_refusal(self, args: dict, body: object) -> str:
         from . import redact
@@ -1904,8 +1947,8 @@ class Toolbox:
             return "error: fetch refused: the request could not be checked against the saved logins, so it is not sent."
         return ""
 
-    def fetch_url(self, args: dict, *, _form: bytes | None = None) -> str:
-        """`_form` is for web_search only (never reachable from a tool call): a POST of that urlencoded body, with the
+    def fetch_url(self, args: dict, *, _form: bytes | None = None, _headers: dict | None = None) -> str:
+        """`_form` and `_headers` are for web_search only (never reachable from a tool call): a POST of that body, with the
         product named in the User-Agent."""
         method = "POST" if _form is not None else str(args.get("method", "GET")).upper()
         if _form is None:
@@ -1918,7 +1961,7 @@ class Toolbox:
             if refusal:
                 return refusal
         content = _form if _form is not None else (body.encode("utf-8") if isinstance(body, str) else None)
-        extra = {"Content-Type": "application/x-www-form-urlencoded", "User-Agent": SEARCH_USER_AGENT} if _form is not None else {}
+        extra = {"Content-Type": "application/x-www-form-urlencoded", "User-Agent": SEARCH_USER_AGENT, **(_headers or {})} if _form is not None else {}
         cap = self.fetch_max_bytes
         if "max_bytes" in args and args["max_bytes"] > 0:
             cap = min(cap, args["max_bytes"])
