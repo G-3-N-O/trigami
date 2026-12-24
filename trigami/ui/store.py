@@ -16,7 +16,7 @@ from ..cli import clean, workspace_problem
 from ..fsutil import write_atomic
 from ..config import (
     ConfigError, Settings, check_config_outside_roots, load_settings, project_key, project_policy_path,
-    save_settings,
+    save_settings, toml_text,
 )
 from ..growth import DEFAULT_MODE as GROW_DEFAULT, MODES as GROW_MODES, SETTING_KEY as GROW_KEY, clean_mode as clean_grow_mode
 from ..guard import HardDeny, RootSet, _norm
@@ -28,6 +28,11 @@ GUI_FILE = "gui.json"
 
 UI_DEFAULTS = {"theme": "dark", "text_size": 1.0, "advanced": False, "tour_done": False, "local_previews": False}
 UPDATE_CHECK_KEY = "update_check"  # build 83: "Check for updates", a TOP-LEVEL key of gui.json (not inside "advanced": see the build 79 note in GuiConfig.update)
+LEVELS_KEY = "reasoning_levels"  # build 121: {model name: level}, shown inside "advanced" but kept as a top-level key like GROW_KEY
+MAX_LEVELS = 500
+FRESH_KEY = "fresh_eyes"  # build 121: the second look at finished work with a clean context, a top-level key too
+FRESH_DEFAULT = False  # for a person who never chose (nothing, or not true or false, in gui.json)
+TOP_KEYS = (GROW_KEY, LEVELS_KEY, FRESH_KEY)  # shown inside "advanced", saved beside it
 OLD_DEFAULT_MAX_STEPS = 40  # build 75: the default before 1.15.1
 ADVANCED_DEFAULTS = {"max_steps": 150, "compact_at": None, "confirm_timeout_s": 600.0, "probe_recall": False,
                      "install_scope": "user",  # build 38a: "user" (Just me, default) or "machine" (Everyone on this PC; Windows asks for approval)
@@ -160,15 +165,19 @@ def check_advanced(patch: dict) -> dict:
         elif k == "reasoning_level":
             if v is not None and (not isinstance(v, str) or v not in REASONING_LEVELS):
                 raise ApiError(400, "reasoning_level must be low, medium, high, default, or null")
+        elif k == LEVELS_KEY:
+            if not isinstance(v, dict) or len(v) > MAX_LEVELS or not all(
+                    0 < len(name) <= 100 and (level is None or isinstance(level, str) and level in REASONING_LEVELS) for name, level in v.items()):
+                raise ApiError(400, "reasoning_levels must give each model name low, medium, high, default, or null")
         elif k == "install_scope":
             if not isinstance(v, str) or v not in ("user", "machine"):
                 raise ApiError(400, "install_scope must be user (Just me) or machine (Everyone on this PC)")
         elif k == "probe_recall":
             if not isinstance(v, bool):
                 raise ApiError(400, "probe_recall must be true or false")
-        elif k == "full_logs":
+        elif k in ("full_logs", FRESH_KEY):
             if not isinstance(v, bool):
-                raise ApiError(400, "full_logs must be true or false")
+                raise ApiError(400, f"{k} must be true or false")
         elif k == "job_planner":
             if not isinstance(v, str) or v not in ("local", "signin", "api"):
                 raise ApiError(400, "job_planner must be local, signin or api")
@@ -185,6 +194,12 @@ def check_advanced(patch: dict) -> dict:
             raise ApiError(400, f"unknown key '{clean(k)[:40]}'")
         out[k] = v
     return out
+
+
+def _levels(data: dict) -> dict[str, str]:
+    """The saved level per model, without anything that is not one (the file may be edited by hand)."""
+    saved = data.get(LEVELS_KEY)
+    return {n: v for n, v in saved.items() if isinstance(v, str) and v in REASONING_LEVELS} if isinstance(saved, dict) else {}
 
 
 class GuiConfig:
@@ -214,12 +229,17 @@ class GuiConfig:
     def update(self, key: str, patch: dict) -> dict:
         with self._lock:
             data = self.load(strict=True)
-            if key == "advanced" and GROW_KEY in patch:
+            if key == "advanced" and any(k in patch for k in TOP_KEYS):
                 # Build 79: "Let big jobs grow" is a top-level key of gui.json, not a key inside "advanced": 1.16.1 and older
                 # drop the whole advanced section (max_steps and the rest) when it holds a key they do not know, but they
                 # pass over an unknown top-level key and keep it when they save. The page still saves it with the Advanced form.
                 patch = dict(patch)
-                data[GROW_KEY] = patch.pop(GROW_KEY)
+                for k in (GROW_KEY, FRESH_KEY):
+                    if k in patch:
+                        data[k] = patch.pop(k)
+                if LEVELS_KEY in patch:  # build 121: only the models named are changed; null removes one, so `reasoning_level` counts again
+                    levels = {**_levels(data), **patch.pop(LEVELS_KEY)}
+                    data[LEVELS_KEY] = {n: v for n, v in levels.items() if v is not None}
                 if not patch:
                     self._save(data)
                     return self.advanced()
@@ -263,7 +283,23 @@ class GuiConfig:
             except ApiError:
                 pass
         out[GROW_KEY] = self.grow_mode()
+        data = self.load()
+        out[LEVELS_KEY] = _levels(data)
+        fresh = data.get(FRESH_KEY)
+        out[FRESH_KEY] = fresh if isinstance(fresh, bool) else FRESH_DEFAULT
         return out
+
+    def reasoning_for(self, name: str, adv: dict | None = None) -> str | None:
+        """Build 121: which reasoning level a run on this model uses, asked in this one place: the model's own, else the one level saved for
+        every model before this build (None: nothing chosen, which `reasoning.resolve` reads as Medium). `adv`: the settings, when already read."""
+        adv = self.advanced() if adv is None else adv
+        return adv[LEVELS_KEY].get(name, adv["reasoning_level"])
+
+    def drop_reasoning(self, name: str) -> None:
+        """The model's entry is gone, so its own level goes too."""
+        with self._lock:
+            if name in _levels(self.load()):
+                self.update("advanced", {LEVELS_KEY: {name: None}})
 
     def grow_mode(self) -> str:
         """"Let big jobs grow": "on" (default) or "off". The build 79 values "ceiling" and "none" read as on; anything else, or no key (an older file), reads as the default."""
@@ -293,7 +329,7 @@ class GuiConfig:
 ENTRY_KEYS = (
     "base_url", "protocol", "tool_mode", "model", "api_key_env", "timeout", "max_tokens", "context_window",
     "compact_at", "num_ctx", "probe", "hosted", "engine", "constrain", "pair", "reasoning", "terms_ok",
-    "vision", "device", "pinned", "memory_gb", "load_seconds", "own_hardware",
+    "vision", "device", "pinned", "memory_gb", "load_seconds", "own_hardware", "label",
 )
 
 
@@ -314,6 +350,9 @@ def load_registry_safe(path: Path | None) -> tuple[dict, str]:
         return {}, clean(exc)
 
 
+_toml_text = toml_text  # one writer for both files (see config.toml_text)
+
+
 def _toml_value(v) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -322,8 +361,8 @@ def _toml_value(v) -> str:
     if isinstance(v, float):
         return repr(v)
     if isinstance(v, (list, tuple)):  # an array of text (wake_start)
-        return json.dumps([str(x) for x in v], ensure_ascii=True)
-    return json.dumps(str(v), ensure_ascii=True)
+        return "[" + ", ".join(_toml_text(x) for x in v) + "]"
+    return _toml_text(v)
 
 
 def dump_registry(data: dict, as_json: bool) -> str:
@@ -331,7 +370,7 @@ def dump_registry(data: dict, as_json: bool) -> str:
         return json.dumps(data, indent=2) + "\n"
     lines = ["# Written by the Trigami GUI. The version before each save is kept as a .bak next to it.", ""]
     for name, entry in data["models"].items():
-        lines.append(f"[models.{json.dumps(name, ensure_ascii=True)}]")
+        lines.append(f"[models.{_toml_text(name)}]")
         lines += [f"{k} = {_toml_value(v)}" for k, v in entry.items()]
         lines.append("")
     return "\n".join(lines)
@@ -356,16 +395,19 @@ def write_registry(path: Path, data: dict, *, allow_invalid: bool = False) -> st
     """Validate by loading a temp copy with load_registry, keep the pre-save text as a .bak
     (overwritten on every save), then replace. With allow_invalid (repairing a registry that
     already fails to load) a still-invalid result is written anyway; the return value is then
-    the load error text, else ''."""
+    the load error text, else ''. A file that cannot be read back at all, which would lose every
+    model, is never written."""
     as_json = path.suffix.lower() == ".json"
     text = dump_registry(data, as_json)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.stem}.tmp-{os.getpid()}-{threading.get_ident()}{path.suffix}")
     try:
         tmp.write_text(text, encoding="utf-8")
+        if set(read_raw_registry(tmp)["models"]) != set(data["models"]):
+            raise ApiError(400, "the model list could not be written; nothing was changed")
         problem = ""
         try:
-            load_registry(tmp)
+            load_registry(tmp, strict=True)  # a bad display name is refused here, with a message, though a file that has one still loads
         except RegistryError as exc:
             problem = clean(exc).replace(tmp.name, path.name)
             if not allow_invalid:

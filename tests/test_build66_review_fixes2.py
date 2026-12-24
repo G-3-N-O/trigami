@@ -121,7 +121,8 @@ class TestL2:
         T.bless(home, "model", "basalt", T.model_hash(entry), "1")
         assert T.model_held(home, entry) is False
         app = SimpleNamespace(home=home, model="other", registry_path=lambda: reg, registry=lambda: ({"other": object()}, "", reg),
-                              config=SimpleNamespace(set_value=lambda *a: None, load=lambda: {}, _lock=threading.RLock()), models_arg=str(reg))
+                              config=SimpleNamespace(set_value=lambda *a: None, load=lambda: {}, _lock=threading.RLock(),
+                                                     drop_reasoning=lambda n: None), models_arg=str(reg))
         monkeypatch.setattr(api, "_changed", lambda *a, **k: None)
         assert api.delete_model(app, None, "basalt")[0] == 200
         write_registry(reg, {"models": two})  # the same entry added again

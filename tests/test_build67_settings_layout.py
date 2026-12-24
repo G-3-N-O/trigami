@@ -30,8 +30,8 @@ ALIASES = {"browser": "connections", "extensions": "connections", "notifications
 
 # (old tab, setting key) for every data-setting anchor the old tabs had
 OLD_KEYS = [
-    ("general", "general.theme"), ("general", "general.text_size"), ("general", "general.reasoning"), ("general", "general.startup"),
-    ("general", "general.autostart"),
+    ("general", "general.theme"), ("general", "general.text_size"), ("general", "general.startup"),
+    ("general", "general.autostart"),  # build 121: general.reasoning is gone, the picker by the message box is the only place
     ("safety", "safety.profile"), ("safety", "safety.ask_on_folder_change"), ("safety", "safety.auto_allow"), ("safety", "safety.bot_bypass"),
     ("safety", "safety.braveheart"), ("safety", "safety.browse"), ("safety", "safety.browse_engine"), ("safety", "safety.browse_level"),
     ("safety", "safety.job_checkin_minutes"), ("safety", "safety.job_checkins"), ("safety", "safety.local_network"),

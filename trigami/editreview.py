@@ -10,7 +10,9 @@ import time
 from pathlib import Path
 
 from . import review, testguard
+from .evidence import missing_program
 from .gate import is_test_command, summary_passes, test_counts
+from .samecheck import checks, cleanup_last, covers, reads
 
 # Only replay a direct test invocation, never arbitrary commands containing a test name.
 _PATH = r"(?:[\w.-]+/)*[\w.-]+"
@@ -30,7 +32,7 @@ _RATIO = re.compile(r"(?im)^[ \t]*(?:[\w.-]+[ \t]+)?(\d{1,7})/(\d{1,7})[ \t]+pas
 _ZERO = re.compile(r"(?im)^\s*(?:=+\s*)?(?:no tests (?:ran|found)|collected 0 items|0 tests\b|Ran 0 tests?\b|0 passed\b)")
 _TAP = re.compile(r"(?m)^[ \t]*(?:#|ℹ)[ \t]+(tests|pass|fail)[ \t]+(\d{1,7})\s*$")
 _UNAVAILABLE = re.compile(r"(?im)^(?:error: (?:blocked by|cannot find module .*[/\\]test\.[cm]?js)"
-                          r"|.*(?:is not recognized as the name of a cmdlet|no module named pytest|permission denied)"
+                          r"|.*(?:no module named pytest|permission denied)"
                           r"|public runner failed or timed out|command timed out)")
 _SCRIPT = re.compile(r"(?:^|/)(?:test|tests|check|verify|validate|smoke)\.(?:[cm]?js|py)$", re.I)
 MAX_FILES = 12
@@ -96,24 +98,29 @@ def classify(rec, text):
     elif {"tests", "pass", "fail"} <= tap.keys() and tap["tests"] == tap["pass"] + tap["fail"]:
         summary = (f"{tap['fail']} failed, " if tap["fail"] else "") + f"{tap['pass']} passed"
     zero = bool(_ZERO.search(text) or any(y == 0 for _, y in pairs) or tap.get("tests") == 0)
-    bad = rec["failed"] or (summary and not summary_passes(summary))
+    code = None if cleanup_last(command) else rec["code"]  # build 121: the exit code of a cleanup says nothing about the tests before it
+    red = bool(summary and not summary_passes(summary))
+    bad = red or (rec["failed"] and code is not None)
     error = re.search(r"(?im)^[ \t]*(?:FAIL(?:ED)?(?:\s|:|$)|(?:Assertion|Syntax|Reference|Name|Type)Error\b"
                       r"|Code failed to load\b|[1-9]\d* failed\b|not ok \d+\b)[^\r\n]{0,128}", text)
     diagnostic = _diagnosis(text)
     if error or diagnostic:
         bad = True
-    if _UNAVAILABLE.search(text) and not error:
+    unavailable = bool(_UNAVAILABLE.search(text) or missing_program(command, text))
+    # Build 121: `python -m pytest || python3 -m pytest`: one name is missing, the same tests passed under the other one.
+    ran = bool(summary and rec["code"] == 0 and len({(c.runner, c.folder, c.targets, c.narrow) for c in checks(command)}) == 1)
+    if unavailable and not error and not red and not ran:
         state = "unknown"
     elif zero and not test_counts(summary)[0]:
         state = "zero"
     elif bad:
         state = "failed"
-    elif summary and summary_passes(summary) and rec["code"] in (None, 0):
+    elif summary and summary_passes(summary) and code in (None, 0):
         state = "passed"
     else:
         state = "unknown"
     rec.update(summary=summary, failed=state == "failed", test_state=state)
-    if state == "unknown" and _UNAVAILABLE.search(text):
+    if state == "unknown" and unavailable:
         rec["unavailable"] = True
     if diagnostic:
         rec["diagnostic"] = diagnostic
@@ -121,11 +128,38 @@ def classify(rec, text):
         rec["diagnostic"] = "test runner reported a failure"
 
 
+def _scratch_title(command, root):
+    """Build 121: a plain name for a check the model made for itself in .scratch, so nobody takes it for one of the project's tests."""
+    runs = checks(command, root)
+    if not runs or not all(c.scratch() for c in runs):
+        return ""
+    names = dict.fromkeys(n.replace("\\", "/") for n in re.findall(r"\.scratch[\\/][\w./\\-]{1,80}", command))
+    return "The model's own scratch check" + (f" {', '.join([*names][:3])}" if names else "")
+
+
+def _test_texts(command, root):
+    """Build 121: {path: text} of the test files a failed check used, to see later whether one was deleted or made weaker."""
+    runs = checks(command, root)
+    if not root or not runs:
+        return {}
+    out = {rel: text for rel, text in (testguard.capture(root) or {}).items() if any(reads(run, rel) for run in runs)}
+    for parts in (run.folder + target for run in runs for target in run.targets):  # a script it names, whatever its name or folder
+        try:
+            path = Path(root, *parts)
+            if path.is_file() and path.stat().st_size <= testguard.MAX_TEST_BYTES:
+                out["/".join(parts)] = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+    return out
+
+
 class EditReview:
     def __init__(self, executor):
         self.executor = executor
         self.files = {}
         self.latest = {}
+        self.dropped = {}  # {command: call} of passed checks that made room for newer ones
+        self.failed_texts = {}  # {command: the test files as they were when it first failed}, until it passes
         self.passed_counts = {}
         self.used = set()
         self.checks = self.diagnostics = self.regressions = self.attempts = self.edits = 0
@@ -134,13 +168,18 @@ class EditReview:
         self.elapsed = self.repair_time = 0.0
         self.state = self.detail = self.evidence = ""
         self.cache = {}
-        self.blocked = False
+        self.refused = False
         self.repeated = 0
         self._warned = set()
         self._last_failure = None
         self.artifacts = set()
         self.last_artifact = 0
         self.repair_example = ""
+
+    @property
+    def blocked(self):
+        """A rerun was refused, or a check could not start and no later run of the same check did."""
+        return self.refused or any(rec.get("unavailable") for rec in self.latest.values())
 
     def metrics(self):
         return dict(repeats=self.repeated, checks=self.checks, diagnostics=self.diagnostics, attempts=self.attempts,
@@ -230,25 +269,46 @@ class EditReview:
         self.repeated += 1
         return True
 
-    def observe(self, rec):
+    def observe(self, rec, root=None):
         state = rec.get("test_state")
         if not state:
             return
-        if rec.get("unavailable"):
-            self.blocked = True
         cmd = rec["command"]
-        if cmd not in self.latest and len(self.latest) >= MAX_CHECKS:
-            self.partial = True
-            return
-        total = test_counts(rec["summary"])[1]
-        if state == "passed":
-            if total and total < self.passed_counts.get(cmd, 0):
-                rec["test_state"] = "unknown"
+        total = test_counts(rec["summary"])[1] or 0
+        if state == "passed" and total and total < self.passed_counts.get(cmd, 0):
+            rec["test_state"] = state = "unknown"
         if state in ("failed", "zero") and self.latest.get(cmd, {}).get("test_state") == "passed":
             self.regressions += 1
+        self._settle(rec, state, total, root)
         if total:
             self.passed_counts[cmd] = max(total, self.passed_counts.get(cmd, 0))
+        if state == "passed":
+            self.failed_texts.pop(cmd, None)
+        elif state == "failed" and cmd not in self.failed_texts:
+            self.failed_texts[cmd] = _test_texts(cmd, root)
+        self.latest.pop(cmd, None)
+        self.dropped.pop(cmd, None)
         self.latest[cmd] = rec
+        # The newest results are kept. Only an older pass makes room: a failure or an unverified check never drops out of sight.
+        for old in [c for c, r in self.latest.items() if r["test_state"] == "passed" and c != cmd][:max(0, len(self.latest) - MAX_CHECKS)]:
+            self.dropped[old] = self.latest.pop(old)["call"]
+
+    def _answers(self, command, old, root):
+        """Build 121: `command` runs everything the old one ran (samecheck.py), and the test files that failed there are still there and no weaker."""
+        return (covers(checks(command, root), checks(old, root), root)
+                and not testguard.compare(self.failed_texts.get(old), root)["weakened"])
+
+    def _settle(self, rec, state, total, root):
+        """Build 121: a pass replaces the earlier results of everything it answers, with no fewer tests than they had. A check that could not
+        start is replaced by any later run of it that did, whatever its result."""
+        if rec.get("unavailable"):
+            return
+        for old in [c for c in self.latest if c != rec["command"]]:
+            dead = self.latest[old].get("unavailable")
+            if (dead or (state == "passed" and total >= self.passed_counts.get(old, 0))) and self._answers(rec["command"], old, root):
+                del self.latest[old]
+                self.failed_texts.pop(old, None)
+                rec.setdefault("settled", []).append(old)
 
     def _scan(self, root):
         issue = ("", "")
@@ -315,6 +375,12 @@ class EditReview:
             return f"Requested check reported input {m[1]}, expected {m[2]}, got {m[3]}. Verify against the task."
         return ""
 
+    def _passed_since(self, command, wrote, root):
+        """Everything this command checks passed after the last edit, with no fewer tests than it had."""
+        wanted, least = checks(command, root), self.passed_counts.get(command, 0)
+        return any(r["test_state"] == "passed" and r["call"] > wrote and (test_counts(r["summary"])[1] or 0) >= least
+                   and covers(checks(c, root), wanted, root) for c, r in self.latest.items())
+
     def _check(self, gate, run_shell):
         wrote = max(gate.last_write, gate.last_test_write, self.last_artifact)
         self.state, self.detail = "", ""
@@ -340,28 +406,28 @@ class EditReview:
             if len(named) >= 2:
                 break
         for cmd, rec in todo.items():
-            if rec["call"] > wrote:
-                continue
+            if rec["call"] > wrote or rec.get("unavailable") or (rec["call"] and cmd not in self.latest):
+                continue  # current, never able to start, or settled by a rerun just now
             key = (cmd, wrote)
             if (not run_shell or self.blocked or gate.blocked_tests or key in self.used or self.checks >= MAX_CHECKS
                     or re.search(r"(?i)\b(?:do not|don't|never|cannot|must not|skip)\s+(?:re-?run|run|execute|use the shell)\b", gate.task)
                     or not replayable(cmd)):
                 continue
             self.used.add(key)
-            self.checks += 1
             gate._rerunning = True
             gate.end_reran[" ".join(cmd.split())] = gate.calls
             try:
-                command = gate._whole_suite_command(cmd) if gate.widen_suite and cmd not in requested_checks else cmd
-                if command != cmd and replayable(command):
-                    self.latest.pop(cmd, None)
-                    if self.latest.get(command, {}).get("call", 0) > wrote:
-                        self.checks -= 1
-                        continue
-                    cmd = command
-                res = run_shell(cmd)
-                if getattr(res, "status", "") != "ok":
-                    self.blocked = True
+                wide, runs = gate._whole_suite_command(cmd) if gate.widen_suite and cmd not in requested_checks else cmd, [cmd]
+                if wide != cmd and replayable(wide):
+                    if self._answers(wide, cmd, gate.root):  # build 121: else both run: the wider one may leave these tests out
+                        self.latest.pop(cmd, None)
+                        runs = []
+                    if self.latest.get(wide, {}).get("call", 0) <= wrote:
+                        runs.append(wide)
+                for command in runs:
+                    self.checks += 1
+                    if getattr(run_shell(command), "status", "") != "ok":
+                        self.refused = True
             finally:
                 gate._rerunning = False
         if self.checks != prior_checks:
@@ -369,7 +435,7 @@ class EditReview:
         evidence = []
         for cmd, rec in self.latest.items():
             state = rec["test_state"] if rec["call"] > wrote else "stale"
-            title = cmd[:100] if replayable(cmd) else "project test command"
+            title = _scratch_title(cmd, gate.root) or (cmd[:100] if replayable(cmd) else "project test command")
             shown = rec["summary"][:80] if state == "passed" else state
             evidence.append(f"{title} ({shown})")
             if state == "failed":
@@ -380,12 +446,16 @@ class EditReview:
             elif state != "passed" and not self.state:
                 self.state = "unknown"
                 self.detail = "No tests ran." if state == "zero" else "No confirmed passing result after the last edit."
+        if not self.state and any(call <= wrote and not self._passed_since(c, wrote, gate.root) for c, call in self.dropped.items()):
+            self.state, self.detail = "unknown", "An earlier check was not repeated after the last edit."
         if self.artifacts and not issue and not self.partial:
             evidence.append(f"{len(self.artifacts)} data file(s) parsed")
-        self.evidence = ", ".join(evidence)
+        self.evidence = ", ".join(evidence[-8:])
         if self.diagnostics and not self.evidence:
             self.evidence = "local source diagnostics only"
-        if issue == "unknown" or ((self.blocked or gate.blocked_tests) and self.state != "failed"):
+        refused = (gate.blocked_tests or {}).get("command", "")  # the gate keeps 200 characters: a cut one is not read
+        blocked = self.blocked or (gate.blocked_tests and not (len(refused) < 200 and self._passed_since(refused, wrote, gate.root)))
+        if issue == "unknown" or (blocked and self.state != "failed"):
             self.state, self.detail = "unknown", note if issue == "unknown" else "Test command blocked or unavailable."
         elif issue and self.state != "failed":
             self.state, self.detail = issue, note

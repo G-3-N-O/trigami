@@ -534,7 +534,7 @@ class NotGreenTests(GreenCase):
             self.assertEqual(growth.suites(command), kinds, command)
 
     def test_another_suite_is_still_failing(self):
-        self.play([call("shell", command="python -c \"open('total.py','w')\""), call("shell", command="python -m pytest tests/test_b.py"), test(),
+        self.play([call("shell", command="python -c \"open('total.py','w')\""), call("shell", command="npm test"), test(),
                    *[say("Done.")] * 4], results=[lambda r: (r / "total.py").write_text(APP) and "exit code 0\nok", FAIL, PASS])
         self.assert_today("another test command is not passing")
 

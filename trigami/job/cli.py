@@ -198,7 +198,7 @@ def _pick_model(args, registry: dict, packet, home: Path):
 
 def _run(args, workspace: Path, confirm, trust_env: bool) -> int:
     from ..audit import AuditLog
-    from ..session import effective_settings, open_session
+    from ..session import TerminalConfirm, effective_settings, open_session
     problem = workspace_problem(workspace)
     if problem:
         print(f"error: refusing to use {problem} as the workspace. Pick a dedicated folder.", file=sys.stderr)
@@ -238,11 +238,15 @@ def _run(args, workspace: Path, confirm, trust_env: bool) -> int:
 
     from ..cli import _log
     runlock = RunLock(home)
-    open_fn = with_run_lock(
-        lambda: open_session(entry=entry, registry=registry, reg_path=reg_path, workspace=workspace, home=home,
-                             settings=settings, confirm=confirm, trust_env=trust_env, max_output=args.max_output,
-                             reasoning=None, recall=False),  # build 64: a job's answers may go to a cloud model, so no `recall`
-        runlock, "the Trigami command line (job)")
+
+    def open_run():
+        asking = TerminalConfirm(confirm)
+        session = open_session(entry=entry, registry=registry, reg_path=reg_path, workspace=workspace, home=home,
+                               settings=settings, confirm=asking, trust_env=trust_env, max_output=args.max_output,
+                               reasoning=None, recall=False)  # build 64: a job's answers may go to a cloud model, so no `recall`
+        asking.provider = session.provider
+        return session
+    open_fn = with_run_lock(open_run, runlock, "the Trigami command line (job)")
     runner = SessionRunner(open_fn, trust_env=trust_env, compact_at=entry.compact_at or 80,
                            on_event=None if args.quiet else _log)
     planner = build_planner(registry, entry, home, private=bool(settings.private_mode), cloud_allowed=True,

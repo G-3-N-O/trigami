@@ -39,6 +39,13 @@ Under **Wake the model when asked (optional)** you can enter a **Start command**
 
 The model shows up in your list marked "other computer", with a test result such as "about 42 tokens per second". From a terminal: `trigami pair <ADDRESS>`.
 
+## Switching models, and update both computers
+
+- Picking another shared model in the picker switches to it at once. A model that is in the middle of a job is never unloaded: you get a plain message saying which model is busy, and you can try again when it finishes.
+- A shared computer can offer several model names from one loaded engine, and a model can have a plain display name in the picker. The model's own name stays the key.
+- The tool format is set by itself when you pair, so you no longer choose it.
+- Update **both** computers to the newest Trigami (Settings > About shows your version). An older computer on either side still works, without these new features.
+
 ## What protects you
 
 - The two computers recognize each other by a saved fingerprint of the host's certificate. If the identity ever changes, the agent PC refuses to talk to it and tells you to pair again.

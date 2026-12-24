@@ -12,7 +12,7 @@ from . import continuity, roles
 from . import cancelctl
 from .. import outcomes
 from .base import (FORMAT_ERROR, AssistantTurn, ProviderError, ToolCall, error_text, gist, http_error, is_role_order_error,
-                   make_timings, needs_tool, redact, token_count, transport_message)
+                   make_timings, needs_tool, redact, server_said, token_count, transport_message)
 from ..coding import limited
 from .stream import DeltaFn, StreamCancel, StreamCanceled, StreamFallback, open_stream, run_stream
 
@@ -118,7 +118,9 @@ class _Assembler:
             if self.private or self.think_seen:
                 raw = continuity.safe_error(raw)
             said = gist(redact(error_text(raw), self.key))
-            raise ProviderError("the model server reported an error in the stream" + (f": {said}" if said else ""))
+            err = ProviderError("the model server reported an error in the stream" + (f": {said}" if said else ""))
+            err.said = server_said(raw, self.key)
+            raise err
         if isinstance(obj.get("model"), str):
             self.reported = obj["model"]
         if isinstance(obj.get("usage"), dict):

@@ -14,6 +14,7 @@ from .. import __version__, bhlines, brand, integrity, reasoning
 from ..cli import clean, default_workspace, workspace_problem
 from .store import sandbox_status
 from ..config import BRAVEHEART_PHRASE, ConfigError, Settings, banner_lines, config_home, load_settings, with_braveheart
+from ..registry import display_names
 from ..session import PROTECTED_TOOLS
 from ..tools import Toolbox
 from ..tuning import is_hosted, is_local_host, tuning_details, tuning_line
@@ -506,24 +507,37 @@ class GuiApp:
         return [clean(x) for x in tuning_details(t)] if t else []
 
     # ---- views ---------------------------------------------------------------------------------
-    def model_summary(self, e, fallback: set | None = None) -> dict:
+    def pair_names(self) -> dict:
+        """host id -> the paired computer's name, from this computer's pairings (the share ClientStore; ShareStore is the host side and
+        has no pairings). Empty when nothing is paired."""
+        try:
+            from ..share.store import ClientStore
+            return {k: clean(str(v.get("name") or "")) for k, v in ClientStore(self.home, None).hosts().items() if isinstance(v, dict)}
+        except Exception:
+            return {}
+
+    def model_summary(self, e, fallback: set | None = None, computers: dict | None = None) -> dict:
         out = {"name": e.name, "protocol": e.protocol, "tool_mode": e.tool_mode, "base_url": e.base_url,
                "local": is_local_host(e.base_url) and not is_hosted(e) and not e.pair,
                "remote": bool(e.pair)}
+        if e.pair:
+            out["computer"] = (computers or {}).get(e.pair, "")  # build 121: the tooltip of the picker says where a paired model runs
         if fallback is not None:  # build 69 (item 84)
             fb = e.name in fallback
             out["fallback_only"] = fb
             out["needs_confirm"] = mainmodel.confirm_info(e, fallback, mainmodel.last_test(self, e.name)) is not None
         return out
 
-    def reasoning_view(self, entry) -> dict:
-        """The Reasoning level for the picker: whether the selected model has the option, the saved
-        choice (None means automatic) and the level a run would use now."""
-        choice = self.config.advanced()["reasoning_level"]
+    def reasoning_view(self, entry, adv: dict | None = None) -> dict:
+        """The Reasoning level for the pickers: whether this model has the option, the saved choice (None means automatic), the level a run
+        would use now, whether that is the model's own level, and `general`, the level of models without their own (build 121)."""
+        adv = self.config.advanced() if adv is None else adv
+        choice = self.config.reasoning_for(entry.name, adv) if entry is not None else adv["reasoning_level"]
         ok = entry is not None and reasoning.supported(entry)
         level = reasoning.resolve(entry, choice) if ok else "default"
         return {"supported": ok, "mode": entry.reasoning if ok else "none", "choice": choice, "level": level,
-                "label": reasoning.LABELS[level],
+                "label": reasoning.LABELS[level], "own": entry is not None and entry.name in adv["reasoning_levels"],
+                "general": adv["reasoning_level"] or reasoning.DEFAULT_LEVEL,
                 "text": clean(reasoning.describe(entry.reasoning, level, entry.max_tokens)) if ok else "",
                 "options": [{"value": v, "label": reasoning.LABELS[v]} for v in reasoning.LEVELS]}
 
@@ -534,15 +548,23 @@ class GuiApp:
         fb = mainmodel.fallback_names(self.config, reg)
         nxt = mainmodel.next_run(self, reg)
         shown = {self.model, nxt["name"]}  # the picker never offers a fallback-only model, except the one already in use
+        adv = self.config.advanced()
+        pcs = self.pair_names() if any(e.pair for e in reg.values()) else {}
+        levels = {}  # build 121: the level of every model that has the option (reasoning_view without the parts that are the same for all)
+        for n, e in reg.items():
+            if reasoning.supported(e):
+                view = self.reasoning_view(e, adv)
+                levels[n] = {k: view[k] for k in ("level", "label", "own", "text")}
         with self.lock:
             snap = {
                 "version": __version__, "build": brand.BUILD, "product": brand.PRODUCT_NAME,
                 "running": self.run_id is not None or self.pending_resume, "pending_resume": self.pending_resume, "run": self.run_id,
-                "model": self.model, "models": [self.model_summary(e, fb) for n, e in reg.items() if n not in fb or n in shown],
-                "fallback_models": [self.model_summary(e, fb) for n, e in reg.items() if n in fb and n not in shown],
+                "model": self.model, "models": [self.model_summary(e, fb, pcs) for n, e in reg.items() if n not in fb or n in shown],
+                "fallback_models": [self.model_summary(e, fb, pcs) for n, e in reg.items() if n in fb and n not in shown],
+                "model_labels": display_names(reg),  # build 121: what the screens call the models that have a display name
                 "next_model": nxt, "main_problem": "" if self.model else clean(getattr(self, "main_problem", "")),
                 "main_notice": clean(getattr(self, "main_notice", "")),
-                "reasoning": self.reasoning_view(reg.get(self.model)),
+                "reasoning": self.reasoning_view(reg.get(self.model), adv), "model_reasoning": levels,
                 "workspace": str(self.workspace),
                 "profile": settings.profile if settings else "safe",
                 "braveheart": self.braveheart or bool(settings and settings.braveheart),

@@ -1,7 +1,8 @@
 """The share listener: an HTTPS server that answers questions with the owner's local model.
 
-It speaks four things and nothing else: the pairing routes (404 unless a code is on screen),
-GET /status, GET /v1/models and POST /v1/chat/completions (streaming included). It never runs a
+It speaks these things and nothing else: the pairing routes (404 unless a code is on screen),
+GET /status, GET /v1/models, POST /v1/chat/completions (streaming included), POST /wake (start the
+model ahead of the first request) and POST /hold (a run is in progress: see holds.py). It never runs a
 tool, never reads a file, never opens a shell and never forwards a caller's credentials upstream.
 Every other path is a 404. See ARCHITECTURE 1.24 for why this listener is exempt from
 `ensure_remote_safe`: there are no tools and no confirms behind it, only model calls.
@@ -36,10 +37,13 @@ import httpx
 
 from . import certs
 from ..netcheck import is_loopback
+from ..reasoning import MODES as REASONING_MODES
+from ..registry import TOOL_MODES, clean_label
 from .chatfilter import ChatRefused, sanitize_chat
-from .pairing import PairingError, PairingHost
+from .holds import HOLD_S, MAX_HOLDS, HostHolds, read_hold
+from .pairing import MAX_MODELS, PairingError, PairingHost
 from .store import ShareError, ShareStore, check_bind
-from .wake import Wake, WakeError
+from .wake import Wake, WakeError, one_line
 
 MAX_BODY = 8 * 1024 * 1024
 SMALL_BODY = 4 * 1024  # pairing and every other route that is not a chat
@@ -52,12 +56,20 @@ KEEPALIVE_S = 10.0  # while a stream waits for the engine's first byte, a commen
 UPSTREAM_CONNECT_S = 300.0  # a standby proxy in front of the engine may take minutes to wake it
 UPSTREAM_READ_S = 900.0
 PAIR_PATHS = ("/pair/start", "/pair/finish")
-AUTH_PATHS = {("GET", "/status"), ("GET", "/v1/models"), ("POST", "/v1/chat/completions"), ("POST", "/wake")}
+AUTH_PATHS = {("GET", "/status"), ("GET", "/v1/models"), ("POST", "/v1/chat/completions"), ("POST", "/wake"), ("POST", "/hold")}
 KNOWN_PATHS = {p for _m, p in AUTH_PATHS} | set(PAIR_PATHS)
 OWNER_NOTE = "This computer only answers questions. It never runs the AI's tools."
 
 
 _loopback = is_loopback  # old name, kept for tests and callers
+
+
+def check_model_names(names) -> list[str]:
+    """The names a share answers to: 1 to MAX_MODELS different short texts."""
+    if (not isinstance(names, (list, tuple)) or not 1 <= len(names) <= MAX_MODELS or len(set(map(str, names))) != len(names)
+            or not all(isinstance(n, str) and 0 < len(n) <= 100 and n.isprintable() for n in names)):
+        raise ShareError(f"A share needs 1 to {MAX_MODELS} different model names (text, up to 100 characters).")
+    return list(names)
 
 
 class _Server(ThreadingHTTPServer):
@@ -227,7 +239,8 @@ class _Handler(BaseHTTPRequestHandler):
             if not svc.device_for(self.headers.get("Authorization", "")):
                 return self._json(401, {"error": "unauthorized"})
             return self._json(405, {"error": "method not allowed"})
-        if not svc.device_for(self.headers.get("Authorization", "")):
+        device = svc.device_for(self.headers.get("Authorization", ""))
+        if not device:
             return self._json(401, {"error": "unauthorized"})
         try:
             if path == "/status":
@@ -235,10 +248,44 @@ class _Handler(BaseHTTPRequestHandler):
             if path == "/v1/models":
                 return self._json(200, svc.models())
             if path == "/wake":  # build 61: wake the model ahead of the first request; answers at once
-                return self._json(200, dict(svc.status(), **svc.wake.wake_early()))
+                return self._wake(svc, body)
+            if path == "/hold":
+                return self._hold(svc, device, body)
             return self._chat(svc, body)
         except Exception:
             return self._json(500, {"error": "internal error"})
+
+    @staticmethod
+    def _object(raw: bytes) -> dict | None:
+        """The JSON object in a small body ({} when there is no body), or None."""
+        try:
+            req = json.loads(raw.decode("utf-8")) if raw else {}
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            return None
+        return req if isinstance(req, dict) else None
+
+    def _wake(self, svc: "ShareService", raw: bytes) -> None:
+        """`{"select": true}` (build 121) says the person picked this model; without it a page opened or someone is typing. Nothing else
+        in the request is read: which model and how it starts are the host's own settings."""
+        req = self._object(raw)
+        if req is None:
+            return self._json(400, {"error": "body must be a JSON object"})
+        got = svc.wake.wake_early(select=True) if req.get("select") is True else svc.wake.wake_early()
+        out = svc.status()
+        out.pop("busy", None)  # the answer below is newer
+        return self._json(200, {**out, **got})
+
+    def _hold(self, svc: "ShareService", device: str, raw: bytes) -> None:
+        """Build 121: `{"run": "<id>", "on": true}` while a run on that computer is in progress, false when it ends (see holds.py)."""
+        req = read_hold(self._object(raw))
+        if req is None:
+            return self._json(400, {"error": "send run (letters, digits, dash, underscore) and on (true or false)"})
+        run, on = req
+        if not on:
+            svc.holds.off(device, run)
+        elif not svc.holds.on(device, run):
+            return self._json(429, {"error": f"that computer already has {MAX_HOLDS} runs in progress"})
+        return self._json(200, {"on": on, "expires_s": int(HOLD_S)})
 
     def _refuse(self, status: int, data: bytes) -> None:
         """Answer without reading the body, then drain a bounded amount so the client sees the answer."""
@@ -272,7 +319,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(200, {"device_id": device_id, "token": token, "proof": proof.hex(),
                                     "host_name": svc.label, "model": svc.model_name,
                                     "context_window": svc.context_window, "reasoning": svc.reasoning,
-                                    **({"constrain": "always"} if svc.constrain else {})})
+                                    **({"constrain": "always"} if svc.constrain else {}),
+                                    **({"tool_mode": svc.tool_mode} if svc.tool_mode else {}),
+                                    **({"models": svc.model_list()} if len(svc.model_names) > 1 or svc.model_labels else {})})
         except PairingError as exc:
             return self._json(exc.status, {"error": exc.message})
         except (ValueError, UnicodeDecodeError):
@@ -292,7 +341,10 @@ class _Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             return self._json(400, {"error": "body must be a JSON object"})
         try:
-            body = sanitize_chat(body, svc.model_name)  # an allowlist, and the caller cannot pick another model
+            name = svc.pick_model(body.get("model"))
+            body = sanitize_chat(body, name)  # an allowlist, and the caller cannot pick another engine
+            if svc.on_chat is not None:
+                body = svc.on_chat(body, name)
         except ChatRefused as exc:
             return self._json(400, {"error": str(exc)})
         stream = body.get("stream") is True
@@ -321,6 +373,8 @@ class _Handler(BaseHTTPRequestHandler):
 
             try:
                 if stream and not svc.wake.probe():
+                    if busy := svc.busy():
+                        raise WakeError(busy)  # before the 200 below, so the caller sees a plain refusal
                     head()  # answer 200 now and keep the line warm while the engine starts
                     svc.wake.begin(keepalive)
                 else:
@@ -471,12 +525,19 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class ShareService:
-    """Everything the listener needs. Build it, `start()` it, `stop()` it."""
+    """Everything the listener needs. Build it, `start()` it, `stop()` it.
 
-    def __init__(self, store: ShareStore, *, upstream_base: str, model_name: str, upstream_key: str = "",
+    `models` (build 121): the names this one engine answers to, the first being the default. A request is matched against this list
+    and nothing else: `on_chat(body, name)` gets the cleaned request and one of THESE names (never the caller's own text), may add what
+    the engine needs for that name (an add-on switched on or off) and returns the body to send. `model_labels` ({name: label}) are
+    what the other computers show. Without `models` there is one name, `model_name`."""
+
+    def __init__(self, store: ShareStore, *, upstream_base: str, model_name: str = "", upstream_key: str = "",
+                 models: list[str] | None = None, model_labels: dict[str, str] | None = None, on_chat=None,
                  binds: list[str], port: int, label: str, wake_start: list[str] | None = None,
                  wake_stop: list[str] | None = None, idle_s: float | None = 600.0, wake: Wake | None = None,
-                 context_window: int | None = None, reasoning: str = "none", constrain: bool = False, max_body: int = MAX_BODY, max_concurrent: int = MAX_CONCURRENT,
+                 context_window: int | None = None, reasoning: str = "none", constrain: bool = False, tool_mode: str = "",
+                 max_body: int = MAX_BODY, max_concurrent: int = MAX_CONCURRENT,
                  max_connections: int = MAX_CONNECTIONS, request_deadline_s: float = REQUEST_DEADLINE_S,
                  keepalive_s: float = KEEPALIVE_S, upstream_connect_s: float = UPSTREAM_CONNECT_S,
                  clock=time.monotonic):
@@ -484,10 +545,16 @@ class ShareService:
         if not _loopback(host):
             raise ShareError("Only a model running on this computer can be shared (its address must be local).")
         self.store = store
-        self.model_name, self.label = model_name, label
+        if models is None and not model_name:
+            raise ShareError("Say which model to share.")
+        self.model_names = [model_name] if models is None else check_model_names(models)
+        self.model_labels = {n: t for n, t in ((n, clean_label((model_labels or {}).get(n))) for n in self.model_names) if t}
+        self.model_name, self.label = self.model_names[0], label
+        self.on_chat = on_chat
         self.context_window = context_window
-        self.reasoning = reasoning if reasoning in ("none", "budget_tokens", "effort") else "none"
+        self.reasoning = reasoning if reasoning in REASONING_MODES else "none"
         self.constrain = constrain is True  # advertised at pairing: the engine takes a JSON schema for tool calls
+        self.tool_mode = tool_mode if tool_mode in TOOL_MODES else ""  # advertised: how this model writes tool calls ("" says nothing)
         self.max_body = max_body
         self.max_connections = max_connections
         self.request_deadline_s = request_deadline_s
@@ -506,7 +573,9 @@ class ShareService:
         self.wake = wake or Wake(self._probe, wake_start, wake_stop, idle_s=idle_s)
         if getattr(self.wake, "ready_check", 1) is None:  # build 61: "ready" for an early wake means a real completion worked
             from .wake import tiny_completion_check
-            self.wake.ready_check = tiny_completion_check(self.upstream_url, model_name, self.up_headers)
+            self.wake.ready_check = tiny_completion_check(self.upstream_url, self.model_name, self.up_headers)
+        self.holds = HostHolds(lambda: self.wake.hold(), clock)  # runs in progress on the paired computers
+        self._stopped = threading.Event()
         self.slots = threading.BoundedSemaphore(max_concurrent)
         cert_pem = store.ensure_cert(label, self.binds)
         self.fingerprint = certs.fingerprint_pem(cert_pem)
@@ -534,12 +603,29 @@ class ShareService:
             return None
         return self.store.check_token(token.strip())
 
+    def pick_model(self, asked: object) -> str:
+        """The name from this host's own list that a request means: the one it asked for, else the default."""
+        return next((n for n in self.model_names if n == asked), self.model_name)
+
+    def model_list(self) -> list[dict]:
+        return [{"name": n, **({"label": self.model_labels[n]} if n in self.model_labels else {})} for n in self.model_names]
+
+    def busy(self) -> str:
+        """Why the model cannot be loaded now ("Nano is in the middle of a job..."), in the words of the host's `Wake`, or ""."""
+        ask = getattr(self.wake, "busy_text", None)
+        return one_line(ask()) if callable(ask) else ""
+
     def status(self) -> dict:
-        return {"name": self.label, "model": self.model_name, "state": self.wake.state(), "eta_s": self.wake.info()["eta_s"],
-                "context_window": self.context_window, "reasoning": self.reasoning, "note": OWNER_NOTE}
+        info = self.wake.info()
+        return {"name": self.label, "model": self.model_name, "models": self.model_list(),
+                "state": self.wake.state(), "eta_s": info["eta_s"],
+                "context_window": self.context_window, "reasoning": self.reasoning, "note": OWNER_NOTE,
+                **({"busy": info["busy"]} if info.get("busy") else {}),
+                **({"tool_mode": self.tool_mode} if self.tool_mode else {})}
 
     def models(self) -> dict:
-        return {"object": "list", "data": [{"id": self.model_name, "object": "model", "owned_by": self.label}]}
+        return {"object": "list", "data": [{"id": m["name"], "object": "model", "owned_by": self.label,
+                                            **({"label": m["label"]} if "label" in m else {})} for m in self.model_list()]}
 
     # ---- lifecycle ------------------------------------------------------------------------------------------
     def start(self) -> list[tuple[str, int]]:
@@ -555,9 +641,15 @@ class ShareService:
             threading.Thread(target=srv.serve_forever, args=(0.1,), daemon=True, name="share-listener").start()
             self._running.append(srv)
         self.wake.start_timer()
+        threading.Thread(target=self._watch_holds, daemon=True, name="share-holds").start()
         return [(s.server_address[0], s.server_address[1]) for s in self._servers]
 
+    def _watch_holds(self) -> None:
+        while not self._stopped.wait(1.0):
+            self.holds.sweep()
+
     def stop(self) -> None:
+        self._stopped.set()
         for srv in self._servers:
             if srv in self._running:
                 try:
@@ -566,6 +658,7 @@ class ShareService:
                     pass
             srv.server_close()
         self._servers, self._running = [], []
+        self.holds.sweep(everything=True)
         self.wake.close()
         self.upstream.close()
         self._probe_client.close()

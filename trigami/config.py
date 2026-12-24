@@ -390,12 +390,21 @@ def remote_host_modes(home: Path) -> tuple[tuple[str, str], ...]:
         return ()
 
 
+def toml_text(v) -> str:
+    """Text in quotes, in plain ASCII. Not `json.dumps(ensure_ascii=True)`: it writes a character above U+FFFF (an emoji) as two halves,
+    and TOML refuses the whole file for it. Such a character is written as `\\UXXXXXXXX`."""
+    def esc(m) -> str:
+        n = ord(m[0])
+        return f"\\u{n:04x}" if n < 0x10000 else f"\\U{n:08x}"
+    return re.sub(r"[^ -~]", esc, json.dumps(str(v), ensure_ascii=False))
+
+
 def _toml_value(v) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
         return str(v)
-    return json.dumps(str(v), ensure_ascii=True)
+    return toml_text(v)
 
 
 def dump_toml(settings: Settings) -> str:

@@ -569,6 +569,10 @@ class TerminalSwitchModelTests(unittest.TestCase):
             self.backend = self
             self.refreshed = 0
             self.yes = True
+            self.running, self.workers = False, []
+
+        def run_worker(self, work, **kw):  # build 121: the switched model starts to load on a worker thread
+            self.workers.append((work, kw))
 
         def api(self, method, path, body):
             self.calls.append(body)

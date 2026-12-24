@@ -43,13 +43,12 @@ class FinishCheckSettingsSourceTests(unittest.TestCase):
 
     def test_the_help_block_has_the_new_switches(self):
         app = (ROOT / "trigami" / "ui" / "static" / "app.js").read_text(encoding="utf-8")
-        for needle in ('switchRow("Finish check"', 'switchRow("Second look by another model"', "finish_check: fin.control.checked",
-                       "second_look_full: fullLook.control.checked", "finish_check_steps",
-                       "Most extra steps for the finish check",
-                       "Before saying done, Trigami lists what you asked for and checks each item against tests or output from the run; anything without proof is listed as not verified.",
+        for needle in ('selectField("Check finished work"', 'switchRow("Second look by another model"', "finish_check: v.finish_check",
+                       "second_look_full: fullLook.control.checked",
+                       "Standard checks each thing you asked for against test results.",
                        "Sends your request, the requirement list and the changed files to the fallback model for one more look. Off in Private mode."):
             self.assertIn(needle, app)
-        self.assertIn("cfg.finish_check !== false", app)       # on unless the server says off
+        self.assertNotIn("finish_check_steps", app)            # build 121: a saved number still counts, but no screen shows it
         self.assertIn("cfg.second_look_full === true && setUp", app)   # off unless on, and never without a fallback
         self.assertIn("fullLook.control.disabled = true", app)
 

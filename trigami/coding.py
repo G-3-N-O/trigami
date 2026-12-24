@@ -131,6 +131,12 @@ class Recovery:
         self.used = self.pending = self.format_retry = True
         self.format_tries += 1
 
+    def begin_help(self):
+        """Build 121: a help step follows a reply that could not be used. As after a server-rejected one: a finished edit is not made twice."""
+        self.used = self.pending = self.format_retry = True
+        self.blocked = self.replaced_write = False
+        self.missing.clear()
+
     def begin(self, turn):
         self.used = self.pending = True
         for call in turn.tool_calls:

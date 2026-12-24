@@ -7,6 +7,8 @@ import json
 import socket
 
 from trigami.share import client
+from trigami.share.pairing import client_pair
+from trigami.ui.share_api import share_host
 
 from .share_harness import CHAT, MODELS, FakeSecrets
 from .ui_harness import GuiCase
@@ -103,6 +105,20 @@ class ShareUiTests(GuiCase):
         self.assertEqual(self.secrets.data, {})
         self.assertEqual(client.client_store(self.home).hosts(), {})
         self.assertEqual(self.c.delete("/api/share/devices/nope")[0], 404)
+
+    def test_the_holds_of_a_removed_computer_end_and_those_of_the_others_stay(self):
+        self.start_share()  # build 121
+        svc = share_host(self.inst.app).service
+        gone, stays, off = (client_pair("127.0.0.1", self.port, svc.pairing.show_code(), n).device_id for n in ("GONE", "STAYS", "OFF"))
+        for device, run in ((gone, "r1"), (gone, "r2"), (stays, "r1")):
+            self.assertTrue(svc.holds.on(device, run))
+        self.assertEqual(svc.wake.held, 3)
+        self.assertEqual(self.c.delete("/api/share/devices/" + gone)[0], 200)
+        self.assertEqual(svc.wake.held, 1)
+        self.assertEqual(self.c.delete("/api/share/devices/nope")[0], 404)
+        self.assertEqual(svc.wake.held, 1)
+        self.assertEqual(self.c.post("/api/share/stop")[0], 200)
+        self.assertEqual(self.c.delete("/api/share/devices/" + off)[0], 200)  # also while the share is off
 
     def test_editing_a_paired_entry_keeps_its_pair_key(self):
         b = self.start_share()

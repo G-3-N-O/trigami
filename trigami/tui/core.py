@@ -69,7 +69,7 @@ COMMANDS: tuple[Command, ...] = (
     Command("private", "/private on|off", "Private mode: a fallback hand-off sends only a short scrubbed question, after you approve the exact text"),
     Command("sandbox", "/sandbox on|off|network block|allow|setup|remove", "Turn the OS sandbox on or off; network block or allow sets whether sandboxed commands get a network (setup/remove: the Windows block, asks for administrator approval once)"),
     Command("model", "/model [name]", "Show the models, or switch to one"),
-    Command("reasoning", "/reasoning [level]", "Show or set the reasoning level: low, medium, high or default"),
+    Command("reasoning", "/reasoning [level]", "Show or set this model's reasoning level: low, medium, high or default"),
     Command("advanced", "/advanced", "Show or hide the activity panel and details"),
     Command("sessions", "/sessions", "List saved conversations"),
     Command("resume", "/resume N", "Continue saved conversation N"),

@@ -304,7 +304,7 @@ class ScoreJob:
             session = open_session(entry=entry, registry=reg, reg_path=reg_path, workspace=sandbox, home=app.home,
                                    settings=sandbox_settings(sandbox), confirm=sandbox_confirm(sandbox), trust_env=app.trust_env,
                                    braveheart=False, tools_off=("shell", "fetch_url", "edit_file"), mcp=NullMcp(),
-                                   reasoning=app.config.advanced()["reasoning_level"], fallback=False,
+                                   reasoning=app.config.reasoning_for(entry.name), fallback=False,
                                    project_state=False)
             self.state, self.step = "running", "Checking the model"
             tuning = tune_session(session, trust_env=app.trust_env)

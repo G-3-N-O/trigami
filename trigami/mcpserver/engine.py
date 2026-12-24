@@ -548,7 +548,7 @@ class WorkerEngine:
                 raise WorkerError("unsafe_settings", "Braveheart is on in the owner's Trigami settings, so worker tasks are "
                                                      "refused. The owner can allow it for workers in the worker settings.")
             session = open_session(entry=entry, registry=reg, reg_path=reg_path, workspace=ws, home=self.home, settings=eff,
-                                   confirm=confirm, trust_env=self.trust_env, braveheart=False, reasoning=self._adv_reasoning(),
+                                   confirm=confirm, trust_env=self.trust_env, braveheart=False, reasoning=self._adv_reasoning(entry.name),
                                    recall=False)  # build 64: the answer goes back to a calling agent, which may be a cloud model
         except (ConfigError, ValueError, OSError) as exc:
             print(f"trigami worker: settings problem: {clean(exc)[:300]}", file=sys.stderr)
@@ -718,7 +718,7 @@ class WorkerEngine:
             session = open_session(
                 entry=entry, registry=reg, reg_path=reg_path, workspace=ws, home=self.home, settings=eff,
                 confirm=confirm, trust_env=self.trust_env, braveheart=False,  # the app's switch is per window
-                reasoning=self._adv_reasoning(), recall=False,  # build 64: the answer goes back to a calling agent (maybe a cloud model)
+                reasoning=self._adv_reasoning(entry.name), recall=False,  # build 64: the answer goes back to a calling agent (maybe a cloud model)
             )
         except (ConfigError, ValueError, OSError) as exc:
             print(f"trigami worker: settings problem: {clean(exc)[:300]}", file=sys.stderr)
@@ -765,9 +765,9 @@ class WorkerEngine:
         session.toolbox.specs["browse"] = ToolSpec(spec.name, spec.description, spec.parameters, ext_browse)
         return remote
 
-    def _adv_reasoning(self):
+    def _adv_reasoning(self, name: str):
         from ..ui.store import GuiConfig
-        return GuiConfig(self.home).advanced()["reasoning_level"]
+        return GuiConfig(self.home).reasoning_for(name)
 
     def _make_confirm(self, job: Job, mode: str):
         def confirm(tool: str, args: dict, reason: str) -> bool:

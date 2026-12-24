@@ -8,7 +8,8 @@ Models, **Find a model** (or "Find a model for this PC" on the empty chat) reads
 
 ## What each field means
 
-- **Name**: a short label you pick.
+- **Name**: a short name you pick. It cannot be changed later.
+- **Name shown on the screens**: what Trigami calls the model, up to 60 characters, for example `Glimmer`. Leave it empty to show the name. You can change it any time: pins, settings and saved chats go by the name underneath. A model shared from another computer brings its own when you pair.
 - **Kind of server** (the protocol): how to talk to it.
   - `openai` for most local servers (llama.cpp, LM Studio, vLLM) and for OpenAI itself.
   - `anthropic` for Claude.
@@ -17,7 +18,7 @@ Models, **Find a model** (or "Find a model for this PC" on the empty chat) reads
 - **Name of the variable that holds your key**: the name of an environment variable that holds your key, for example `ANTHROPIC_API_KEY`. Type the name only. Never paste the key into the app.
 - **How it uses tools** (tool mode): how the model asks to use tools. `text` works with almost any model and is the safe default. `native` is for models that handle tool calling well. `auto` uses a saved test result.
 - **Tidy tool output** (constrain, under Advanced): `always` asks the model server to hold every reply to the tool-call format, so a reply can never come out malformed. Set it for servers that enforce a JSON schema (Basalt, llama.cpp, vLLM, LM Studio, Ollama); a model shared from another computer gets it when that computer's model has it. `auto` uses it after a bad reply on engines Trigami recognizes, `off` never. If the server refuses the format, Trigami goes on without it.
-- **Reasoning option** (under Advanced): for models that think before they answer. `budget_tokens` sends a thinking limit in tokens (what Basalt reads), `effort` sends low, medium or high, `none` sends nothing. When it is set, the Reasoning level picker (Settings > General, and next to the model picker in Chat) controls how long the model may think: Low is quick, High is slower and more careful. The tuning details show the level in use.
+- **Reasoning option** (under Advanced): for models that think before they answer. `budget_tokens` sends a thinking limit in tokens (what Basalt reads), `effort` sends low, medium or high, `both` sends the two together, `none` sends nothing. When it is set, the reasoning level controls how long the model may think: Low is quick, High is slower and more careful. Set it with the picker next to the model picker in Chat; every model keeps its own. The tuning details show the level in use.
 - **Model name on the server**: the name the server knows the model by, for example `qwen3:8b`.
 - **Context window**: how much text the model can hold, in tokens. With it set, long runs are trimmed automatically.
 
@@ -54,7 +55,7 @@ Keys are never put in the model's shell environment or any tool's input, and a c
 
 ## Switching models
 
-Use the model list next to the Send button, the Use button on the Models screen, or press Ctrl+K and type the model name. The change applies to the next run. Nothing is sent to the model when you switch.
+Use the model list next to the Send button, the Use button on the Models screen, or press Ctrl+K and type the model name. The change applies to the next run. A model on this computer loads when you start typing, as before. A model on another computer starts to load when you pick it; if another model there is in the middle of a job, a line by the message box says so, and that job is never interrupted.
 
 ## Tuning
 

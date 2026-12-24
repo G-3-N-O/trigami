@@ -14,8 +14,21 @@ import threading
 import time
 
 
+REFUSED_S = 60.0  # how long the reason a chosen model could not load stays on the page
+
+
 class WakeError(Exception):
     """The engine could not be reached or started. The message is safe to show the paired computer."""
+
+
+def in_a_job(name: str) -> str:
+    """The words for a model that cannot be loaded because another one, `name`, is working."""
+    return f"{name} is in the middle of a job. Try again when it finishes, or use {name}."
+
+
+def one_line(text: object, limit: int = 200) -> str:
+    """`text` as one short line for a page, or "" when it is not text."""
+    return " ".join(text.split())[:limit] if isinstance(text, str) else ""
 
 
 def _spawn(argv: list[str]):
@@ -70,7 +83,8 @@ class Wake:
         self._stopping = False
         self.started_by_us = False
         self._proc = None
-        self.active = 0
+        self.active = 0  # requests in flight
+        self.held = 0  # build 121: runs in progress (hold); like a request, a hold keeps the engine up, whatever it is doing
         self.last_used = clock()
         self.starts = 0  # how many times the start command ran (tests and the status screen)
         self._timer: threading.Thread | None = None
@@ -78,6 +92,9 @@ class Wake:
         self._poke = threading.Event()
         self._early_lock = threading.Lock()
         self._early = False  # build 61: an early wake (a page opened or someone is typing) is in flight
+        self._early_select = self._select_next = False  # build 121: that wake was the person's pick / a pick came in meanwhile
+        self._mine = threading.local()  # .select: this thread is an early wake for the person's pick
+        self._refused: tuple[str, float] | None = None  # why the last pick could not load, and when
         self._wake_began: float | None = None
         self.last_wake_s: float | None = None  # how long the last full load took (the "about N s" on the page)
         # An engine can answer the probe long before its weights are loaded (Basalt: about 1 s after it starts, a full
@@ -96,19 +113,46 @@ class Wake:
         self._poke.set()
 
     # ---- early wake (build 61) ---------------------------------------------------------------------------------
-    def wake_early(self) -> dict:
+    def busy_text(self) -> str:
+        """Build 121, for a host that keeps several models and can load one at a time: why this model cannot be loaded now, in
+        words for the person (`in_a_job("Nano")`), or "" when it can be. Asked only while this model is not up: before a start (which
+        then fails at once with these words) and for the page. A subclass overrides it; it must be quick."""
+        return ""
+
+    @property
+    def selecting(self) -> bool:
+        """True in the thread of an early wake that the person asked for by picking this model. A host with several models may unload
+        an idle one for it; an early wake without it (a page opened, someone typed) should only use free cards."""
+        return bool(getattr(self._mine, "select", False))
+
+    def wake_early(self, select: bool = False) -> dict:
         """Start waking the engine in the background if it is asleep: the same wake the first request triggers, ahead of
         the request. At most one early wake runs at a time. It counts as a short use (begin, then end), so the idle
         timer starts from the moment the engine is up and the engine sleeps on its normal timer when nobody asks for it.
-        Returns `info()`. Never raises."""
+        `select`: the person picked this model (see `selecting`). Returns `info()`. Never raises."""
         if not self.start_argv:
             return self.info()
         with self._early_lock:
+            if self._early and select and not self._early_select:
+                self._select_next = True  # the wake in flight may only use free cards: the pick gets its own turn right after it
+                return self.info()
             if self._early or self.waking or (self._probe() and (self.ready_check is None or self._loaded)):
                 return self.info()
-            self._early = True
-        threading.Thread(target=self._early_run, daemon=True, name="early-wake").start()
+            if select:
+                self._refused = None
+            if self.busy_text():
+                return self.info()
+            self._early, self._early_select = True, select
+        threading.Thread(target=self._early_turn, args=(select,), daemon=True, name="early-wake").start()
         return self.info(waking=True)
+
+    def _early_turn(self, select: bool) -> None:
+        self._mine.select = select
+        self._early_run()
+        with self._early_lock:
+            again, self._select_next = self._select_next, False
+        if again:
+            self.wake_early(select=True)
 
     def _early_run(self) -> None:
         began = self._clock()
@@ -132,6 +176,9 @@ class Wake:
                         self._sleep(self.poll_s)
             finally:
                 self.end()
+        except WakeError as exc:
+            if self.selecting:  # the person picked this model and is looking at the page: it says why nothing happened
+                self._refused = (str(exc), self._clock())
         except Exception:
             pass  # the page asks again when the person types; a real request reports the error itself
         finally:
@@ -140,7 +187,8 @@ class Wake:
                 self._early = False
 
     def info(self, waking: bool = False) -> dict:
-        """State for a page: {state, eta_s}. Reading it never wakes the engine and never counts as use."""
+        """State for a page: {state, eta_s}, and `busy` (words for the person) while the model cannot be loaded. Reading it never
+        wakes the engine and never counts as use."""
         up = self._probe() and (self.ready_check is None or self._loaded)  # answering is not loaded (see ready_check)
         state = "waking" if (waking or self.waking or self._early) else ("ready" if up else "off")
         eta = 0.0
@@ -149,7 +197,13 @@ class Wake:
             began = self._wake_began
             elapsed = (self._clock() - began) if began is not None else 0.0
             eta = max(5.0, typical - elapsed)
-        return {"state": state, "eta_s": round(eta)}
+        out = {"state": state, "eta_s": round(eta)}
+        if state == "off":
+            refused = self._refused
+            text = one_line(self.busy_text()) or (one_line(refused[0]) if refused and self._clock() - refused[1] < REFUSED_S else "")
+            if text:
+                out["busy"] = text
+        return out
 
     # ---- status ----------------------------------------------------------------------------------------------
     def state(self) -> str:
@@ -190,17 +244,23 @@ class Wake:
     def hold(self):
         """Build 62: keep the engine up for as long as a run is active, including the minutes a run waits on the user's
         approval between two model calls (the idle timer only knew about calls in flight). Does not wake anything. Returns
-        a function that lets go; calling it twice is the same as once. The idle clock starts again from that moment."""
+        a function that lets go; calling it twice is the same as once. The idle clock starts again from that moment.
+
+        Build 121: counted in `held`, apart from the requests in `active`, so a host that must clean up after an engine that died
+        can still tell that no request is using it. Neither the idle stop nor `stop_now` takes a loaded engine that is held."""
         with self._state:
-            self.active += 1
+            self.held += 1
             self.last_used = self._clock()
-        done = threading.Event()
+        gone = False
 
         def release() -> None:
-            if done.is_set():
-                return
-            done.set()
-            self.end()
+            nonlocal gone
+            with self._state:
+                if gone:
+                    return
+                gone = True
+                self.held = max(0, self.held - 1)
+                self.last_used = self._clock()
         return release
 
     def _hold(self, keepalive, deadline: float) -> None:
@@ -220,6 +280,9 @@ class Wake:
         try:
             if self._probe():
                 return
+            busy = one_line(self.busy_text())
+            if busy:
+                raise WakeError(busy)  # said at once, not after a wait that cannot succeed
             self.waking = True
             self._loaded = False
             if self._wake_began is None:
@@ -264,8 +327,8 @@ class Wake:
             return False  # it is being woken or stopped right now
         try:
             with self._state:
-                due = (self.idle_s is not None and self.started_by_us and self.active == 0 and not self.waking
-                       and self._clock() - self.last_used >= self.idle_s)
+                due = (self.idle_s is not None and self.started_by_us and self.active == 0 and self.held == 0
+                       and not self.waking and self._clock() - self.last_used >= self.idle_s)
                 if not due:
                     return False
                 self.started_by_us = False
@@ -280,14 +343,18 @@ class Wake:
             self._lock.release()
 
     def stop_now(self) -> bool:
-        """Build 46 (the model broker's swap): stop the engine right now if this module started it and no request is
-        running. True when it is stopped (or was never started by us, so there is nothing of ours to free). The
-        next request wakes it again through `begin`."""
+        """Build 46 (the model broker's swap): stop the engine right now if this module started it and no request and no
+        run (`held`) is using it. True when it is stopped (or was never started by us, so there is nothing of ours to free). The
+        next request wakes it again through `begin`.
+
+        A run holds an engine of ours that is loaded; when there is none (it never started, or it died) its hold keeps nothing here. A
+        model that is loading is not taken from the run it loads for: the one who loads it has the lock, `waking` and a place in `active`."""
         if not self._lock.acquire(timeout=5.0):
             return False
         try:
+            loaded = self.started_by_us and ((self._proc is not None and _alive(self._proc)) or self._probe())
             with self._state:
-                if self.active or self.waking:
+                if self.active or self.waking or (self.held and loaded):
                     return False
                 if not self.started_by_us:
                     return True

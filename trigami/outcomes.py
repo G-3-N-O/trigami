@@ -269,8 +269,10 @@ class Record:
         key = (rec["tool"], hashlib.sha256(rec["command"].encode()).digest())
         if state == "passed":
             self.passed.add(key)
-            if key in self.broken:
-                self.broken.remove(key)
+            # Build 121: the same check under another spelling, or inside a wider run (editreview.py says which ones it settles)
+            fixed = {key, *((rec["tool"], hashlib.sha256(c.encode()).digest()) for c in rec.get("settled", ()))} & self.broken
+            if fixed:
+                self.broken -= fixed
                 r["rechecked"] = r.get("rechecked", 0) + 1
         elif state in ("failed", "zero"):
             self.broken.add(key)

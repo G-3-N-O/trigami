@@ -10,6 +10,7 @@ import re
 import ssl
 import threading
 import time
+import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,9 +20,14 @@ from .. import tokens as tkn
 from ..config import config_home
 from ..providers.base import ProviderError, error_text, gist
 from ..providers.openai_compat import OpenAICompatProvider
+from ..reasoning import MODES as REASONING_MODES
 from . import certs
+from .holds import RunHold
 from .secret_store import default_store
 from .store import ClientStore, ShareError
+from .wake import one_line
+
+ASK_S = 6.0  # a short question to the host (its state, a wake, a hold)
 
 _secrets = None
 _secrets_lock = threading.Lock()
@@ -73,12 +79,40 @@ class PairedProvider(OpenAICompatProvider):
         self.store = client_store()
         self.entry_pair = entry.pair
         self.record = self.store.host(entry.pair)
+        self._client = self._new_client(entry.timeout)
+        self.host_name = str((self.record or {}).get("name") or "the other computer")
+        self._run_hold: RunHold | None = None
+
+    def _new_client(self, timeout: float) -> httpx.Client:
         kwargs = {}
         if self.record is not None:
             kwargs["verify"] = certs.pinned_context(self.record["cert_pem"])
-            kwargs["auth"] = _Bearer(self.store, entry.pair)
-        self._client = httpx.Client(timeout=entry.timeout, trust_env=False, **kwargs)
-        self.host_name = str((self.record or {}).get("name") or "the other computer")
+            kwargs["auth"] = _Bearer(self.store, self.entry_pair)
+        return httpx.Client(timeout=timeout, trust_env=False, **kwargs)
+
+    # ---- a run in progress (build 121, see holds.py) ----------------------------------------------------------
+    def hold_run(self, **timing):
+        """Tell the host that a run on its model is in progress, until the returned function is called. The agent calls this at the
+        start of every run. An older host answers 404 and is used as before."""
+        if self.no_token_error() is not None or self.record is None:
+            return lambda: None
+        client = self._new_client(ASK_S)  # its own: a canceled run closes the one its requests use
+        url, run = _origin(self.entry.base_url) + "/hold", uuid.uuid4().hex
+
+        def send(on: bool) -> bool:
+            try:
+                status = client.post(url, json={"run": run, "on": on}).status_code
+            except httpx.HTTPError:
+                return True  # lost on the way: said again at the next renewal
+            return status == 200 or status == 429 or status >= 500
+        hold = self._run_hold = RunHold(send, client.close, **timing)
+        return hold.release
+
+    def person_waits(self, waiting: bool) -> None:
+        """The run in progress waits for the person's answer (True) or goes on (False). Never blocks and never raises."""
+        hold = self._run_hold
+        if hold is not None:
+            hold.person_waits(waiting)
 
     def no_token_error(self) -> ProviderError | None:
         """A pairing record with no saved token: say so before sending anything (a host may drop a
@@ -153,9 +187,10 @@ def status_text(name: str, state: str) -> str:
     return f"Using {name}'s model"
 
 
-def remote_status(entry, *, wake: bool = False) -> dict:
+def remote_status(entry, *, wake: bool = False, select: bool = False) -> dict:
     """Ask the host how it is. Never wakes the model, unless `wake` is true (build 61: wake it ahead of the first message;
-    the host starts the same wake a chat request would and answers at once)."""
+    the host starts the same wake a chat request would and answers at once). `select` (build 121, with `wake`): the person picked this
+    model, so the host may unload another idle one for it. `busy` in the answer says why the model cannot be loaded now."""
     provider = PairedProvider(entry)
     try:
         if provider.record is None:
@@ -165,9 +200,9 @@ def remote_status(entry, *, wake: bool = False) -> dict:
             return {"ok": False, "text": str(err), "state": "unpaired"}
         try:
             if wake:
-                r = provider._client.post(_origin(entry.base_url) + "/wake", content=b"", timeout=6.0)
+                r = provider._client.post(_origin(entry.base_url) + "/wake", content=b'{"select": true}' if select else b"", timeout=ASK_S)
             else:
-                r = provider._client.get(_origin(entry.base_url) + "/status", timeout=6.0)
+                r = provider._client.get(_origin(entry.base_url) + "/status", timeout=ASK_S)
         except httpx.HTTPError as exc:
             return {"ok": False, "text": str(transport_error(provider.host_name, exc)), "state": "unreachable"}
         if r.status_code in (401, 403):
@@ -178,7 +213,8 @@ def remote_status(entry, *, wake: bool = False) -> dict:
         name = str(data.get("name") or provider.host_name)[:60]
         state = data.get("state") if data.get("state") in ("ready", "waking", "off") else "ready"
         eta = data.get("eta_s")
-        return {"ok": True, "state": state, "name": name, "text": status_text(name, state),
+        busy = one_line(data.get("busy")) if state == "off" else ""
+        return {"ok": True, "state": state, "name": name, "text": busy or status_text(name, state), **({"busy": busy} if busy else {}),
                 "eta_s": int(eta) if isinstance(eta, (int, float)) and not isinstance(eta, bool) and 0 <= eta < 86400 else 0}
     except ValueError:
         return {"ok": False, "text": f"{provider.host_name} gave an answer this program does not understand.",
@@ -229,11 +265,19 @@ def _model_key(host_name: str, model: str) -> str:
     return (cleaned or "remote-model")[:64]
 
 
+def _free_key(key: str, taken) -> str:
+    """`key`, or with the first number that makes it one nobody has."""
+    free, n = key, 2
+    while free in taken:
+        free, n = f"{key[:64 - len(str(n)) - 1]}-{n}", n + 1
+    return free
+
+
 def register_pairing(result, *, host: str, port: int, models_path: Path | None, name: str | None = None,
                      home: Path | None = None) -> str:
-    """Save the pinned certificate and token, and add a registry entry for the shared model.
-    Returns the registry name. Nothing secret is written to the registry."""
-    from ..registry import default_registry_path
+    """Save the pinned certificate and token, and add a registry entry for the shared model (one for each name when the host's
+    engine answers to several). Returns the registry name of the host's default model. Nothing secret is written to the registry."""
+    from ..registry import TOOL_MODES, default_registry_path
     from ..ui.store import ApiError, read_raw_registry, valid_model_name, write_registry
     store = client_store(home)
     host_id = store.new_id(result.host_name)
@@ -248,17 +292,24 @@ def register_pairing(result, *, host: str, port: int, models_path: Path | None, 
              "pair": host_id, "probe": False, "engine": "none", "timeout": 600}
     if result.context_window:
         entry["context_window"] = result.context_window
-    if getattr(result, "reasoning", "none") in ("budget_tokens", "effort"):
+    if getattr(result, "reasoning", "none") in REASONING_MODES[1:]:
         entry["reasoning"] = result.reasoning  # the Reasoning picker then works for this shared model too
     if getattr(result, "constrain", False):
         entry["constrain"] = "always"  # tool calls are then held to the format by the host's engine
+    if getattr(result, "tool_mode", "") in TOOL_MODES:
+        entry["tool_mode"] = result.tool_mode  # the format this model was set up with on its own computer
     path = models_path or default_registry_path()
     try:
         data = read_raw_registry(path)
         if model_name in data["models"]:
             raise ShareError(f"A model named '{model_name}' already exists. Pick another name.")
+        entries = {model_name: entry}
+        for m in getattr(result, "models", None) or []:
+            # Two names of the host can give the same key, and an earlier pairing may have it: the later one gets a number.
+            key = model_name if m["name"] == entry["model"] else _free_key(_model_key(result.host_name, m["name"]), {*data["models"], *entries})
+            entries[key] = {**entry, "model": m["name"], **({"label": m["label"]} if m.get("label") else {})}
         store.save(host_id, record, result.token)
-        data["models"][model_name] = entry
+        data["models"].update(entries)
         write_registry(path, data)
     except ApiError as exc:
         store.forget(host_id)

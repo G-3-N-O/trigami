@@ -21,7 +21,7 @@ from . import context_parts, reasoning, runcard, speed, textmode, tokrate
 from .browser import redact_browse_args
 from .executor import Executor, ToolResult
 from .evidence import shell_exit_code
-from . import firstpass, goldfish, preflight, steer, toolgroups, wisdom
+from . import firstpass, goldfish, preflight, redact, steer, toolgroups, wisdom
 from . import hooks as hookbus  # build 69 (A0): observe-only plug-in hooks; `hooks` is already a local name here
 from .gate import GUI_PROOF_HELP, MAX_CORRECTIVES, asks_for_go_ahead, asks_the_user, is_report_step, is_work_task, OWNER_LINE, owner_note, spec_rules
 from .tidy import scratch_help
@@ -33,8 +33,9 @@ from . import track as track_mod
 from .memory import TINY_WINDOW
 from .greenrun import GreenRun  # 2.1.4: how much checking a finished run gets
 from .finishcheck import FinishCheck  # build 74: each stated requirement is matched to evidence before "done"
+from .fresheyes import FreshEyes  # 2.2.0: one small test by a reader who did not write the work (off by default)
 from .providers import AssistantTurn, ProviderError
-from .providers.base import FORMAT_ERROR, tool_needed
+from .providers.base import ENGINE_DOWN as _ENGINE_DOWN, FORMAT_ERROR, SAID_CHARS, rejected_tool_call, reply_unread, tool_needed
 from .providers.stream import StreamCancel
 from .replyguard import REPLY_CAP_TOKENS, RETRY_CAP_FACTOR, ReplyGuard
 from .track import (
@@ -153,8 +154,6 @@ MODEL_WAIT_MESSAGE = "The model is waking up, usually under two minutes."
 ENGINE_WAIT_TOTAL_S = 900.0
 ENGINE_WAIT_BACKOFF_S = (10.0, 20.0, 40.0, 60.0)
 ENGINE_WAIT_MESSAGE = "waiting for the model engine to come back"
-_ENGINE_DOWN = re.compile(r"(?i)(engine stopped|HTTP 503|could not connect to|did not accept the connection|sent no reply|"
-                          r"connection to .{1,80} dropped|the stream from .{1,80} was interrupted)")
 # The notice is only for a model that has been idle: once a call to the same model answered in this process within
 # this many seconds, a slow call is just a long answer (a front end that does not stream waits for the whole reply).
 MODEL_IDLE_SECONDS = 1800.0
@@ -250,12 +249,13 @@ _SCHEMA_REFUSED = _SchemaRefused()
 
 
 FORMAT_RETRIES = 2  # 2.1.4: tries after a reply the server could not read; the second one uses tool calls written as text
-
-
-def _server_rejected_tool_call(text: str) -> bool:
-    """True when a provider error says the model server failed to read a tool call in the reply."""
-    low = text.lower()
-    return "malformed tool call" in low or "failed to parse tool call" in low
+# Build 121: why a reply could not be used, in plain words (see Agent._reply_help). Fixed words only: they go into a web search and a question.
+REPLY_CUT = "the reply was cut off at the output limit"
+REPLY_RAN_ON = "the reply ran on without an end"
+REPLY_BAD_CALL = "the reply was not a tool call that could be used"
+REPLY_INCOMPLETE = "the reply was incomplete or repeated a finished action"
+REPLY_REJECTED = "the model server could not read the reply"
+REPLY_NO_FORMAT = "the model server gave an error in the other tool format"
 
 
 @dataclass
@@ -344,6 +344,8 @@ class Agent:
         self.memory = memory.strip()
         self.tool_mode = tool_mode
         self._base_mode = tool_mode  # a ladder mode switch lasts one run
+        self.unattended = False  # build 121: nobody is there to answer a question this run asks; front ends set it
+        self._reply_start()
         self.max_steps = max_steps
         self._configured_steps = max_steps  # build 51: max_steps may be raised during a run while the plan moves (see _maybe_extend)
         self.extend_budget = True  # a worker run (the owner's step cap) and a job (the job's own budget) turn this off
@@ -444,6 +446,13 @@ class Agent:
             self.ladder.error_hint = self._help_error  # build 48: the research rung names the error (build 85: the failing check's, when one is open)
             if escalator is not None and hasattr(escalator, "error_hint"):
                 escalator.error_hint = self.ladder.error_hint
+        # Build 121: a second ladder, for replies that cannot be used. A tool format that the model's entry names does not keep it from trying the
+        # other one (pairing writes that entry); only a format a person chose for this run does.
+        self.reply_ladder = None
+        if self.ladder is not None:
+            self.reply_ladder = Ladder(dataclasses.replace(ladder, can_switch_mode=not ladder.format_pinned), self._emit, escalator, replies=True)
+            self.reply_ladder.untrusted_sink = self._wisdom_untrusted
+            self.reply_ladder.error_hint = self._help_error
         # Quant health is per session (this Agent object), not per run. It only observes.
         self.health = health or QuantHealth()
         self.health.set_emit(self._emit)
@@ -504,6 +513,7 @@ class Agent:
         self.helpsteps = HelpSteps(self)
         self._fc = FinishCheck(self)  # build 74: the finish check (reset at the start of every run)
         self._green = GreenRun(self)  # 2.1.4: matches the checking to the job when the tests already passed
+        self._fresh = FreshEyes(self)  # 2.2.0: reads the finished work in place of the model checks when it is switched on
         self._fc_context = ""
         _orig_row = self.helpsteps.row
 
@@ -557,6 +567,10 @@ class Agent:
             self._live_checks = []
             result = self._run(task, context, request=request) if request else self._run(task, context)  # build 95: a plain run calls _run as before
             self._green.report()
+            self._fresh.report()
+            files = self._fresh.note()
+            if files:  # 2.2.0: files that changed while the fresh reader's test ran are named, whatever the end
+                result.final = (result.final or "").rstrip() + "\n\n" + files
             result.final = self._fc_tail(result.final)  # build 74: a run that ended while the check was open still reports it
             result.final = self._unsolved_tail(result.final)  # build 90: pieces set aside after the fallback model's advice are named, whatever the end
             self._finish_card(result)
@@ -806,17 +820,19 @@ class Agent:
             if hasattr(self.provider, "nudge_format"):
                 self.provider.nudge_format = True  # this agent sends the call-format nudge a fallback wrapper asks for
             fresh()  # build 50: a fallback wrapper's per-run limits start over, and an armed hand-off from a past run is dropped
-            restore = getattr(self.provider, "restore_counts", None)
-            if callable(restore) and self.help_counts:  # build 51: ... except that the task's counts carry over a resume
-                restore(*self.help_counts)
-            restore_cards = getattr(self.provider, "restore_card_timeouts", None)
-            if callable(restore_cards) and self.card_timeouts:  # build 76: ... and so do the timed-out hand-over cards
-                restore_cards(self.card_timeouts)
-        if self.ladder:
-            self.ladder.reset()
-            self.ladder.locked = False
-            self.ladder.episode = 1
-            self.ladder.new_run()  # build 48: hint and hand-off limits are per run
+        for lad in (self.ladder, self.reply_ladder):
+            if lad:
+                lad.reset()
+                lad.locked = False
+                lad.episode = 1
+                lad.new_run()  # build 48: hint and hand-off limits are per run (this starts the wrapper's limits over once more)
+        restore = getattr(self.provider, "restore_counts", None)  # build 121: so what a resume carries over comes after both
+        if callable(restore) and self.help_counts:  # build 51: the task's counts carry over a resume
+            restore(*self.help_counts)
+        restore_cards = getattr(self.provider, "restore_card_timeouts", None)
+        if callable(restore_cards) and self.card_timeouts:  # build 76: and so do the timed-out hand-over cards
+            restore_cards(self.card_timeouts)
+        self._reply_start()
         hook_box: list[HookList] = []  # filled just below; the tracker's plan events reach the hooks through it
 
         def emit_plan_aware(kind: str, data: dict) -> None:
@@ -900,6 +916,7 @@ class Agent:
         self.helpsteps.start(self._run_id)  # build 69 (A11): the user's no-progress setting, the help record, the harness search
         self._fc.reset()  # build 74: the finish check starts over (its settings come from helpsteps.tuning, loaded just above)
         self._green.reset()
+        self._fresh.reset()
         self._fc_context = context
         if self.helpsteps.tuning.second_look_full and self.base is None and self.gate is not None:
             try:  # build 74 (A3): the larger second look sends the diff, so the start of the task is captured even when the review pass is off
@@ -1082,6 +1099,7 @@ class Agent:
                 self._sent_schema = True
                 self._emit("constrain", {"step": step, "hidden": True})  # diagnostic only: a front end need not show it
             guard = ReplyGuard(guard_cap)
+            self._reply_ran = False
             think_limit = self._set_thinking_cap(step)
             call_cancel = StreamCancel()  # one per call, so stopping a runaway reply never touches the next call
             self._call_cancel = call_cancel  # published first, so a cancel() that lands now reaches this call
@@ -1154,6 +1172,11 @@ class Agent:
             except ProviderError as exc:
                 if self._down_since is not None and not self._engine_down(exc):
                     self._engine_back()  # build 89 review: the engine answered (with some other error); an old outage start is not reused
+                lost = reply_unread(str(exc))  # build 121: a reply the server could not read is an unusable reply, whatever words it used
+                if lost:  # log only, so the cause can be looked up later
+                    self._audit_event("reply_rejected", step=step, format=self.tool_mode, said=redact.scrub(exc.said or str(exc))[:SAID_CHARS])
+                if self._cancel.is_set() and (lost or self._reply_problem):
+                    return AgentResult(STATUS_CANCELED, "Canceled.", step, messages)
                 if (self._pictures or self._sticky) and _PICTURE_REFUSED.search(str(exc)):
                     # The server would not take the picture: go on with the text description alone.
                     self._pictures = []
@@ -1179,7 +1202,7 @@ class Agent:
                     self._charge = -1
                     self._emit("warning", {"message": "the model server refused the tool-call schema; going on without it"})
                     continue
-                if (self.tool_mode == "native" and tools and self._edits and not self._edits.pending
+                if (self.tool_mode == "native" and tools and self._edits and not self._edits.pending and not self._reply_problem
                         and recovery.coding and not scope.raw and FORMAT_ERROR.search(str(exc))
                         and recovery.format_tries < FORMAT_RETRIES and (recovery.format_retry or not recovery.pending)
                         and self._reply_room(step, retries)):
@@ -1210,22 +1233,33 @@ class Agent:
                         messages.append({"role": "user", "content": nudge})
                     self._emit("retry", {"reason": "The server could not parse the reply. Trying once more."})
                     continue
-                if self.tool_mode == "text" and _server_rejected_tool_call(str(exc)):
+                if self.tool_mode == "text" and rejected_tool_call(str(exc)):
                     # The model server tried to read a tool call in the reply, failed, and dropped the reply.
                     # Count it like a malformed reply and say how to write the call.
                     self._attempt("malformed")
                     self.health.check()
                     retries += 1
-                    if retries > self.max_parse_retries:
-                        msg = f"model produced {retries} malformed tool calls in a row"
-                        self._emit("error", {"message": msg})
-                        return AgentResult("parse_failed", self._with_end_note(msg), step, messages)
+                    if retries > self.max_parse_retries or self._reply_problem:
+                        if self._reply_help(tracker, step, REPLY_REJECTED, SERVER_INTERCEPT_HELP):
+                            continue
+                        return self._parse_stop(step, messages, f"model produced {retries} malformed tool calls in a row")
                     if messages[-1].get("role") == "user":  # keep roles alternating
                         messages[-1] = {**messages[-1], "content": f"{messages[-1]['content']}\n\n{SERVER_INTERCEPT_HELP}"}
                     else:
                         messages.append({"role": "user", "content": SERVER_INTERCEPT_HELP})
                     self._emit("retry", {"reason": str(exc)})
                     continue
+                # Build 121: any answer but a reply while the other tool format is being tried is an unusable reply too (a server may not take that
+                # format at all); an engine that is down is not.
+                trial = bool(self._reply_problem) and self.tool_mode != self._good_mode and not _ENGINE_DOWN.search(str(exc))
+                if lost or trial:
+                    if lost:
+                        self._attempt("malformed", why="native_format")
+                        self.health.check()
+                    if self._reply_help(tracker, step, REPLY_REJECTED if lost else REPLY_NO_FORMAT):
+                        continue
+                    if self._reply_problem:
+                        return self._parse_stop(step, messages, str(exc))
                 self._emit("error", {"message": str(exc)})
                 return AgentResult("provider_error", str(exc), step, messages)
             finally:
@@ -1253,11 +1287,17 @@ class Agent:
             if cut or ((repairing or recovery.pending) and guard.tripped):
                 self._attempt("malformed", why="length_cut" if cut else "runaway")
                 self.health.check()
+                problem = REPLY_CUT if cut else REPLY_RAN_ON
+                hint = self._runaway_nudge(guard) if guard.tripped else self._length_cut_message(turn) if self._cut_call(turn) else ""
                 if repairing:
                     self._edits.pending = False
                     self._edits.repair_time = time.perf_counter() - self._edits.started
+                    if self._reply_help(tracker, step, problem, hint):
+                        continue
                     return self._output_stop(step, messages, "The single repair reply was cut short.")
-                if not self._reserve_replacement(recovery, step, retries):
+                if self._reply_problem or not self._reserve_replacement(recovery, step, retries):
+                    if self._reply_help(tracker, step, problem, hint):
+                        continue
                     return self._output_stop(step, messages, "No replacement reply is available within the remaining budget.")
                 recovery.begin(turn)
                 self._emit("retry", {"reason": "output limit reached, discarded the incomplete reply", "length": True})
@@ -1290,11 +1330,11 @@ class Agent:
                     guard_cap = int(REPLY_CAP_TOKENS * RETRY_CAP_FACTOR)
                     if retries > self.max_parse_retries and not length_extra:
                         length_extra, retries = True, self.max_parse_retries
-                if retries > self.max_parse_retries:
-                    msg = f"model produced {retries} malformed tool calls in a row ({guard.reason})"
-                    self._emit("error", {"message": msg})
-                    return AgentResult("parse_failed", self._with_end_note(msg), step, messages)
                 nudge = self._runaway_nudge(guard)
+                if retries > self.max_parse_retries or self._reply_problem:
+                    if self._reply_help(tracker, step, REPLY_CUT if guard.length_only else REPLY_RAN_ON, nudge):
+                        continue
+                    return self._parse_stop(step, messages, f"model produced {retries} malformed tool calls in a row ({guard.reason})")
                 if messages[-1].get("role") == "user":  # keep roles alternating
                     messages[-1] = {**messages[-1], "content": f"{messages[-1]['content']}\n\n{nudge}"}
                 else:
@@ -1316,6 +1356,8 @@ class Agent:
             hooks.after_model_call(ModelCallCtx(step, self.max_steps, list(messages), prompt_tokens))
             if recovery.pending and not recovery.format_retry and (
                     any(c.parse_error for c in turn.tool_calls) or (recovery.missing and len(turn.tool_calls) > 1)):
+                if self._reply_help(tracker, step, REPLY_INCOMPLETE):
+                    continue
                 return self._output_stop(step, messages, "The replacement contained an incomplete or ambiguous batch.")
             if scope.raw and (turn.tool_calls or not recovery.valid_answer(turn.text or "")):
                 if recovery.pending:
@@ -1331,6 +1373,8 @@ class Agent:
                 recovery.pending = False
                 if (recovery.blocked or (outcome == "bad" and not recovery.format_retry) or (recovery.missing and self._edits)
                         or (outcome == "final" and not recovery.valid_answer(self._final or turn.text or ""))):
+                    if self._reply_help(tracker, step, REPLY_INCOMPLETE):
+                        continue
                     return self._output_stop(step, messages, "The replacement was incomplete, rejected or repeated an earlier action.")
                 recovery.format_retry = False
                 if outcome != "bad":
@@ -1342,10 +1386,13 @@ class Agent:
                 # check and plan requirements. No separate model summary call.
                 self._final = "Applied a targeted repair." if self._edits.edits else "No repair was applied."
                 turn, outcome = AssistantTurn(text=self._final), "final"
+            by_fallback = bool(turn.model) and turn.model == getattr(self.provider, "fallback_name", None)
+            if outcome != "bad" and not self._stop and not self._cancel.is_set() and not by_fallback:  # its replies say nothing about the main model's
+                self._reply_used(tracker, outcome)
             self._constrain_next = outcome == "bad" and self.tool_mode == "text"
             note = getattr(self.provider, "note_outcome", None)  # a fallback wrapper counts bad steps
             nudged = False
-            if note is not None:
+            if note is not None and not (outcome == "bad" and self._reply_problem):  # build 121: the reply help asks the fallback model itself
                 note(outcome)
                 due = getattr(self.provider, "take_format_nudge", None)
                 if due is not None and due():  # build 50: three bad steps: fix the call format (and look the error up) before help
@@ -1463,6 +1510,8 @@ class Agent:
                         return held
                     if held:
                         continue
+                    if self._fresh.check(judged, messages, turn, step, final_text or ""):
+                        continue
                     if self._green.covers():
                         if self._green.check(judged, tracker.plan, messages, turn, step, tools):
                             continue
@@ -1533,11 +1582,12 @@ class Agent:
                 guard_cap, length_extra = REPLY_CAP_TOKENS, False
             if retries > self.max_parse_retries and nudged:
                 retries = self.max_parse_retries  # build 50: the format nudge is one more chance before help or a stop
-            # Build 50: when the next call is the fallback hand-off for these bad steps, the run ends only if that fails too.
-            if retries > self.max_parse_retries and not getattr(self.provider, "stuck_help_pending", lambda: False)():
-                msg = f"model produced {retries} malformed tool calls in a row"
-                self._emit("error", {"message": msg})
-                return AgentResult("parse_failed", self._with_end_note(msg), step, messages)
+            if outcome == "bad" and (retries > self.max_parse_retries or self._reply_problem):
+                if self._reply_help(tracker, step, REPLY_BAD_CALL):
+                    continue
+                # Build 50: when the next call is the fallback hand-off for these bad steps, the run ends only if that fails too.
+                if not getattr(self.provider, "stuck_help_pending", lambda: False)():
+                    return self._parse_stop(step, messages, f"model produced {retries} malformed tool calls in a row")
         if self._cap_final is not None:
             # Build 96: the finish check's fix round was held at its cap and the model never answered again: the run ends with the answer it
             # had before the round (done, not budget), after the same end holds (which cannot hold here: no room, or already held).
@@ -1592,6 +1642,9 @@ class Agent:
         report_line = self._report_before_test_line()
         if report_line:
             final_text = (final_text or "").rstrip() + "\n\n" + report_line
+        fresh = self._fresh.close()  # 2.2.0: the fresh reader's test runs once more, after the last change
+        if fresh:
+            final_text = (final_text or "").rstrip() + "\n\n" + fresh
         block = ""
         try:  # build 74: the finish check's report never costs the run its final text
             if self._fc.state == "idle":
@@ -1786,12 +1839,15 @@ class Agent:
 
     def _sync_rungs(self) -> None:
         """The card's "Got stuck and tried" line: the help steps that did something (also those started by the clock before a model call)."""
-        if self.ladder is not None and self.ladder.fired:
-            used = self.__dict__.setdefault("_rungs_used", [])
-            used.extend(r for r in self.ladder.fired if r not in used and r != "handback")
+        for lad in (self.ladder, self.reply_ladder):
+            if lad is not None and lad.fired:
+                used = self.__dict__.setdefault("_rungs_used", [])
+                used.extend(r for r in lad.fired if r not in used and r != "handback")
 
     def _help_error(self) -> str:
         """The error line the help steps name: the failing check's while the run is stuck in an edit-and-test loop, else the last error seen."""
+        if self._reply_problem:
+            return self._reply_problem  # build 121: the trouble is the reply itself, not the work
         tr = getattr(self, "_tracker", None)
         err = (tr.stuck_error() if tr is not None else "") or getattr(self, "_err_text", "") or ""
         kind = (tr.ended_kind() if tr is not None else "") or track_mod.ended_kind(err)
@@ -2642,7 +2698,7 @@ class Agent:
     def _merged_check_next(self, step: int, final_text) -> bool:
         """2.0.0: the finish check's first look runs on this final, so the goldfish reader and the review pass ride along in its one call
         (`_evidence_extras`) instead of making their own. Also True for the rest of a run whose evidence check already carried the review."""
-        if getattr(self, "_merged_review", False):
+        if getattr(self, "_merged_review", False) or self._fresh.took:  # 2.2.0: or fresh eyes stand in for them
             return True
         fc = self._fc
         try:
@@ -2979,6 +3035,8 @@ class Agent:
         hint = getattr(self.provider, "note_stuck_hint", None)
         if self.ladder is not None and self.ladder.cfg.enabled and self._plan_open:
             hint = None  # build 48: with a plan open the stuck ladder owns the order (web search, hint, one bounded hand-off, stop)
+        if self._reply_problem:
+            hint = None  # build 121: the help for unusable replies is running; it asks the fallback model one question and never hands it a step
         if hint is not None and (self._err_repeat >= 3 or self._since_progress >= 6):
             same_error = self._err_repeat >= 3
             specs = self.executor.toolbox.specs
@@ -3057,9 +3115,87 @@ class Agent:
                     or step + self._charge >= self.max_steps or self._stop or self._cancel.is_set()
                     or (self._fc.state == "round_open" and step + self._charge >= self._fc.round_end))
 
+    # ---- build 121: help for replies that cannot be used ------------------------------------------------------------------------------
+    def _reply_start(self) -> None:
+        """A run starts. `_reply_problem`: why the last reply could not be used, while the help for it runs ("" otherwise). `_good_mode`: the tool
+        format of the last usable reply. `_kept_start`: the fresh history the other format was tried on, used again when going back.
+        `_reply_ran`: a call of the last reply ran, although the reply as a whole could not be used."""
+        self._reply_problem, self._good_mode, self._kept_start, self._reply_ran = "", self.tool_mode, None, False
+        self._fallback_answers_only(False)
+
+    def _fallback_answers_only(self, on: bool) -> None:
+        """While the help for unusable replies runs, the fallback model does no step (FallbackProvider.reply_help)."""
+        tell = getattr(self.provider, "reply_help", None)
+        if callable(tell):
+            tell(on)
+
+    def _reply_help(self, tracker, step: int, problem: str, hint: str = "") -> bool:
+        """A reply could not be used and its own retries are spent: take the next help step (ladder.REPLY_RUNGS) instead of ending the run.
+        True: go on with the next model call. False: the run ends as it would have, and the message says what was tried. The model does the work
+        itself throughout; the fallback model only answers one short question."""
+        lad, recovery = self.reply_ladder, self._recovery
+        opening, self._reply_problem = not self._reply_problem, self._reply_problem and problem
+        if (lad is None or not lad.cfg.enabled or self.ladder.locked or recovery.scope.raw or self._stop or self._cancel.is_set()
+                or self._review_expired() or step + self._charge + 1 >= self.max_steps):  # a help step costs one step, and needs one to answer in
+            return False
+        trial = self.tool_mode != self._good_mode  # no usable reply in this format yet: the following steps go back to the model's own
+        if opening:
+            if lad.used:
+                lad.reset()  # the last help ended with an answer that was sent back; this is a new episode
+            tracker.hold_help(True)
+            self._fallback_answers_only(True)
+        self._reply_problem = lad.problem = lad.reason = problem
+        lad.can_ask = not (self.unattended or self.is_job)
+        out = lad.on_lost_reply(step, tracker.goal, tracker.working_text(), trial)
+        self._sync_rungs()
+        if self._cancel.is_set():
+            return True  # canceled while a search or a question ran: the loop ends the run as canceled
+        if out.kind != "act":
+            return False
+        if trial or out.switch_mode:
+            self._switch, self._switch_why = True, "replies"
+        self._charge += out.charge
+        tracker.honest_end = tracker.honest_end or "ask_user" in out.rungs
+        if self._edits:
+            self._edits.pending = False
+        recovery.begin_help()
+        self._final = None
+        self._constrain_next = self.tool_mode == "text"
+        what = "Nothing in your last reply was used"
+        if self._reply_ran:
+            what = "A part of your last reply ran, so do not send that part again. The rest was not used"
+            self._kept_start = None  # that summary is from before it
+        self._nudges.append(" ".join(x for x in (f"{what}: {problem}.", hint, out.nudge) if x))
+        self.timing.round_for("reply_help")
+        self._emit("retry", {"reason": f"{problem}; next: {ladder_mod.RUNG_WORDS[out.rungs[0]]}"})
+        return True
+
+    def _reply_used(self, tracker, outcome: str) -> None:
+        """A usable reply (a call that ran, or a proper answer): the help for unusable replies is over."""
+        self._good_mode, self._kept_start = self.tool_mode, None
+        if self._reply_problem:
+            self._reply_problem = ""
+            self._fallback_answers_only(False)
+            tracker.hold_help(False)
+            self._err_repeat, self._since_progress = 0, 0  # the unusable replies were not steps without progress
+        if outcome == "ok" and self.reply_ladder is not None and self.reply_ladder.used:
+            if "ask_user" in self.reply_ladder.used:
+                tracker.honest_end = False  # it went on with the work instead of asking
+            self.reply_ladder.reset()
+
+    def _parse_stop(self, step, messages, msg):
+        """The run ends because of replies that could not be used."""
+        if self._reply_problem or self._cancel.is_set():
+            return self._output_stop(step, messages, "")
+        self._emit("error", {"message": msg})
+        return AgentResult("parse_failed", self._with_end_note(msg), step, messages)
+
     def _output_stop(self, step, messages, reason):
-        bad_format = self._recovery and self._recovery.format_retry
-        msg = ("Could not recover the malformed tool reply. " + reason if bad_format else
+        if self._cancel.is_set():
+            return AgentResult(STATUS_CANCELED, "Canceled.", step, messages)
+        bad_format = self._reply_problem or (self._recovery and self._recovery.format_retry)
+        msg = (f"The model's replies could not be used: {self._reply_problem}." if self._reply_problem else
+               "Could not recover the malformed tool reply. " + reason if bad_format else
                "Output limit reached. " + reason + " The truncated reply was discarded.")
         if self._edits and self._edits.detail:
             msg += " Last check — " + self._edits.detail
@@ -3070,7 +3206,7 @@ class Agent:
                 self._edits.detail = ("A tool reply failed after an edit." if bad_format else
                                       "Output was cut short after an edit.")
         self._emit("error", {"message": msg})
-        return AgentResult("parse_failed", msg, step, messages)
+        return AgentResult("parse_failed", self._with_end_note(msg) if self._reply_problem else msg, step, messages)
 
     def _cut_call(self, turn: AssistantTurn) -> bool:
         """True when a reply that ended at the length limit holds a tool call (native, or written as text)."""
@@ -3119,12 +3255,16 @@ class Agent:
         old = self.tool_mode
         self.tool_mode = "text" if old == "native" else "native"
         window = self.track_cfg.context_window or 0
-        first, method = fresh_start(messages, task, make_summarizer(self.provider, max(2000, window * 2), self._summary_usage))
+        if self._kept_start and self.tool_mode == self._good_mode:  # build 121: back from a format that gave no usable reply: nothing new to sum up
+            first, method = self._kept_start
+        else:
+            first, method = fresh_start(messages, task, make_summarizer(self.provider, max(2000, window * 2), self._summary_usage))
+        self._kept_start = (first, method)
         system, tools = self._mode_setup()
         before = len(messages)
         self._continuity.clear()
         messages[:] = [{"role": "system", "content": system}, first]
-        self._constrain_next = False
+        self._constrain_next = bool(self._reply_problem) and self.tool_mode == "text"
         self._prev_request = None  # a new prefix: the cache starts over
         self._anchors.clear()
         self._elide_cut = 0
@@ -3508,6 +3648,7 @@ class Agent:
         held = kind == "held"  # review M1: "Not run yet" is neither a success nor progress
         if held:
             status = "held"
+        self._reply_ran = self._reply_ran or status == "ok"
         if name not in ("plan", "decide", "remember", "forget"):
             self._work_calls += 1
         self._card_note(name, args, status, text)  # build 61 (9f)
@@ -3535,6 +3676,15 @@ class Agent:
     # ---- native ----------------------------------------------------------
     def _native_step(self, turn: AssistantTurn, messages: list[dict], hooks: HookList, step: int) -> str:
         if not turn.tool_calls:
+            if self._reply_problem:  # build 121: that help changes the tool format, so a call may come as text here: a bad reply, never the answer
+                parsed = textmode.parse(turn.text, self.executor.toolbox)
+                if parsed.is_call or parsed.error:
+                    self._attempt("malformed")
+                    self.health.check()
+                    messages.append({"role": "assistant", "content": turn.text})
+                    messages.append({"role": "user", "content": "That reply is a tool call written as text, so it did not run. Send it as a real tool call."})
+                    return "bad"
+                self._final = parsed.final or self._final
             return "final"
         messages.append({
             "role": "assistant",

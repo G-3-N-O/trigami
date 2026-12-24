@@ -204,8 +204,11 @@ def pair_main(argv: list[str], *, ask=input, backend=None) -> int:
         print("error: pairing needs the optional extra. Install it with: pip install \"trigami[share]\"", file=sys.stderr)
         return 2
     print(f"Paired. The other computer ID: {certs.fingerprint_prefix(result.fingerprint)}")
-    print(f"Added model '{name}' to {models_path}. Testing the connection (this may wake the model)...", flush=True)
-    entry = load_registry(models_path)[name]
+    registry = load_registry(models_path)
+    entry = registry[name]
+    added = [name] + [n for n, e in registry.items() if e.pair == entry.pair and n != name]
+    print("Added " + ("models " if len(added) > 1 else "model ") + ", ".join(f"'{n}'" for n in added)
+          + f" to {models_path}. Testing the connection (this may wake the model)...", flush=True)
     out = test_connection(entry)
     print(_plain(out["detail"]))
     return 0 if out["ok"] else 1

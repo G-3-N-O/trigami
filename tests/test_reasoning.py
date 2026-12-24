@@ -14,9 +14,6 @@ from .stub_server import OPENAI_PATH, Sse, StubServer, oa_chunk, oa_text
 from .test_tui import HAVE_TEXTUAL, TuiCase
 from .ui_harness import Client, GuiCase
 
-if HAVE_TEXTUAL:
-    from trigami.tui.app import SettingsScreen
-
 
 def entry(url="http://127.0.0.1:1/v1", **kw):
     return ModelEntry(name="m", base_url=url, model="m", **kw)
@@ -107,7 +104,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(self.load("").reasoning, "none")
 
     def test_modes(self):
-        for mode in ("none", "budget_tokens", "effort"):
+        for mode in ("none", "budget_tokens", "effort", "both"):
             self.assertEqual(self.load(f'reasoning = "{mode}"\n').reasoning, mode)
 
     def test_bad_values(self):
@@ -313,17 +310,6 @@ class TuiReasoningTests(TuiCase):
             await self.send(pilot, "/reasoning low")
             await self.until(pilot, lambda: any("no reasoning option" in t for t in app.chat_texts()))
             self.assertIsNone(self.backend.api("GET", "/api/advanced")["reasoning_level"])
-
-    async def test_settings_select_saves(self):
-        app = self.make_app()
-        async with app.run_test(size=(120, 44)) as pilot:
-            await self.send(pilot, "/settings")
-            await self.until(pilot, lambda: isinstance(app.screen, SettingsScreen) and bool(app.screen.query("#set-reasoning")))  # the screen and its widgets are mounted
-            sel = app.screen.query_one("#set-reasoning")
-            self.assertFalse(sel.disabled)
-            self.assertEqual(sel.value, "medium")
-            sel.value = "low"
-            await self.until(pilot, lambda: self.level() == "low")
 
     async def test_status_bar_names_the_level(self):
         app = self.make_app()

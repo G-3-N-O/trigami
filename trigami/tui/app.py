@@ -450,7 +450,6 @@ class SettingsScreen(ModalScreen):
         b: Backend = self.app.backend
         ui = b.api("GET", "/api/ui")
         adv = b.api("GET", "/api/advanced")
-        snap0 = b.snapshot()
         yield BannerBar(id="banner")
         with Vertical(id="settings-card"):
             yield Static(Text("Settings", style="bold"), id="settings-title")
@@ -461,14 +460,6 @@ class SettingsScreen(ModalScreen):
                                  value=ui["theme"], allow_blank=False, id="set-theme")
                     yield Static(Text("Advanced view (activity panel and details)"), classes="lab")
                     yield Switch(value=bool(ui["advanced"]), id="set-advanced")
-                    yield Static(Text("Reasoning level (how long a thinking model may think)"), classes="lab")
-                    yield Select([(o["label"], o["value"]) for o in snap0["reasoning"]["options"]],
-                                 value=snap0["reasoning"]["level"], allow_blank=False, id="set-reasoning",
-                                 disabled=not snap0["reasoning"]["supported"])
-                    yield Static(Text(("Applies from the next task. " + snap0["reasoning"]["text"]).strip()
-                                      if snap0["reasoning"]["supported"]
-                                      else "The chosen model has no reasoning option (set `reasoning` in its models.toml entry)."),
-                                 id="set-reasoning-note")
                     yield Static(Text("Theme and the advanced view are shared with the app window.", style="dim"))
                 with TabPane("Safety", id="safety"):
                     yield VerticalScroll(Static(Text(""), id="safety-lines"), id="safety-scroll")
@@ -580,10 +571,11 @@ class SettingsScreen(ModalScreen):
             self.query_one("#safety-lines", Static).update(Text(f"Could not read the policy: {exc}"))
         snap = b.snapshot()
         ol = self.query_one("#model-list", OptionList)
+        self.model_labels = snap.get("model_labels") or {}
         for m in snap["models"]:
             mark = "● " if m["name"] == snap["model"] else "  "
             where = "on another computer" if m.get("remote") else f"{m['protocol']}, {m['tool_mode']} tools"
-            ol.add_option(Option(Text(f"{mark}{m['name']}   {where}"), id=m["name"]))
+            ol.add_option(Option(Text(f"{mark}{self.model_labels.get(m['name'], m['name'])}   {where}"), id=m["name"]))
         self.mcp_servers: dict[str, dict] = {}
         self.mcp_pick = ""
         self.mcp_logs: dict[str, str] = {}
@@ -1012,8 +1004,6 @@ class SettingsScreen(ModalScreen):
     def on_select_changed(self, event: Select.Changed) -> None:
         if event.select.id == "set-theme" and isinstance(event.value, str):
             self.app.set_theme_choice(event.value)
-        elif event.select.id == "set-reasoning" and isinstance(event.value, str):
-            self.app.set_reasoning(event.value)
 
     def on_switch_changed(self, event: Switch.Changed) -> None:
         if event.switch.id == "set-advanced":
@@ -1045,15 +1035,18 @@ class SettingsScreen(ModalScreen):
         if event.option_list.id == "model-list" and event.option.id:
             name = str(event.option.id)
             self.dismiss(None)
-            switch_model(self.app, name, "Could not switch the model: ")
+            switch_model(self.app, name, "Could not switch the model: ", self.model_labels.get(name, ""))
 
     def action_close(self) -> None:
         self.dismiss(None)
 
 
-def switch_model(tui, name: str, error_prefix: str = "") -> None:
-    """Make `name` the main model. When the server says it needs a confirm (a sign-in, backup or failed-test model), show its message
-    as a Yes/No question and send the confirm only on Yes; a phone-style remote refusal comes back as a plain note (build 69, item 84)."""
+def switch_model(tui, name: str, error_prefix: str = "", label: str = "") -> None:
+    """Make `name` the main model (`label`: its display name, when it has one). When the server says it needs a confirm (a sign-in,
+    backup or failed-test model), show its message as a Yes/No question and send the confirm only on Yes; a phone-style remote
+    refusal comes back as a plain note (build 69, item 84)."""
+    shown = label or name
+
     def send(confirm: bool) -> None:
         body = {"name": name, "confirm": True} if confirm else {"name": name}
         try:
@@ -1066,12 +1059,25 @@ def switch_model(tui, name: str, error_prefix: str = "") -> None:
                 if yes:
                     send(True)
                 else:
-                    tui.note(f"{name} is not your main model. Nothing changed.", "note")
-            tui.push_screen(YesNoScreen(f"Make {clean(name)} your main model?", clean(str(res.get("message", "")))), after)
+                    tui.note(f"{shown} is not your main model. Nothing changed.", "note")
+            tui.push_screen(YesNoScreen(f"Make {clean(shown)} your main model?", clean(str(res.get("message", "")))), after)
             return
-        tui.note(f"Model for the next task: {name}", "note")
+        tui.note(f"Model for the next task: {shown}", "note")
         tui.refresh_status()
+        if not tui.backend.running:  # build 121: a run in progress keeps its model; the next one is loaded when its message goes out
+            tui.run_worker(partial(start_picked, tui, name), thread=True, exclusive=True, group="model-pick")
     send(False)
+
+
+def start_picked(tui, name: str) -> None:
+    """Build 121, on a worker thread: a model on another computer starts to load when the person picks it; when it cannot (another
+    model there is in the middle of a job) that computer's words are shown."""
+    try:
+        res = tui.backend.api("POST", "/api/model/wake", {"model": name, "select": True})
+    except TuiError:
+        return
+    if isinstance(res, dict) and res.get("busy"):
+        tui.call_from_thread(tui.note, str(res["busy"]), "warn")
 
 
 # ---- network machines (ARCHITECTURE 1.21) ----------------------------------------------------------------------------------
@@ -2042,7 +2048,8 @@ class TrigamiTui(App):
         app = self.backend.app
         snap = self.backend.snapshot()
         t = Text()
-        t.append(snap.get("model") or "no model", style="bold")
+        model = snap.get("model") or "no model"
+        t.append((snap.get("model_labels") or {}).get(model, model), style="bold")
         if snap.get("reasoning", {}).get("supported"):
             t.append(f" ({snap['reasoning']['label']} reasoning)", style=tk["line"])
         t.append("  ·  ", style=tk["line"])
@@ -2422,19 +2429,19 @@ class TrigamiTui(App):
 
     def _cmd_model(self, arg: str) -> None:
         snap = self.backend.snapshot()
-        names = [m["name"] for m in snap["models"]]
+        names, labels = [m["name"] for m in snap["models"]], snap.get("model_labels") or {}
         if not arg:
             remote = {m["name"] for m in snap["models"] if m.get("remote")}
             lines = ["Models (pick one with /model NAME):"] + [
-                f"  {'●' if n == snap['model'] else ' '} {n}" + ("   [on another computer]" if n in remote else "")
+                f"  {'●' if n == snap['model'] else ' '} {labels.get(n, n)}" + ("   [on another computer]" if n in remote else "")
                 for n in names]
             self.note("\n".join(lines), "note")
             return
-        match = arg if arg in names else next((n for n in names if n.lower() == arg.lower()), None)
+        match = arg if arg in names else next((n for n in names if arg.lower() in (n.lower(), labels.get(n, n).lower())), None)
         if match is None:
-            self.note(f"No model called '{clean(arg)}'. Known: {', '.join(names) or 'none'}", "warn")
+            self.note(f"No model called '{clean(arg)}'. Known: {', '.join(labels.get(n, n) for n in names) or 'none'}", "warn")
             return
-        switch_model(self, match)
+        switch_model(self, match, label=labels.get(match, ""))
 
     def _cmd_reasoning(self, arg: str) -> None:
         r = self.backend.snapshot()["reasoning"]
@@ -2444,14 +2451,17 @@ class TrigamiTui(App):
         names = {o["label"].lower(): o["value"] for o in r["options"]}
         names.update({o["value"]: o["value"] for o in r["options"]})
         if not arg:
-            self.note(f"Reasoning level: {r['label']}. {r['text']}\nChange it with /reasoning low, medium, high or default.", "note")
+            self.note(f"Reasoning level: {r['label']}. {r['text']}\n"
+                      "Change it for this model with /reasoning low, medium, high or default.", "note")
             return
-        level = names.get(arg.strip().lower())
-        if level is None:
+        word = arg.strip().lower()
+        if word not in names:
             self.note("Use /reasoning low, medium, high or default.", "warn")
             return
-        self.set_reasoning(level)
-        self.note(f"Reasoning level for the next task: {self.backend.snapshot()['reasoning']['label']}", "note")
+        snap = self.backend.snapshot()
+        self.set_reasoning(names[word], snap["model"])
+        shown = (snap.get("model_labels") or {}).get(snap["model"], snap["model"])
+        self.note(f"Reasoning level of {shown} from the next task: {self.backend.snapshot()['reasoning']['label']}", "note")
 
     def _cmd_usage(self, arg: str) -> None:
         """/usage: the one-line headline; /usage details [day|week|month] [model|project|caller|job]: the numbers."""
@@ -2700,9 +2710,9 @@ class TrigamiTui(App):
             return
         self.advanced = bool(on)
 
-    def set_reasoning(self, level: str) -> None:
+    def set_reasoning(self, level: str, model: str) -> None:
         try:
-            self.backend.api("PUT", "/api/advanced", {"reasoning_level": level})
+            self.backend.api("PUT", "/api/advanced", {"reasoning_levels": {model: level}})
         except TuiError as exc:
             self.note(str(exc), "warn")
             return

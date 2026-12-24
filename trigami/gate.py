@@ -26,7 +26,7 @@ from typing import Callable
 
 from . import outcomes, pagecheck, testguard
 from .evidence import (
-    GATE_SKIP_DIRS, Target, diff_snapshots, failing_test_files, filtered_ok_summary, find_test_summary, names_command, numeric_targets,
+    GATE_SKIP_DIRS, Target, diff_snapshots, failing_test_files, filtered_ok_summary, find_test_summary, missing_program, names_command, numeric_targets,
     passing_test, score_of, shell_exit_code, shell_failed, size_of, snapshot, summary_passes, target_short,
 )
 
@@ -76,10 +76,18 @@ def _build_tool_test(cmd: str) -> bool:
     return False
 
 
+_ASKS_ONLY = re.compile(r"\s--(?:version|help)(?!\S)")
+
+
+def _without_questions(cmd: object) -> str:
+    """Build 121: the command without the parts that only ask a program for its version or its help (`pytest --version`): they run no test."""
+    return "".join(" " if _ASKS_ONLY.search(part) else part for part in re.split(r"([;&|\n])", str(cmd or "")))
+
+
 def is_test_command(cmd: str) -> bool:
     """Build 96: a command that runs a project's tests (a test runner, a test script, npm/yarn/pnpm test, a gradle or maven test task).
     One rule for the judge and for the result card. Import and smoke checks (`real_check`) are not tests."""
-    cmd = str(cmd or "")
+    cmd = _without_questions(cmd)
     return bool(_TEST_RUNNER.search(cmd) or _TEST_SCRIPT.search(cmd) or _PKG_TEST.search(cmd) or _build_tool_test(cmd))
 
 
@@ -744,7 +752,8 @@ class Gate:
         if name not in SHELL_TOOLS or status not in ("denied", "declined"):
             return
         command = str(args.get("command", "")) if isinstance(args, dict) else ""
-        if _TEST_RUNNER.search(command) or _TEST_SCRIPT.search(command):
+        runs = _without_questions(command)
+        if _TEST_RUNNER.search(runs) or _TEST_SCRIPT.search(runs):
             self.blocked_tests = {"call": self.calls, "command": command[:200], "why": str(text or "")[:200]}
 
     def _test_run_seen(self) -> bool:
@@ -785,7 +794,8 @@ class Gate:
            is "test_changes" (still done, with the files named)."""
         report = testguard.compare(self.tests_before, self.root)
         wstatus, wnote = testguard.describe(report)
-        rec = next((r for r in reversed(self.shells) if r.get("tool") == "shell" and (r["summary"] or _TEST_RUNNER.search(r["command"]))), None)
+        rec = next((r for r in reversed(self.shells) if r.get("tool") == "shell" and (
+            r["summary"] or (_TEST_RUNNER.search(_without_questions(r["command"])) and not missing_program(r["command"], r["text"])))), None)
         changed = self.last_write > 0 or self.last_test_write > 0 or bool(report["weakened"] or report["modified"])
         self.end_suspect = ""
         if self.edit_review and (self.last_write or self.edit_review.last_artifact):
@@ -991,7 +1001,7 @@ class Gate:
             if self.edit_review:
                 from .editreview import classify
                 classify(rec, text)
-                self.edit_review.observe(rec)
+                self.edit_review.observe(rec, self.root)
             outcomes.note("check", rec)
             self._note_copy(name, command, text)
             if rec["code"] == 0 and _BUILD_COMMAND.search(command):

@@ -554,7 +554,7 @@ class Runner:
                 entry=entry, registry=registry, reg_path=reg_path, workspace=ws, home=app.home,
                 settings=settings, confirm=confirm, trust_env=app.trust_env, braveheart=app.braveheart,
                 tools_off=tuple(off), mcp=mcp_api.manager(app), remote=remote_api.manager(app),
-                reasoning=adv["reasoning_level"],
+                reasoning=app.config.reasoning_for(entry.name, adv),
                 project_name=str((app.projects.active() or {}).get("name") or ""),
                 broker=getattr(app, "model_broker", None),
                 on_look=lambda d: app.bus.publish("agent", {"run": run_id, "kind": "look", "data": d}),
@@ -612,6 +612,7 @@ class Runner:
         status, final, steps = "error", "The run stopped unexpectedly.", 0
         timing = None
         agent = None
+        stop_watching = lambda: None  # noqa: E731  build 121: see _free_while_asking
         files_before, files_t0 = None, 0  # build 73 (item 135): the project folder as the run began, to tell what the run made
         started = time.monotonic()  # build 44: the run card says how long it took
         self._first_run_begin(run_id, entry)  # 2.0 (S2, S10): count the model calls that answered; "engine waking" ticks
@@ -713,6 +714,7 @@ class Runner:
             files_before, files_t0 = self._files_start(ws)
             self._progress_clear()  # build 81: the last run's step count never shows on this one
             self._live_files_start(ws, run_id, files_before, files_t0)
+            stop_watching = self._free_while_asking(run_id, session.provider)
             # Build 95: an automatic resume's `task` is the app's own text; the checks judge the work against what the person asked
             result = agent.run(task, context, request=request) if request else agent.run(task, context)
             self._still_mine(run_id)
@@ -731,6 +733,7 @@ class Runner:
         except Exception as exc:  # the run thread must always end with a run_end
             final = f"The run stopped: {type(exc).__name__}"
         finally:
+            stop_watching()
             cancelctl.unbind(ambient_token)
             self._live_files_stop()  # build 81: nothing from the live files list after the run's work is over
             self._progress_clear()
@@ -781,6 +784,8 @@ class Runner:
             files = self._files_end(ws, files_before, files_t0, agent)
             if files:
                 summary["files"] = files
+            if facts.get("reply_help"):  # build 121: the run's own help for unreadable replies did not work: no automatic continue on top of it
+                summary["reply_help"] = True
             try:
                 summary["card"] = build_card(status, steps, time.monotonic() - started, model_card, facts)
                 from .. import offers  # build 69: an offer or question at the end marks the chat "needs you" and sends that alert
@@ -838,6 +843,25 @@ class Runner:
                 "card": summary.get("card"),
                 "base": pack_base(agent) if agent is not None else None,
                 "review": tally.review if tally else "", "review_reasons": tally.reasons if tally else ""}
+
+    def _free_while_asking(self, run_id: str, provider):
+        """Build 121: while a card of this run waits for the person, a model on another computer is let go, so that computer may give
+        its cards to another model; the answer takes it back (share/holds.py). Returns the function that stops watching the cards."""
+        tell = getattr(provider, "person_waits", None)
+        if not callable(tell):
+            return lambda: None
+        asked: set = set()
+
+        def card(kind: str, data: dict) -> None:
+            cid = data.get("id")
+            if kind == "pending" and cid and data.get("run") == run_id:
+                asked.add(cid)
+                tell(True)
+            elif kind == "resolved" and cid in asked:
+                asked.discard(cid)
+                tell(False)
+        self.app.broker.add_listener(card)
+        return lambda: self.app.broker.remove_listener(card)
 
     def _give_pictures(self, agent, session, ws, task: str = "") -> None:
         """Build 46: pictures the user attached go straight to a main model that can see (with every call of the
@@ -1197,7 +1221,7 @@ class Runner:
                     "message": f"it said it was done, so {left} of {total} plan steps it never ticked are closed, not resumed"}})
             return None
         report_stop = status == "done" and bool(final) and left > 0 and (not _asks_the_user(final) or budget_text)
-        unreadable = status == "parse_failed" and left > 0
+        unreadable = status == "parse_failed" and left > 0 and not summary.get("reply_help")
         if not (status == "budget" or (status == "done" and not final) or report_stop or unreadable or budget_text):
             return None
         if total <= 0 and not budget_text:

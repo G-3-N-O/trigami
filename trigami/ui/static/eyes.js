@@ -284,7 +284,7 @@
     kids.push(field("What should it see?", "", h("div", { cls: "eyes-opts" }, tgt)));
     var cur = (V.models || []).filter(function (m) { return m.name === V.model; })[0];
     var msel = h("select", { attrs: { "aria-label": "Model for Eyes" }, on: { change: function (e) { save({ model: e.target.value }); } } },
-      (V.models || []).map(function (m) { return h("option", { value: m.name, selected: m.name === V.model, text: m.name + (m.vision === "yes" ? "" : m.vision === "no" ? " (cannot see images)" : " (not marked as a vision model)") + (m.cloud ? " [cloud]" : "") }); }));
+      (V.models || []).map(function (m) { return h("option", { value: m.name, selected: m.name === V.model, text: C.modelLabel(m.name) + (m.vision === "yes" ? "" : m.vision === "no" ? " (cannot see images)" : " (not marked as a vision model)") + (m.cloud ? " [cloud]" : "") }); }));
     kids.push(field("Model", "Eyes needs a model that can see images. A model on this computer keeps your screen on this computer.", msel));
     if (V.model_problem) kids.push(h("p", { cls: "eyes-problem", role: "alert", text: V.model_problem }));
     if (cur && cur.vision === "unknown") {
@@ -320,7 +320,7 @@
       h("button", { type: "button", cls: "btn", text: s.paused ? "Resume (Pause key)" : "Pause (Pause key)", on: { click: pause } }),
       h("button", { type: "button", cls: "btn danger-soft", text: "Stop Eyes", on: { click: function () { call("POST", "/api/eyes/stop", {}); } } })));
     kids.push(h("p", { cls: "eyes-status", role: "status", text: s.status + (s.in_flight ? " ..." : "") }));
-    kids.push(h("p", { cls: "hint", text: (s.mode === "watch" ? "Watching the AI" : "Coaching you") + " with " + s.model + (s.cloud ? " (a cloud model)" : " on your side") +
+    kids.push(h("p", { cls: "hint", text: (s.mode === "watch" ? "Watching the AI" : "Coaching you") + " with " + C.modelLabel(s.model) + (s.cloud ? " (a cloud model)" : " on your side") +
       ". Pictures sent: " + s.frames_sent + (V.pause_key ? "." : ". The Pause key works inside Trigami only.") }));
     var list = h("ol", { cls: "eyes-tips", attrs: { "aria-label": "Tips" } });
     (s.suggestions || []).slice().reverse().forEach(function (t) {

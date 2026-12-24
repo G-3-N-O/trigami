@@ -24,11 +24,15 @@ import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
 
+from ..reasoning import MODES as REASONING_MODES
+from ..registry import TOOL_MODES, clean_label
+
 CODE_LIFETIME_S = 300.0
 MAX_TRIES = 5
 MAX_SESSIONS = MAX_TRIES  # a try is spent per session, so this is also the cap on open sessions
 VERSION = b"trigami-pair-v1"
 MAX_EVENTS = 20
+MAX_MODELS = 8  # names one share may answer to
 # Starts are counted across codes, whatever their outcome (a malformed message counts too).
 GLOBAL_PER_MINUTE, GLOBAL_PER_HOUR = 10, 30
 SOURCE_PER_MINUTE, SOURCE_PER_HOUR = 6, 15
@@ -257,8 +261,21 @@ class PairResult:
     host_name: str
     model: str
     context_window: int | None
-    reasoning: str = "none"  # how the shared model takes a thinking level (budget_tokens, effort) or none
+    reasoning: str = "none"  # how the shared model takes a thinking level (budget_tokens, effort, both) or none
     constrain: bool = False  # the host's engine holds replies to a JSON schema (its model has constrain = "always")
+    tool_mode: str = ""  # how the shared model writes tool calls (native, text, auto); "" when the host did not say
+    models: list = field(default_factory=list)  # [{"name", "label"?}] when the host's engine answers to several names (or has labels)
+
+
+def read_models(value: object) -> list[dict]:
+    """The host's list of names as the other computer may use it: at most MAX_MODELS, anything odd left out."""
+    out: list[dict] = []
+    for m in value[:MAX_MODELS] if isinstance(value, list) else []:
+        name = m.get("name") if isinstance(m, dict) else None
+        if isinstance(name, str) and 0 < len(name) <= 100 and name.isprintable() and name not in [x["name"] for x in out]:
+            label = clean_label(m.get("label"))
+            out.append({"name": name, **({"label": label} if label else {})})
+    return out
 
 
 def client_pair(host: str, port: int, code: str, device_name: str, *, timeout: float = 20.0,
@@ -315,8 +332,10 @@ def client_pair(host: str, port: int, code: str, device_name: str, *, timeout: f
             return PairResult(device_id, token, cert_pem, fp, str(data.get("host_name") or host)[:60],
                               str(data.get("model") or "")[:100],
                               cw if isinstance(cw, int) and not isinstance(cw, bool) and cw > 0 else None,
-                              rm if rm in ("budget_tokens", "effort") else "none",
-                              data.get("constrain") == "always")
+                              rm if rm in REASONING_MODES else "none",
+                              data.get("constrain") == "always",
+                              data["tool_mode"] if data.get("tool_mode") in TOOL_MODES else "",
+                              read_models(data.get("models")))
     except PairError:
         raise
     except (httpx.HTTPError, ValueError, KeyError, TypeError):

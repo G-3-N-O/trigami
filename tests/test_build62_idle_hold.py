@@ -33,9 +33,9 @@ class HoldTests(unittest.TestCase):
         w = make_wake(now)
         a, b = w.hold(), w.hold()
         a(); a()
-        self.assertEqual(w.active, 1)
+        self.assertEqual(w.held, 1)
         b()
-        self.assertEqual(w.active, 0)
+        self.assertEqual(w.held, 0)
 
     def agent_with(self, outcome):
         now = [0.0]
@@ -46,7 +46,7 @@ class HoldTests(unittest.TestCase):
         a._emit = lambda *x, **k: None
 
         def run(task, ctx):
-            self.assertEqual(w.active, 1)  # the hold is on while the run works
+            self.assertEqual(w.held, 1)  # the hold is on while the run works
             now[0] = 9999.0
             self.assertFalse(w.tick())
             return outcome()
@@ -56,12 +56,12 @@ class HoldTests(unittest.TestCase):
     def test_hold_ends_when_the_run_finishes(self):
         a, w = self.agent_with(lambda: SimpleNamespace(status="done", steps=1, final="", timing=None))
         a.run("t")
-        self.assertEqual(w.active, 0)
+        self.assertEqual(w.held, 0)
 
     def test_hold_ends_when_the_run_is_canceled(self):
         a, w = self.agent_with(lambda: SimpleNamespace(status="canceled", steps=1, final="", timing=None))
         a.run("t")
-        self.assertEqual(w.active, 0)
+        self.assertEqual(w.held, 0)
 
     def test_hold_ends_when_the_run_fails(self):
         def boom():
@@ -69,7 +69,7 @@ class HoldTests(unittest.TestCase):
         a, w = self.agent_with(boom)
         with self.assertRaises(RuntimeError):
             a.run("t")
-        self.assertEqual(w.active, 0)
+        self.assertEqual(w.held, 0)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ from .config import (
 from .frozen import dispatch_internal, is_frozen
 from .registry import RegistryError, find_registry_path, load_registry
 from .runlock import RunLock
-from .session import effective_root_paths, effective_settings, make_agent, memory_block, open_session, tune_session
+from .session import TerminalConfirm, effective_root_paths, effective_settings, make_agent, memory_block, open_session, tune_session
 from .track import DEFAULT_COMPACT_AT
 from .tuning import is_local_host, origin_of, save_calibration, tuning_details, tuning_line, with_calibration, with_recall
 
@@ -400,13 +400,14 @@ def main(argv: list[str] | None = None, *, confirm=cli_confirm, trust_env: bool 
                 return 2
         # Remote-safety and config-outside-roots checks run inside open_session (shared with the GUI);
         # the banner is shown (even with --quiet) as soon as they pass.
+        asking = TerminalConfirm(confirm)
         session = open_session(
             entry=entry, registry=registry, reg_path=reg_path, workspace=workspace, home=home,
-            settings=settings, confirm=confirm, trust_env=trust_env, max_output=args.max_output,
+            settings=settings, confirm=asking, trust_env=trust_env, max_output=args.max_output,
             braveheart=bool(args.braveheart), on_banner=print_banner,
             reasoning=args.reasoning,
         )
-        settings = session.settings
+        settings, asking.provider = session.settings, session.provider
     except ConfigError as exc:
         print(f"error: {clean(exc)}", file=sys.stderr)
         return 2

@@ -146,7 +146,7 @@ def post_share_code(app, req):
 
 
 def delete_device(app, req, device_id):
-    if not share_host(app).store.unpair(device_id):
+    if not share_host(app).unpair(device_id):
         raise ApiError(404, "unknown device")
     return get_share(app, req)
 

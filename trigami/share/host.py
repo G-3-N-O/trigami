@@ -82,8 +82,8 @@ class ShareHost:
                 self.store, upstream_base=entry.base_url, model_name=entry.model, upstream_key=entry.api_key(),
                 binds=binds, port=port, label=label, wake_start=wake_start, wake_stop=wake_stop,
                 idle_s=None if not idle_minutes else idle_minutes * 60.0, context_window=entry.context_window,
-                                    reasoning=getattr(entry, "reasoning", "none"),
-                                    constrain=getattr(entry, "constrain", "auto") == "always")
+                reasoning=getattr(entry, "reasoning", "none"), constrain=getattr(entry, "constrain", "auto") == "always",
+                tool_mode=getattr(entry, "tool_mode", ""), model_labels={entry.model: getattr(entry, "label", "")})
             self.addresses = svc.start()
             self.service = svc
             try:  # announce on the network only when listening beyond this computer
@@ -106,6 +106,14 @@ class ShareHost:
                 pass
         if svc is not None:
             svc.stop()
+
+    def unpair(self, device_id: str) -> bool:
+        """Remove a computer. Its runs keep the model loaded no longer."""
+        gone = self.store.unpair(device_id)
+        svc = self.service
+        if svc is not None:
+            svc.holds.sweep(device=device_id)
+        return gone
 
     def set_idle_minutes(self, minutes: int) -> None:
         """Apply a new idle shutdown to the running share, if any (0 means never)."""

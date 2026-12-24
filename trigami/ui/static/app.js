@@ -120,9 +120,13 @@
     return message || "The picture could not be added.";
   }
   function modelSeesTag(sees) { return sees === "yes" ? "can see pictures" : sees === "no" ? "text only" : "not checked for pictures"; }
+  /* build 121: what the screens call a model: its display name, else its own name. labels is the state's {name: display name}. */
+  function modelTitle(labels, name) {
+    return labels && Object.prototype.hasOwnProperty.call(labels, name) ? String(labels[name]) : String(name || "");
+  }
   /* one line per model in the picker: its name, whether it sees pictures, and what choosing it would cost */
-  function modelOptionText(m, mainName) {
-    var t = m.name + (m.name === mainName ? " (main)" : "");
+  function modelOptionText(m, mainName, title) {
+    var t = (title || m.name) + (m.name === mainName ? " (main)" : "");
     t += " - " + modelSeesTag(m.sees);
     var lab = m.label || (m.state === "ready" ? "ready" : "");
     if (lab) t += " - " + lab;
@@ -130,10 +134,12 @@
     else if (m.pinned_project) t += " - pinned to this project";
     return t;
   }
-  function modelPinText(pin) {
+  /* build 121: the picker's text stays short; its tooltip says which computer a paired model runs on */
+  function modelWhere(m) { return m && m.remote ? "Runs on " + (m.computer || "another computer") : ""; }
+  function modelPinText(pin, labels) {
     pin = pin || {};
-    if (pin.chat) return "Pinned to this chat: " + pin.chat;
-    if (pin.project) return "Pinned to this project: " + pin.project;
+    if (pin.chat) return "Pinned to this chat: " + modelTitle(labels, pin.chat);
+    if (pin.project) return "Pinned to this project: " + modelTitle(labels, pin.project);
     return "Not pinned. Pin a model to keep using it in this chat or project.";
   }
   function needsVisionView(nv) {
@@ -189,6 +195,14 @@
     return o;
   }
   function visionChoice(v) { return v === true || v === "yes" ? "yes" : v === false || v === "no" ? "no" : "auto"; }
+  /* build 121: the reasoning level of one model {level, label, own, text}; null when the model has no such option */
+  function reasoningOf(st, name) {
+    var all = (st && st.model_reasoning) || {};
+    return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : null;
+  }
+  /* build 121: "Check finished work" is one choice over two saved values (finish_check of the help settings, fresh_eyes of the advanced ones) */
+  function endCheckOf(help, more) { return (help || {}).finish_check === false ? "off" : (more || {}).fresh_eyes === true ? "fresh" : "standard"; }
+  function endCheckValues(choice) { return { finish_check: choice !== "off", fresh_eyes: choice === "fresh" }; }
   /* B46-PURE-END */
 
   /* A9-PURE-BEGIN (build 69, package A9): the pure parts of the scope-A screens, tested with no page (tests/js/build69_a9.test.js) */
@@ -196,19 +210,19 @@
   function nextModelView(st, health) {
     st = st || {};
     var nx = st.next_model && typeof st.next_model === "object" ? st.next_model : null;
-    var name = String((nx && nx.name) || st.model || "");
+    var name = String((nx && nx.name) || st.model || ""), title = String(st.model_labels && Object.prototype.hasOwnProperty.call(st.model_labels, name) && st.model_labels[name] || name);
     var src = String((nx && nx.source) || "");
     var fb = !!(nx && nx.fallback_only);
     var why = { chat: "picked for this chat", project: "picked for this project", main: "your main model" }[src] || "";
-    var words = name ? "Next run: " + name + (why ? " (" + why + ")" : "") + (fb ? ". This is a backup model, not your main one" : "") : "No model chosen";
+    var words = name ? "Next run: " + title + (why ? " (" + why + ")" : "") + (fb ? ". This is a backup model, not your main one" : "") : "No model chosen";
     var reach = !name ? "no model chosen" : health && health[name] === true ? "reachable" : health && health[name] === false ? "could not be reached" : "not tested yet";
-    return { name: name, source: src, fallbackOnly: fb, words: words, reach: reach };
+    return { name: name, title: title, source: src, fallbackOnly: fb, words: words, reach: reach };
   }
   /* Making a model the main one: ask; when the answer is "needs_confirm", show its message and send again with confirm:true only on Yes. */
-  function chooseModelFlow(post, confirm, name) {
+  function chooseModelFlow(post, confirm, name, title) {
     return post({ name: name }).then(function (r) {
       if (!(r && r.needs_confirm)) return { ok: true, name: name };
-      return confirm({ title: "Make " + name + " your main model?", message: String(r.message || "This model is not an ordinary one. Tasks would use it from now on."),
+      return confirm({ title: "Make " + (title || name) + " your main model?", message: String(r.message || "This model is not an ordinary one. Tasks would use it from now on."),
         confirmLabel: "Yes, use it", cancelLabel: "No, keep my main model", danger: true }).then(function (yes) {
         if (!yes) return { canceled: true, name: name };
         return post({ name: name, confirm: true }).then(function (r2) {
@@ -683,6 +697,7 @@
     "sandbox_network": "On: commands run by the assistant cannot open connections to the internet or to other computers. Off: they can use the network like any program you run. On Windows, blocking needs one administrator approval the first time. Braveheart turns this off along with the sandbox. On Windows, this PC's own services, name lookups and ping still work while it is on.",
     "roots": "The folders the assistant may use. Read and write lets it change files there. Read only lets it look but not touch.",
     "model-name": "A short name you pick. It shows in the model list.",
+    "label": "What Trigami calls this model on the screens, up to 60 characters. Its own name stays the same underneath, so nothing else changes.",
     "base_url": "The web address of the model server, such as http://127.0.0.1:PORT/v1 for a program on this computer.",
     "api_key_env": "The name of an environment variable that holds your key. Type the variable name only, never the key itself.",
     "protocol": "How to talk to the server. Most local servers use openai. Claude uses anthropic. Ollama's own interface uses ollama.",
@@ -702,8 +717,7 @@
     "max_steps": "The most steps one run may take before it stops.",
     "grow_jobs": "On (the default) or Off. On: a run on a local model keeps going while it shows real progress; paid models keep their limits.",
     "confirm_timeout_s": "How long a question waits for you. If time runs out the answer is no.",
-    "reasoning_level": "How long a thinking model may think before it answers. Low is quick, High is slower but more careful. Model default sends no limit. Only models set up for it have this option.",
-    "reasoning": "How this model's server takes the reasoning level. budget_tokens sends a thinking limit in tokens (Basalt). effort sends low, medium or high. none sends nothing.",
+    "reasoning": "How this model's server takes the reasoning level. budget_tokens sends a thinking limit in tokens (Basalt). effort sends low, medium or high. both sends the two together. none sends nothing.",
     "job_planner": "Who cuts a long job into milestones. This computer uses the job's own model, and nothing leaves it. My Claude sign-in uses your own Claude account (set it up under Models first). An API key uses the Claude API key you saved under Models. Private mode always plans on this computer.",
     "install_scope": "Just me puts new tools in your own folders and never asks Windows for administrator approval. Everyone on this PC installs for all accounts, and Windows will ask for approval on the screen.",
     "full_logs": "Off by default. When on, Trigami keeps, in full and only on this computer: each question it sends to the fallback model and the answer, the instruction and reply of a step hand-off, every web search with its results, and every address it fetched. This can contain code and file contents. Keys and tokens are still hidden.",
@@ -1055,12 +1069,16 @@
     if ($("#opt-queue")) $("#opt-queue").hidden = !on;   /* build 69 (C1): "Add to queue" in the clean layout's menu */
     document.body.setAttribute("data-running", on ? "1" : "0");
     renderQueue();
-    $("#reasoning-select").disabled = on || !(S.st && S.st.reasoning && S.st.reasoning.supported);
+    $("#reasoning-select").disabled = on || !reasoningOf(S.st, pickedModel());
     if (on) setRunState(S.confirms.length ? "waiting" : "running");
     else if (S.runState === "running" || S.runState === "waiting") setRunState("idle");
     updateStatus();
   }
 
+  function modelLabel(name) { return modelTitle(S.st && S.st.model_labels, name); }
+  function modelOption(m, info, mainName) {
+    return info ? modelOptionText(info, mainName, modelLabel(m.name)) : modelLabel(m.name) + (m.local ? " (local)" : "");
+  }
   function renderModelSelect() {
     var st = S.st; if (!st) return;
     var sel = $("#model-select");
@@ -1069,19 +1087,26 @@
     var info = {}; ((S.mstate && S.mstate.models) || []).forEach(function (m) { info[m.name] = m; });
     var same = sel.options.length === names.length && names.every(function (n, i) { return sel.options[i].value === n; });
     if (same && names.length) {   /* only the words change, so an open list is not closed under the pointer */
-      (st.models || []).forEach(function (m, i) { sel.options[i].textContent = info[m.name] ? modelOptionText(info[m.name], st.model) : m.name + (m.local ? " (local)" : ""); });
+      (st.models || []).forEach(function (m, i) { sel.options[i].textContent = modelOption(m, info[m.name], st.model); });
     } else {
       clear(sel);
       (st.models || []).forEach(function (m) {
-        sel.appendChild(h("option", { value: m.name, text: info[m.name] ? modelOptionText(info[m.name], st.model) : m.name + (m.local ? " (local)" : "") }));
+        sel.appendChild(h("option", { value: m.name, text: modelOption(m, info[m.name], st.model) }));
       });
       if (!names.length) sel.appendChild(h("option", { value: "", text: "No model yet" }));
     }
+    (st.models || []).forEach(function (m, i) { sel.options[i].title = modelWhere(m); });
     sel.value = pickedModel();
+    modelTooltip();
     updatePreview();
     if (localPreviews && topSearch && topSearch.isOpen()) topSearch.redraw();
     modelNameOnly(sel);
     $("#btn-send").title = (st.models || []).length ? "" : "Add a model on the Models screen first";
+  }
+
+  function modelTooltip() {
+    var where = modelWhere(((S.st && S.st.models) || []).filter(function (m) { return m.name === pickedModel(); })[0]);
+    $("#model-select").title = "Which model answers your next messages" + (where ? ". " + where + "." : "");
   }
 
   /* build 67 (UI review 14): on a phone the closed model box shows the name only; the rest of each line is in the open list */
@@ -1090,29 +1115,36 @@
     var open = sel.getAttribute("data-open") === "1";
     Array.prototype.forEach.call(sel.options, function (o) {
       if (o.getAttribute("data-full") == null || o.getAttribute("data-synced") !== o.textContent) o.setAttribute("data-full", o.textContent);
-      var short = phone && !open && o.selected && o.value ? o.value : o.getAttribute("data-full");
+      var short = phone && !open && o.selected && o.value ? modelLabel(o.value) : o.getAttribute("data-full");
       if (o.textContent !== short) o.textContent = short;
       o.setAttribute("data-synced", short);
     });
   }
 
-  /* The Reasoning level picker sits beside the model picker. It is one saved setting (the same one as
-     Settings > General), shown only when the chosen model declares a reasoning option. */
+  /* The Reasoning level picker sits beside the model picker, shown only when the chosen model declares a reasoning option. Build 121: it
+     belongs to the model in that picker, and it is the only place with this setting. */
   function renderReasoningSelect() {
-    var r = (S.st && S.st.reasoning) || {};
+    var r = reasoningOf(S.st, pickedModel());
     var pick = $("#reasoning-pick"), sel = $("#reasoning-select");
-    pick.hidden = !r.supported;
+    pick.hidden = !r;
     clear(sel);
-    if (!r.supported) return;
-    (r.options || []).forEach(function (o) { sel.appendChild(h("option", { value: o.value, text: (o.value === "default" ? "" : "Reasoning: ") + o.label })); });
+    if (!r) return;
+    ((S.st.reasoning || {}).options || []).forEach(function (o) { sel.appendChild(h("option", { value: o.value, text: (o.value === "default" ? "" : "Reasoning: ") + o.label })); });
     sel.value = r.level;
     sel.title = r.text || "Reasoning level";
     sel.disabled = S.running;
   }
-  function chooseReasoning(level) {
-    return api("PUT", "/api/advanced", { reasoning_level: level }).then(function () { return refreshState(); })
-      .then(function () { toast("Reasoning: " + ((S.st.reasoning && S.st.reasoning.label) || level)); })
+  function chooseReasoning(name, level) {
+    var patch = {}; Object.defineProperty(patch, name, { value: level, enumerable: true, writable: true, configurable: true });  /* a plain patch[name] = would lose a model named "__proto__" */
+    return api("PUT", "/api/advanced", { reasoning_levels: patch }).then(function () { return refreshState(); })
+      .then(function () { toast("Reasoning of " + modelLabel(name) + ": " + ((reasoningOf(S.st, name) || {}).label || level)); })
       .catch(function (x) { fail(x); renderReasoningSelect(); });
+  }
+  /* the search result for "reasoning" and "thinking" */
+  function showReasoningPicker() {
+    showScreen("chat");
+    if (currentLayout() === "clean" && $("#composer-opts").getAttribute("data-open") !== "1") toggleComposerOpts();
+    $("#reasoning-select").focus();
   }
 
   /* The status light uses only what the app already knows: the chosen model, whether a Test or a
@@ -1134,7 +1166,7 @@
     updatePreview();
     var st = S.st; if (!st) return;
     var nv = nextModelView(st, S.health);
-    if (S.nextModel && S.nextModel !== nv.name) { nv.name = S.nextModel; nv.words = "Next message: " + S.nextModel + " (picked just now)"; nv.reach = S.health[S.nextModel] === true ? "reachable" : S.health[S.nextModel] === false ? "could not be reached" : "not tested yet"; }
+    if (S.nextModel && S.nextModel !== nv.name) { nv.name = S.nextModel; nv.title = modelLabel(S.nextModel); nv.words = "Next message: " + nv.title + " (picked just now)"; nv.reach = S.health[S.nextModel] === true ? "reachable" : S.health[S.nextModel] === false ? "could not be reached" : "not tested yet"; }
     var name = nv.name;
     var btn = $("#status");
     var safe = safetyWords();
@@ -1147,7 +1179,7 @@
     btn.setAttribute("data-state", state);
     btn.setAttribute("data-next", nv.source || "");
     btn.setAttribute("data-risk", safe.risk ? "1" : "0");
-    $("#status-model").textContent = name || "No model yet";
+    $("#status-model").textContent = nv.title || "No model yet";
     $("#status-safety").textContent = safe.text;
     var statusExtra = $("#status-extra");
     if (statusExtra) { var xt = trigamiStatusText(TRI, st); statusExtra.textContent = xt; statusExtra.hidden = !xt; }
@@ -1156,8 +1188,8 @@
     btn.title = label;
     /* build 69 (C1): the phone header's model dot and name, and the status line under the message box */
     var hm = $("#hdr-model");
-    if (hm) { hm.setAttribute("data-state", state); hm.setAttribute("aria-label", (name ? "Next run: " + name + ", " + reach : "No model chosen") + ". Opens Models."); var hn = $("#hdr-model-name"); if (hn) hn.textContent = name || "No model yet"; }
-    var sv = statusLineView(name, trigamiCall(TRI.statusLine, [st]));
+    if (hm) { hm.setAttribute("data-state", state); hm.setAttribute("aria-label", (name ? "Next run: " + nv.title + ", " + reach : "No model chosen") + ". Opens Models."); var hn = $("#hdr-model-name"); if (hn) hn.textContent = nv.title || "No model yet"; }
+    var sv = statusLineView(nv.title, trigamiCall(TRI.statusLine, [st]));
     var slm = $("#sl-model"), sle = $("#sl-extra");
     if (slm) { slm.textContent = sv.model; slm.title = nv.words || ""; }
     var nrl = $("#next-run-line"); if (nrl) nrl.textContent = sv.model;   /* build 69 (C2): the panel's "Next run" heading says the same */
@@ -1284,7 +1316,7 @@
 
   /* the small label above a reply: "Answered by <model>" when it was not the main model (the reply's own turn.model), else "Assistant" */
   function replyBadge(model) {
-    return model && S.st && model !== S.st.model ? "Answered by " + model : "Assistant";
+    return model && S.st && model !== S.st.model ? "Answered by " + modelLabel(model) : "Assistant";
   }
 
   function renderTranscript(rec) {
@@ -1425,7 +1457,7 @@
      path); Show the error unfolds the raw error text (kept exactly as it came). */
   function decorateFailedCard(node, o) {
     var TA = window.TrigamiActivity;
-    var sentence = TA && TA.failedSentence ? TA.failedSentence(o.status, o.model) : "Stopped before the task was finished.";
+    var sentence = TA && TA.failedSentence ? TA.failedSentence(o.status, modelLabel(o.model)) : "Stopped before the task was finished.";
     var head = node.querySelector(".rc-head");
     var why = h("p", { cls: "rc-why", text: sentence });
     if (head && head.nextSibling) node.insertBefore(why, head.nextSibling); else node.appendChild(why);
@@ -1824,14 +1856,16 @@
     // In opt-in mode, skip speculative loads in a fresh composer, including the first keystroke.
     // Sending still goes through the normal runner, which warms the selected engine after validation.
     if (!window.TrigamiWake || !S.st) return;
-    if (localPreviews && (!S.st || freshComposer()) && window.TrigamiTopSearch &&
+    if (reason === "select" && S.running) return;   /* build 121: the run keeps its model; the next one is loaded when its message goes out */
+    if (reason !== "select" && localPreviews && (!S.st || freshComposer()) && window.TrigamiTopSearch &&
         window.TrigamiTopSearch.mayPreview && window.TrigamiTopSearch.mayPreview($("#task-input").value)) return;
     if (!WAKER) {
       WAKER = window.TrigamiWake.create({
-        post: function () { return api("POST", "/api/model/wake", {}); },
-        get: function () { return api("GET", "/api/model/wake"); },
+        post: function (select) { return api("POST", "/api/model/wake", select ? { model: pickedModel(), select: true } : { model: pickedModel() }); },
+        get: function () { return api("GET", "/api/model/wake?model=" + encodeURIComponent(pickedModel())); },
         isVisible: function () { return document.visibilityState !== "hidden"; },
         isChat: function () { return S.screen === "chat"; },
+        picks: function () { return ((S.st && S.st.models) || []).some(function (m) { return m.name === pickedModel() && m.remote; }); },
         setText: function (t) { var b = document.getElementById("wake-state"); if (b) { b.textContent = t; b.hidden = !t; } },
         onReady: function () { refreshModelState(); },   /* build 66: the model picker shows the new state */
         now: function () { return Date.now(); },
@@ -2179,9 +2213,9 @@
           S.lastModelText = t.trim();
           if (live) {
             endStream(live, t.trim());  /* the streamed message becomes the final text */
-            if (d && d.model && S.st && d.model !== S.st.model && !live.querySelector(".who")) live.insertBefore(h("span", { cls: "who fb", text: "Answered by " + d.model }), live.firstChild);
+            if (d && d.model && S.st && d.model !== S.st.model && !live.querySelector(".who")) live.insertBefore(h("span", { cls: "who fb", text: "Answered by " + modelLabel(d.model) }), live.firstChild);
           }
-          else addMsg("assistant", t.trim(), d && d.model && S.st && d.model !== S.st.model ? "Answered by " + d.model : "Assistant");
+          else addMsg("assistant", t.trim(), replyBadge(d && d.model));
           markHealth(S.st && S.st.model, true);
         } else if (live && live.parentNode) live.parentNode.removeChild(live);
         if (live) endStream(live, null);
@@ -2633,7 +2667,7 @@
   function liveText() {
     var now = Date.now();
     var mmss = function (ms) { var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-    if (LIVE.thinkChars > 0) return (LIVE.model || "The model") + " is thinking, " + mmss(now - LIVE.since) + ", about " + Math.round(LIVE.thinkChars / 4).toLocaleString() + " tokens so far. Long thinks are normal for a hard step.";
+    if (LIVE.thinkChars > 0) return (modelLabel(LIVE.model) || "The model") + " is thinking, " + mmss(now - LIVE.since) + ", about " + Math.round(LIVE.thinkChars / 4).toLocaleString() + " tokens so far. Long thinks are normal for a hard step.";
     var quiet = now - LIVE.lastEvent;
     if (window.TrigamiAdmin && window.TrigamiAdmin.waiting()) return "Waiting for a Windows admin prompt, " + mmss(quiet) + " so far. Answer it on this PC's screen.";
     if (quiet > 8000) return "Working, " + mmss(quiet) + " since the last update. The model is answering or a command is running.";
@@ -2773,7 +2807,7 @@
           S.userShown[p.run] = true;
           if (!p.resume_from) addMsg("user", p.task || "", "You", S.sendPics);
         }
-        note("Run started" + (p.model ? " with " + p.model : ""), false);
+        note("Run started" + (p.model ? " with " + modelLabel(p.model) : ""), false);
         S.pendingDetails = [];
         if (SLOG && SLOG.newRun) SLOG.newRun();
         S.runErrs = []; S.runModel = String(p.model || "");
@@ -2994,7 +3028,7 @@
     $("#btn-send").disabled = true;
     var urls = pics.map(function (p) { return p.url; });
     S.sendPics = urls;
-    withCostlyConfirm(function (conf) { return api("POST", "/api/run", conf ? Object.assign({}, body, { confirm: true }) : body); }, askConfirm, body.model || "this model").then(function (r) {
+    withCostlyConfirm(function (conf) { return api("POST", "/api/run", conf ? Object.assign({}, body, { confirm: true }) : body); }, askConfirm, modelLabel(body.model) || "this model").then(function (r) {
       if (r && r.canceled) { S.sendPics = []; $("#btn-send").disabled = false; return; }
       if (r && (r.queued || r.checkin)) {
         S.sendPics = []; if (!retry) { box.value = ""; autosize(); clearPics(); } $("#btn-send").disabled = false;
@@ -3330,19 +3364,22 @@
   }
   function renderPin() {
     updatePreview();
+    renderReasoningSelect();   /* build 121: the level belongs to the picked model */
+    modelTooltip();
     var b = $("#model-pin"); if (!b) return;
     var pin = (S.mstate && S.mstate.pin) || {}, on = !!(pin.chat || pin.project);
     b.setAttribute("data-pinned", on ? "1" : "0");
-    b.title = on ? modelPinText(pin) : "Pin a model to this chat or project";
-    b.setAttribute("aria-label", on ? modelPinText(pin) : "Pin a model");
+    var words = modelPinText(pin, S.st && S.st.model_labels);
+    b.title = on ? words : "Pin a model to this chat or project";
+    b.setAttribute("aria-label", on ? words : "Pin a model");
   }
   function closePinMenu() { var m = $("#pin-menu"); if (m) m.hidden = true; var b = $("#model-pin"); if (b) b.setAttribute("aria-expanded", "false"); }
   function setPin(scope, model) {
     return withCostlyConfirm(function (conf) {
       return api("PUT", "/api/models/pin", conf ? { scope: scope, model: model, confirm: true } : { scope: scope, model: model });
-    }, askConfirm, model).then(function (r) {
+    }, askConfirm, modelLabel(model)).then(function (r) {
       if (r && r.canceled) return refreshModelState();
-      toast(model ? "Pinned " + model + " to this " + scope + "." : "Unpinned from this " + scope + ".");
+      toast(model ? "Pinned " + modelLabel(model) + " to this " + scope + "." : "Unpinned from this " + scope + ".");
       if (!model) S.nextModel = "";
       return refreshModelState();
     }).catch(fail);
@@ -3351,12 +3388,12 @@
     var menu = $("#pin-menu"), pin = (S.mstate && S.mstate.pin) || {}, chosen = pickedModel();
     if (!chosen) { toast("Add a model first."); return; }
     clear(menu);
-    menu.appendChild(h("div", { cls: "pin-title", text: "Model: " + chosen }));
+    menu.appendChild(h("div", { cls: "pin-title", text: "Model: " + modelLabel(chosen) }));
     function item(text, scope, model) { return h("button", { type: "button", attrs: { role: "menuitem" }, text: text, on: { click: function () { closePinMenu(); setPin(scope, model); } } }); }
     menu.appendChild(item("Pin to this chat", "chat", chosen));
     menu.appendChild(item("Pin to this project", "project", chosen));
-    if (pin.chat) menu.appendChild(item("Unpin from this chat (" + pin.chat + ")", "chat", ""));
-    if (pin.project) menu.appendChild(item("Unpin from this project (" + pin.project + ")", "project", ""));
+    if (pin.chat) menu.appendChild(item("Unpin from this chat (" + modelLabel(pin.chat) + ")", "chat", ""));
+    if (pin.project) menu.appendChild(item("Unpin from this project (" + modelLabel(pin.project) + ")", "project", ""));
     menu.hidden = false;
     $("#model-pin").setAttribute("aria-expanded", "true");
     var first = menu.querySelector("button"); if (first) first.focus();
@@ -3365,7 +3402,7 @@
     var sel = $("#model-select");
     sel.addEventListener("pointerdown", refreshModelState);
     sel.addEventListener("focus", refreshModelState);
-    sel.addEventListener("change", function (e) { S.nextModel = e.target.value; renderPin(); });
+    sel.addEventListener("change", function (e) { S.nextModel = e.target.value; renderPin(); updateStatus(); wakeEarly("select"); });
     /* build 67: the open list shows the full lines, the closed box only the name (phone) */
     ["pointerdown", "mousedown", "focus"].forEach(function (ev) { sel.addEventListener(ev, function () { sel.setAttribute("data-open", "1"); modelNameOnly(sel); }); });
     ["blur", "change"].forEach(function (ev) { sel.addEventListener(ev, function () { sel.removeAttribute("data-open"); modelNameOnly(sel); }); });
@@ -3431,8 +3468,8 @@
 
       var cands = r.candidates || [];
       var msel = h("select", { id: "vision-model" });
-      msel.appendChild(h("option", { value: "", text: "Auto (recommended)" + (r.auto_choice ? ": " + r.auto_choice : "") }));
-      cands.forEach(function (c) { msel.appendChild(h("option", { value: c.name, text: c.name + (c.local ? " (on this computer)" : " (online)") + (c.sees === "no" ? " - text only" : "") })); });
+      msel.appendChild(h("option", { value: "", text: "Auto (recommended)" + (r.auto_choice ? ": " + modelLabel(r.auto_choice) : "") }));
+      cands.forEach(function (c) { msel.appendChild(h("option", { value: c.name, text: modelLabel(c.name) + (c.local ? " (on this computer)" : " (online)") + (c.sees === "no" ? " - text only" : "") })); });
       msel.value = cfg.model || "";
       if (msel.value !== (cfg.model || "")) msel.value = "";
       panel.appendChild(field("Which model?", msel, null, "Auto picks the best choice you have. Online models send your picture over the internet.", "models.vision.model"));
@@ -4295,7 +4332,7 @@
         h("dl", { cls: "kv" },
           h("dt", { text: "System" }), h("dd", { text: a.platform || "Unknown" }),
           h("dt", { text: "Project folder" }), h("dd", { text: st.workspace || "None chosen" }),
-          h("dt", { text: "Model" }), h("dd", { text: st.model ? st.model + (cur ? (cur.local ? " (runs on this network)" : " (online service)") : "") : "None chosen yet" }),
+          h("dt", { text: "Model" }), h("dd", { text: st.model ? modelLabel(st.model) + (cur ? (cur.local ? " (runs on this network)" : " (online service)") : "") : "None chosen yet" }),
           h("dt", { text: "App" }), h("dd", { text: (a.product || "Trigami") + " " + (a.version || "") + ", build " + (a.build || "?") }))));
     }).catch(loadFail(holder)).then(function () { return secNetworkMachines(netBox); });
   }
@@ -4333,7 +4370,7 @@
     var admin = S.running && window.TrigamiAdmin && window.TrigamiAdmin.waiting();
     var v = A.runSnapshot({
       now: now, lost: CONN.isLost() || S.connOk === false, running: S.running, waiting: !!S.question || S.runState === "waiting" || approval || admin,
-      model: (S.running && LIVE.model) || (S.st && S.st.model), thinking: LIVE.thinkChars > 0,
+      model: modelLabel((S.running && LIVE.model) || (S.st && S.st.model)), thinking: LIVE.thinkChars > 0,
       started: LF.since, step: PROG.step, limit: PROG.limit,
       speed: host && (arguments.length ? speed : METER && METER.gauge && METER.gauge.view(now)),
       context: host && (arguments.length ? context : M && METER && M.contextView(METER.ctx))
@@ -4692,12 +4729,13 @@
 
   function chooseModel(name, quiet) {
     var prev = S.st && S.st.model;
-    return chooseModelFlow(function (b) { return api("POST", "/api/model", b); }, askConfirm, name).then(function (r) {
+    return chooseModelFlow(function (b) { return api("POST", "/api/model", b); }, askConfirm, name, modelLabel(name)).then(function (r) {
       if (r && r.canceled) { var sel0 = $("#model-select"); if (prev && sel0) sel0.value = prev; return r; }
       if (S.st) S.st.model = name;
       S.nextModel = "";   /* choosing the main model starts afresh: no separate pick for the next messages */
       renderModelSelect(); updateStatus(); refreshModelState();
-      if (!quiet) toast("Model: " + name);
+      if (!quiet) toast("Model: " + modelLabel(name));
+      if (!quiet && pickedModel() === name) wakeEarly("select");
       return refreshState();
     }).catch(function (x) { fail(x); var sel = $("#model-select"); if (prev && sel) sel.value = prev; throw x; });
   }
@@ -4713,28 +4751,28 @@
         var isFb = m.group === "fallback" || m.fallback_only === true;
         var inUse = m.is_main === true || (m.is_main == null && S.st && S.st.model === m.name);
         var keyNote = m.api_key_env ? (r.key_present && r.key_present[m.name] ? "key found" : "key variable not set") : "";
-        var h0 = S.health[m.name];
+        var h0 = S.health[m.name], shown = modelLabel(m.name);
         var row = h("div", { cls: "list-item" + (inUse ? " current" : ""), attrs: { "data-setting": "models." + m.name } },
-          h("span", { cls: "name", text: m.name }),
+          h("span", { cls: "name", text: shown, title: m.name }),
           h("span", { cls: "chip muted", text: m.pair ? ("on " + (m.pair_name || "another computer")) : (m.local ? "local" : "online") }),
           inUse ? h("span", { cls: "chip", text: "in use" }) : null,
           isFb ? h("span", { cls: "chip muted", text: "backup only" }) : null,
           h0 === true ? h("span", { cls: "chip ok", text: "answered" }) : (h0 === false ? h("span", { cls: "chip bad", text: "did not answer" }) : h("span", { cls: "chip muted", text: "not tested" })),
-          h("span", { cls: "sub", text: (m.pair ? "shared by " + (m.pair_name || "another computer") + " at " + m.base_url.replace(/^https?:\/\//, "").replace(/\/v1$/, "") : m.protocol + " | " + m.base_url) + (keyNote ? " | " + keyNote : "") }),
+          h("span", { cls: "sub", text: (shown !== m.name ? m.name + " | " : "") + (m.pair ? "shared by " + (m.pair_name || "another computer") + " at " + m.base_url.replace(/^https?:\/\//, "").replace(/\/v1$/, "") : m.protocol + " | " + m.base_url) + (keyNote ? " | " + keyNote : "") }),
           h("span", { cls: "grow" }),
           inUse ? null : h("button", { type: "button", cls: "btn small", text: isFb ? "Make it the main model" : "Use", attrs: isFb ? { title: "This is a backup model. Trigami asks you first." } : null, on: { click: function () { chooseModel(m.name).then(function () { secModels(box); }).catch(function () {}); } } }),
           h("button", { type: "button", cls: "btn small", text: "Test", on: { click: function () { testModel(m, res); } } }),
           h("button", { type: "button", cls: "btn small", text: "Edit", on: { click: function () { modelForm(box, m, r); } } }),
           h("button", { type: "button", cls: "btn small deny", text: "Delete", on: { click: function () {
-            askConfirm({ title: "Delete " + m.name + "?", message: "This removes the entry from your model list. The model itself is not touched.", confirmLabel: "Delete", danger: true }).then(function (ok) {
+            askConfirm({ title: "Delete " + shown + "?", message: "This removes the entry from your model list. The model itself is not touched.", confirmLabel: "Delete", danger: true }).then(function (ok) {
               if (!ok) return;
-              api("DELETE", "/api/models/" + encodeURIComponent(m.name)).then(function () { toast("Deleted " + m.name); return refreshState().then(function () { return secModels(box); }); }).catch(fail);
+              api("DELETE", "/api/models/" + encodeURIComponent(m.name)).then(function () { toast("Deleted " + shown); return refreshState().then(function () { return secModels(box); }); }).catch(fail);
             });
           } } }));
         var into = isFb ? fbList : list;
         into.appendChild(row);
         into.appendChild(res);
-        rows.push({ nodes: [row, res], fields: [m.name, m.protocol, m.pair_name, m.local ? "local" : "online",
+        rows.push({ nodes: [row, res], fields: [m.name, shown, m.protocol, m.pair_name, m.local ? "local" : "online",
           isFb ? "backup" : "", inUse ? "in use" : ""] });
         if (m.pair) {
           api("GET", "/api/pair/status/" + encodeURIComponent(m.name)).then(function (st) {
@@ -4990,7 +5028,7 @@
         var c = card("other", "Another model from my list", otherChosen, names.length ? ["ok", "Ready"] : ["muted", "Needs setup"]);
         if (!names.length) { c.body.appendChild(h("div", { cls: "hint", text: "Add a second model to your list above first; the one in use cannot be its own backup." })); return; }
         var sel = h("select", { id: "fb-model" });
-        names.forEach(function (n) { sel.appendChild(h("option", { value: n, text: n })); });
+        names.forEach(function (n) { sel.appendChild(h("option", { value: n, text: modelLabel(n) })); });
         if (otherChosen) sel.value = cfg.model;
         c.body.appendChild(field("Model", sel));
         c.body.appendChild(h("div", { cls: "row" }, h("button", { type: "button", cls: "btn primary", text: "Use this model", on: { click: function () {
@@ -5065,7 +5103,8 @@
       h("h2", { text: "Help before giving up" }),
       h("p", { cls: "hint", text: "When a run is stuck, Trigami can look things up before it stops." }));
     var body = h("div"); panel.appendChild(body);
-    api("GET", "/api/help/settings").then(function (r) {
+    Promise.all([api("GET", "/api/help/settings"), api("GET", "/api/advanced")]).then(function (both) {
+      var r = both[0], more = both[1];
       var cfg = r.settings || {}, lim = (r.limits && r.limits.no_progress_minutes) || [1, 60], setUp = !!r.fallback_set_up;
       var mins = h("input", { type: "number", id: "help-minutes", value: String(cfg.no_progress_minutes), min: String(lim[0]), max: String(lim[1]), step: "1" });
       body.appendChild(field("Minutes without progress before I look for help", mins, null, "Between " + lim[0] + " and " + lim[1] + " minutes."));
@@ -5074,14 +5113,13 @@
       body.appendChild(web.node);
       body.appendChild(look.node);
       body.appendChild(h("p", { cls: "hint", text: "The second look sends a short summary of the task and result to the fallback model. It counts against its daily limit and never happens in Private mode." }));
-      /* build 74: the finish check (on by default) and the second look by another model (off by default) */
-      var fin = switchRow("Finish check", cfg.finish_check !== false, null, "models.help.finish_check");
+      /* build 74: the finish check (on by default) and the second look by another model (off by default). Build 121: one choice for the
+         finish check and the fresh eyes check; a saved number of extra steps still counts */
+      var end = selectField("Check finished work", "help-end-check", [["off", "Off"], ["standard", "Standard"], ["fresh", "Fresh eyes"]],
+        endCheckOf(cfg, more), null, "models.help.end_check",
+        "Standard checks each thing you asked for against test results. Fresh eyes also looks at the work again from the start.");
       var fullLook = switchRow("Second look by another model", cfg.second_look_full === true && setUp, null, "models.help.second_look_full");
-      var finLim = (r.limits && r.limits.finish_check_steps) || [1, 50];
-      var finSteps = h("input", { type: "number", id: "help-finish-steps", value: String(cfg.finish_check_steps != null ? cfg.finish_check_steps : 15), min: String(finLim[0]), max: String(finLim[1]), step: "1" });
-      body.appendChild(fin.node);
-      body.appendChild(h("p", { cls: "hint", attrs: { "data-help-finish": "1" }, text: "Before saying done, Trigami lists what you asked for and checks each item against tests or output from the run; anything without proof is listed as not verified." }));
-      body.appendChild(field("Most extra steps for the finish check", finSteps, null, "Between " + finLim[0] + " and " + finLim[1] + " steps."));
+      body.appendChild(end.node);
       body.appendChild(fullLook.node);
       body.appendChild(h("p", { cls: "hint", attrs: { "data-help-full": "1" }, text: "Sends your request, the requirement list and the changed files to the fallback model for one more look. Off in Private mode." }));
       if (!setUp) {
@@ -5096,13 +5134,15 @@
       }
       web.control.addEventListener("change", function () { save({ web_search_when_stuck: web.control.checked }, "the web search setting"); });
       look.control.addEventListener("change", function () { save({ second_look: look.control.checked }, "the second look setting"); });
-      fin.control.addEventListener("change", function () { save({ finish_check: fin.control.checked }, "the finish check setting"); });
-      fullLook.control.addEventListener("change", function () { save({ second_look_full: fullLook.control.checked }, "the second look by another model"); });
-      finSteps.addEventListener("change", function () {
-        var v = Number(finSteps.value);
-        if (!(v >= finLim[0] && v <= finLim[1])) { toast("Pick a number from " + finLim[0] + " to " + finLim[1] + ".", true); finSteps.value = String(cfg.finish_check_steps != null ? cfg.finish_check_steps : 15); return; }
-        save({ finish_check_steps: v }, "the finish check steps");
+      var saving = Promise.resolve();   /* one after the other, because the arrow keys change it several times in a row */
+      end.control.addEventListener("change", function () {
+        var v = endCheckValues(end.control.value);
+        saving = saving.then(function () { return api("PUT", "/api/help/settings", { finish_check: v.finish_check }); })
+          .then(function () { cfg.finish_check = v.finish_check; return api("PUT", "/api/advanced", { fresh_eyes: v.fresh_eyes }); })
+          .then(function () { more.fresh_eyes = v.fresh_eyes; toast("Saved the check of finished work"); })
+          .catch(function (e) { end.control.value = endCheckOf(cfg, more); showErr(e); toast((e && e.message) || "Not saved", true); });
       });
+      fullLook.control.addEventListener("change", function () { save({ second_look_full: fullLook.control.checked }, "the second look by another model"); });
       mins.addEventListener("change", function () {
         var v = Number(mins.value);
         if (!(v >= lim[0] && v <= lim[1])) { toast("Pick a number from " + lim[0] + " to " + lim[1] + ".", true); mins.value = String(cfg.no_progress_minutes); return; }
@@ -5242,7 +5282,7 @@
       }
       var cfg = r.config || {};
       var modelSel = h("select", { id: "sh-model" });
-      (r.models || []).forEach(function (n) { modelSel.appendChild(h("option", { value: n, text: n })); });
+      (r.models || []).forEach(function (n) { modelSel.appendChild(h("option", { value: n, text: modelLabel(n) })); });
       if (cfg.model) modelSel.value = cfg.model;
       var addrSel = h("select", { id: "sh-addr" });
       (r.candidates || []).forEach(function (c) { addrSel.appendChild(h("option", { value: c.address, text: c.address + " (" + c.kind + ")" })); });
@@ -5451,6 +5491,7 @@
     else if (seed && seed.name) f.name.value = seed.name;
     var grid = h("div", { cls: "form-grid" },
       nameField,
+      text("label", "Name shown on the screens", "label", "text", "Leave it empty to show the name above."),
       sel("protocol", "Kind of server", ["openai", "anthropic", "ollama", "claude-cli", "codex-cli"]),
       text("base_url", "Server address", "base_url", "url", "Starts with http:// or https://"),
       text("model", "Model name on the server", "model", "text", "For example qwen3:8b. Leave it empty if the server only has one model."),
@@ -5465,7 +5506,7 @@
         text("num_ctx", "Ollama window (tokens)", "num_ctx", "number"),
         sel("engine", "Server kind", ["auto", "ollama", "llamacpp", "lmstudio", "vllm", "none"]),
         sel("constrain", "Tidy tool output", ["auto", "off", "always"]),
-        sel("reasoning", "Reasoning option", ["none", "budget_tokens", "effort"]),
+        sel("reasoning", "Reasoning option", ["none", "budget_tokens", "effort", "both"]),
         bool("probe", "Let the app ask the server what it can do"),
         bool("hosted", "This is an online service"),
         visionField(),
@@ -5478,7 +5519,7 @@
     var save = h("button", { type: "button", cls: "btn primary", text: "Save model" });
     save.addEventListener("click", function () {
       var body = {};
-      ["protocol", "base_url", "model", "api_key_env", "tool_mode", "engine", "constrain", "reasoning"].forEach(function (k) { body[k] = f[k].value.trim(); });
+      ["label", "protocol", "base_url", "model", "api_key_env", "tool_mode", "engine", "constrain", "reasoning"].forEach(function (k) { body[k] = f[k].value.trim(); });
       [["timeout", false], ["max_tokens", true], ["context_window", true], ["compact_at", true], ["num_ctx", true]].forEach(function (p) {
         var raw = f[p[0]].value.trim();
         if (raw === "") return;
@@ -5501,11 +5542,11 @@
       if (!name) { err.hidden = false; err.textContent = "Give the model a name."; return; }
       save.disabled = true;
       api("PUT", "/api/models/" + encodeURIComponent(name), body).then(function () {
-        toast("Saved " + name);
+        toast("Saved " + (body.label || name));
         return refreshState().then(function () { return secModels(box); });
       }).catch(function (x) { save.disabled = false; err.hidden = false; err.textContent = x.message; });
     });
-    var formPanel = h("section", { cls: "panel" }, h("h2", { text: isNew ? "Add a model" : "Edit " + e.name }), grid, adv, err,
+    var formPanel = h("section", { cls: "panel" }, h("h2", { text: isNew ? "Add a model" : "Edit " + modelLabel(e.name) }), grid, adv, err,
       h("div", { cls: "row" }, save, h("button", { type: "button", cls: "btn", text: "Cancel", on: { click: function () { secModels(box); } } })));
     box.appendChild(formPanel);
     f.name.disabled ? f.base_url.focus() : f.name.focus();
@@ -7595,18 +7636,6 @@
     var sizeField = field("Text size", h("div", { cls: "row range-row" }, size, out), "text_size", "Makes the text in Trigami bigger or smaller.", "general.text_size");
     sizeField.querySelector("label").htmlFor = "ts";
     look.appendChild(sizeField);
-    box.appendChild(look);
-
-    var think = panel("Thinking");
-    var rs = (S.st && S.st.reasoning) || {};
-    var rsel = selectField("Reasoning level", "set-reasoning",
-      (rs.options || []).map(function (o) { return [o.value, o.label]; }), rs.level || "default", "reasoning_level", "general.reasoning",
-      rs.supported
-        ? "Low answers fastest. High thinks longer and is slower. It applies to the next task. " + (rs.text ? "Now: " + rs.text + "." : "")
-        : "The chosen model has no reasoning option. To add one, set its Reasoning option on the Models screen.");   /* build 83: the hint sits inside the field like every other setting */
-    rsel.control.disabled = !rs.supported || S.running;
-    rsel.control.addEventListener("change", function () { chooseReasoning(rsel.control.value); });
-    think.appendChild(rsel.node);
     var preview = switchRow("Local answer previews", localPreviews, null, "general.previews");
     preview.control.disabled = previewSaving;
     preview.control.addEventListener("change", function () {
@@ -7620,10 +7649,10 @@
         fail(error);
       });
     });
-    think.appendChild(preview.node);
-    think.appendChild(hintP("Preview simple math, conversions and the selected model in a new chat or Ctrl+K. " +
+    look.appendChild(preview.node);
+    look.appendChild(hintP("Preview simple math, conversions and the selected model in a new chat or Ctrl+K. " +
       "Applies to every device connected to this dashboard. Only the switch is shared. Possible lookups delay model preloading. The first reply may take longer."));
-    box.appendChild(think);
+    box.appendChild(look);
 
     var start = panel("Startup");
     var adv = switchRow("Always show live work", !!ui.advanced, null, "general.startup");
@@ -8362,7 +8391,7 @@
     add("Commands", "Show keyboard shortcuts", "", "keys keyboard", function () { openHelp("@shortcuts"); });
     ((S.st && S.st.models) || []).forEach(function (m) {
       if (S.st && m.name === S.st.model) return;
-      add("Commands", "Use model " + m.name, m.local ? "local" : "online", "switch choose pick", function () { chooseModel(m.name).catch(function () {}); });
+      add("Commands", "Use model " + modelLabel(m.name), m.local ? "local" : "online", "switch choose pick " + m.name, function () { chooseModel(m.name).catch(function () {}); });
     });
 
     var TAB_WORDS = { general: "launch sign in startup theme", safety: "trust", phone: "alerts notifications telegram ntfy email push pair qr", connections: "browser extensions add-ons addons add ons connect mcp worker",
@@ -8379,7 +8408,6 @@
     [["Theme", "general", "general.theme", "dark light color appearance"], ["Text size", "general", "general.text_size", "font bigger smaller zoom"],
       ["Always show live work", "general", "general.startup", "open in the advanced view startup default simple live work details"],
       ["Local answer previews", "general", "general.previews", "local calculator conversions selected model"],
-      ["Reasoning level", "general", "general.reasoning", "thinking think budget effort slow fast low medium high"],
       ["Safety level (profile)", "safety", "safety.profile", "careful trusted risky questions"], ["Shell commands", "safety", "safety.shell", "terminal command allowlist"],
       ["Web access", "safety", "safety.web", "internet fetch pages"], ["Sending data to websites", "safety", "safety.web_methods", "post upload"],
       ["Local network access", "safety", "safety.local_network", "lan devices"], ["Don't ask before running commands, reading or changing files, or fetching pages", "safety", "safety.auto_allow", "automatic yes auto allow delete write"],
@@ -8442,6 +8470,9 @@
       ["Version and build number", "about", "", "about product"]].forEach(function (x) {
       add("Settings", x[0], tabTitle(x[1]) || (x[1] === "projects" ? "Projects" : x[1][0].toUpperCase() + x[1].slice(1)), x[3], function () { openSettings(x[1], x[2] || undefined); });
     });
+    if (reasoningOf(S.st, pickedModel())) {
+      add("Settings", "Reasoning level", "Chat", "thinking think budget effort slow fast low medium high", function () { showReasoningPicker(); });
+    }
     add("Settings", "Add a model", "Models", "new server endpoint ollama lm studio llama.cpp openai anthropic api key cloud", function () { showScreen("models"); });
     add("Commands", "Eyes: watch my screen and coach me", "", "eyes screen watch coach look pause", function () { var b = $("#btn-eyes"); if (b) b.click(); });
     add("Commands", "Setup checklist", "", "welcome first steps getting started begin new user", function () { goToSteps(); });
@@ -8798,7 +8829,8 @@
     if (more) more.addEventListener("click", function (e) { e.stopPropagation(); toggleComposerOpts(); });
     document.addEventListener("click", function (e) {
       var t = e.target;
-      if (opts && opts.getAttribute("data-open") === "1" && t && t.closest && !t.closest("#composer-opts") && !t.closest("#btn-more")) closeComposerOpts();
+      /* a search result opens this menu and focuses a picker in it before its own click arrives here; any other click outside takes the focus away first */
+      if (opts && opts.getAttribute("data-open") === "1" && t && t.closest && !t.closest("#composer-opts") && !t.closest("#btn-more") && !opts.contains(document.activeElement)) closeComposerOpts();
       var hm = $("#hdr-menu");
       if (hm && !hm.hidden && t && t.closest && !t.closest(".hdr-menu-wrap")) closeHeaderMenu();
       var nm = $("#nav-more");
@@ -8877,7 +8909,7 @@
     initClean();           /* build 69 (C1): the clean shell's menus, then the saved layout */
     initPanels();          /* build 69 (C2): the side panel, closed until opened, and its headings */
     initCameraBar();
-    $("#reasoning-select").addEventListener("change", function (e) { chooseReasoning(e.target.value); });
+    $("#reasoning-select").addEventListener("change", function (e) { chooseReasoning(pickedModel(), e.target.value); });
     $("#adv-toggle").addEventListener("click", function () { setView(!isAdvanced(), true); });
     $("#btn-settings").addEventListener("click", function () { openSettings(); });
     $("#btn-help").addEventListener("click", function () { openHelp(); });
@@ -8960,7 +8992,7 @@
     if (window.TrigamiNotifyUI) window.TrigamiNotifyUI.init({ h: h, api: api, clear: clear, toast: toast, fail: fail, panel: panel, field: field, selectField: selectField,
       switchRow: switchRow, pageIntro: pageIntro, hintP: hintP, askConfirm: askConfirm, openSettings: openSettings, telegram: secPhone });
     if (window.TrigamiUsage) window.TrigamiUsage.init({ h: h, api: api, clear: clear, toast: toast, fail: fail, moreFold: moreFold, field: field });
-    if (window.TrigamiEyes) window.TrigamiEyes.init({ h: h, api: api, clear: clear, toast: toast, fail: fail, askConfirm: askConfirm,
+    if (window.TrigamiEyes) window.TrigamiEyes.init({ h: h, api: api, clear: clear, toast: toast, fail: fail, askConfirm: askConfirm, modelLabel: modelLabel,
       camErrorText: camErrorText, camEvery: camEvery, camFrameBody: camFrameBody, camMin: CAM_MIN_EVERY, camDefault: CAM_DEFAULT_EVERY,
       setCamera: applyCamera, stopOnLeave: cameraStopOnLeave });
     if (window.TrigamiRig) window.TrigamiRig.init({

@@ -142,7 +142,7 @@ def confirm_info(entry, fb_names: set[str], last_test: dict | None) -> dict | No
         parts.append("It did not pass its test.")
     if not reasons:
         return None
-    return {"message": f"Make {entry.name} your main model? " + " ".join(parts), "reasons": reasons}
+    return {"message": f"Make {getattr(entry, 'label', '') or entry.name} your main model? " + " ".join(parts), "reasons": reasons}
 
 
 # ---- what the app holds -----------------------------------------------------------------------------------------------

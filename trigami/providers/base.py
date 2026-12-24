@@ -15,6 +15,20 @@ from ..textclip import clip as _clip
 # 2.1.4: the engine (llama.cpp) wrote a whole reply, could not read it as its chat format and threw it away: nothing in it ran.
 FORMAT_ERROR = re.compile(r"(?:returned HTTP 500|reported an error in the stream): The model produced output that does not match "
                           r"the expected peg-[a-z0-9]+ format$")
+# What the errors of a model engine that is not there say: stopped, refused, no reply, a dropped connection.
+ENGINE_DOWN = re.compile(r"(?i)(engine stopped|HTTP 503|could not connect to|did not accept the connection|sent no reply|"
+                         r"connection to .{1,80} dropped|the stream from .{1,80} was interrupted)")
+
+
+def rejected_tool_call(text: str) -> bool:
+    """True when a provider error says the model server failed to read a tool call in the reply."""
+    low = text.lower()
+    return "malformed tool call" in low or "failed to parse tool call" in low
+
+
+def reply_unread(text: str) -> bool:
+    """Build 121: a provider error that says the model server could not read the model's own reply, in any of its wordings."""
+    return bool(FORMAT_ERROR.search(text)) or rejected_tool_call(text) or "failed to parse input at pos" in text.lower()
 
 
 _tool_needed: ContextVar[bool] = ContextVar("tool_needed", default=False)
@@ -36,6 +50,7 @@ def needs_tool() -> bool:
 
 class ProviderError(Exception):
     """A model endpoint failed. Never contains headers or API keys."""
+    said = ""  # build 121: the server's own message at greater length (see server_said), for the audit log only
 
 
 @dataclass
@@ -124,6 +139,16 @@ def error_text(body: str) -> str:
     return _QUOTED_REPLY.sub(r"\1", _error_text(body))
 
 
+SAID_CHARS = 2_000
+
+
+def server_said(body: str, key: str) -> str:
+    """Build 121: the start of a server's message for the log, a little over SAID_CHARS so that the scrubber sees a secret at the cut whole.
+    A reply it quotes stays out here too, because it can hold thinking; its size is kept."""
+    text = _QUOTED_REPLY.sub(lambda m: f"{m[1]} ({len(m[0]) - len(m[1])} characters of the reply left out)", _error_text(body))
+    return redact(text, key)[:SAID_CHARS + 256]
+
+
 def _error_text(body: str) -> str:
     raw = (body or "").strip()
     try:
@@ -164,7 +189,9 @@ def http_error(name: str, status: int, body: str, key: str) -> ProviderError:
     full = redact(error_text(body), key)
     msg = gist(full)
     hint = _TEMPLATE_HINT if is_role_order_error(full) else ""  # judged on the whole text: the cut may drop the phrase
-    return ProviderError(f"{name} returned HTTP {status}" + (f": {msg}" if msg else "") + hint)
+    err = ProviderError(f"{name} returned HTTP {status}" + (f": {msg}" if msg else "") + hint)
+    err.said = server_said(body, key)
+    return err
 
 
 def transport_message(name: str, exc: BaseException, timeout: float | None = None) -> str:

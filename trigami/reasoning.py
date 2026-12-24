@@ -9,6 +9,7 @@ A registry entry says HOW its server wants the level (`reasoning`):
   none          send nothing (the default; other engines and hosted APIs are unaffected)
   budget_tokens send `reasoning_budget_tokens` (Basalt: a cap on thinking tokens)
   effort        send OpenAI-style `reasoning_effort` ("low" | "medium" | "high")
+  both          send the budget as `budget_tokens` does, plus `reasoning_effort` with the chosen level (build 121)
 Nothing here touches the network.
 """
 
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-MODES = ("none", "budget_tokens", "effort")
+MODES = ("none", "budget_tokens", "effort", "both")
 LEVELS = ("low", "medium", "high", "default")
 LABELS = {"low": "Low", "medium": "Medium", "high": "High", "default": "Model default"}
 BUDGETS = {"low": 1024, "medium": 4096, "high": 16384}  # thinking tokens, for budget_tokens
@@ -54,8 +55,8 @@ def resolve(entry, choice: object = None) -> str:
 class Plan:
     fields: dict  # extra request fields, empty when nothing is sent
     max_tokens: int | None  # a max_tokens to send, or None to leave it as the caller had it
-    budget: int | None = None  # the thinking budget actually sent (budget_tokens only)
-    room: int = 0  # the answer room kept above the budget (budget_tokens only)
+    budget: int | None = None  # the thinking budget actually sent (budget_tokens and both)
+    room: int = 0  # the answer room kept above the budget (budget_tokens and both)
 
 
 NOTHING = Plan({}, None)
@@ -68,7 +69,9 @@ def plan(mode: str, level: str, base_max_tokens: int, window: int | None = None,
     be all thinking and a file of 8 KB or more fits in one write_file call. A window caps it at half the window;
     the room then shrinks (never below SMALL_ROOM, and never above half the cap) and the budget lowers to fit.
     `cap` (build 43) lowers the thinking budget for a tool-calling step: the answer room stays as it was. In effort
-    mode a cap below the High budget sends "low"."""
+    mode a cap below the High budget sends "low".
+    `both` sends that same budget and also the level's word. The cap changes only the budget, never the word: the word is part of the
+    prompt the engine builds, so changing it between steps would make the engine read the whole prompt again."""
     if level not in BUDGETS or mode == "none":
         return NOTHING
     if mode == "effort":
@@ -88,7 +91,8 @@ def plan(mode: str, level: str, base_max_tokens: int, window: int | None = None,
     max_tokens = max(base_max_tokens, budget + room)
     if ceiling is not None:
         max_tokens = min(max_tokens, ceiling)
-    return Plan({"reasoning_budget_tokens": budget}, max_tokens, budget, room)
+    fields = {"reasoning_budget_tokens": budget, **({"reasoning_effort": level} if mode == "both" else {})}
+    return Plan(fields, max_tokens, budget, room)
 
 
 def describe(mode: str, level: str, base_max_tokens: int = 4096, window: int | None = None) -> str:

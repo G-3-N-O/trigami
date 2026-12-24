@@ -569,10 +569,15 @@ class FinishCheck:
         return self.agent.helpsteps.tuning
 
     def skip_reason(self, step: int, final_text: str) -> str:
+        fresh = getattr(self.agent, "_fresh", None)
+        if fresh is not None and fresh.took:
+            return fresh.words()
+        return self.not_for(step, final_text) if self.tuning.finish_check else "switched off in Settings"
+
+    def not_for(self, step: int, final_text: str) -> str:
+        """Why no check of finished work fits this run, whatever is switched on in Settings; "" when one does."""
         a = self.agent
         gate = a.gate
-        if not self.tuning.finish_check:
-            return "switched off in Settings"
         if getattr(a, "help_home", None) is None:
             return "this run has no settings folder"  # a bare agent (a test or an embedded run): the user's settings cannot be read
         if gate is None or not getattr(a, "spec_check", True):

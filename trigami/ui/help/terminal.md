@@ -40,7 +40,7 @@ Type `/` and the command name. Press `?` (with an empty box) or F1 for the full 
 | `/help` and `/help safety` | Open help, or one topic |
 | `/settings` | Theme, safety summary, models, advanced numbers, About |
 | `/model` and `/model NAME` | Show the models, or pick one for the next task |
-| `/reasoning` and `/reasoning LEVEL` | Show or set how long a thinking model may think: low, medium, high or default (only for models set up for it) |
+| `/reasoning` and `/reasoning LEVEL` | Show or set how long the model in use may think: low, medium, high or default (only for models set up for it) |
 | `/advanced` | Show a side panel with every step and tool call, step counts and speed |
 | `/sessions`, `/resume N`, `/branch N [turn]` | Saved conversations: list, continue, or fork from an earlier turn |
 | `/new` | Start a fresh conversation |

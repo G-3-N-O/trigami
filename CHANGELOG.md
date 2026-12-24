@@ -2,6 +2,23 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.2.0 build 121 (2026-12-24)
+
+### Help when a local model gets stuck
+- A local model that gets stuck now gets help instead of ending the job: another tool format, a web search, one short question to your fallback model, then a question to you. Your local model still does the work.
+- Jobs whose checks passed in the end are no longer marked as failed. A check that still fails still counts.
+
+### Models and sharing
+- Models can have plain names in the picker, and each model keeps its own reasoning level, set next to the message box.
+- Shared models: picking another model switches at once, and never in the middle of a job. The tool format is set by itself when you pair. Update both computers.
+
+### Simpler settings
+- One choice, "Check finished work" (Off, Standard, Fresh eyes), replaces three controls. The reasoning level is in one place.
+- Fresh eyes: the model looks at its finished work again from the start and may only object with a test that fails. It is new, and off unless you choose it.
+
+### If you go back to 2.1.4
+- Version 2.1.4 cannot read a models file that uses a display name or the new `reasoning = "both"`.
+
 ## 2.1.4 build 120 (2026-12-22)
 
 ### Faster coding on your own models

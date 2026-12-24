@@ -56,7 +56,7 @@ from . import update_api as _update
 from . import share_api as _share
 from . import worker_api as _worker
 from .store import (
-    ApiError, audit_tail, check_advanced, check_ui, clean_entry, effective_roots, list_folder, policy_view,
+    LEVELS_KEY, ApiError, audit_tail, check_advanced, check_ui, clean_entry, effective_roots, list_folder, policy_view,
     read_raw_registry, save_policy, valid_model_name, write_registry,
 )
 
@@ -478,7 +478,7 @@ def post_model(app, req):
 
 def _entry_view(e, app=None) -> dict:
     return {
-        "name": e.name, "base_url": e.base_url, "api_key_env": e.api_key_env, "protocol": e.protocol,
+        "name": e.name, "label": e.label, "base_url": e.base_url, "api_key_env": e.api_key_env, "protocol": e.protocol,
         "tool_mode": e.tool_mode, "model": e.model, "timeout": e.timeout, "max_tokens": e.max_tokens,
         "context_window": e.context_window, "compact_at": e.compact_at, "num_ctx": e.num_ctx, "probe": e.probe,
         "hosted": e.hosted, "engine": e.engine, "constrain": e.constrain, "reasoning": e.reasoning,
@@ -500,19 +500,9 @@ def _pair_cert_fp(app, pair_id: str) -> str:
         return ""
 
 
-def _pair_names(app) -> dict:
-    """host id -> the paired computer's name, from this computer's pairings (the share ClientStore; ShareStore is the host side and
-    has no pairings). Empty when nothing is paired."""
-    try:
-        from ..share.store import ClientStore
-        return {k: str(v.get("name") or "") for k, v in ClientStore(app.home, None).hosts().items() if isinstance(v, dict)}
-    except Exception:
-        return {}
-
-
 def get_models(app, req):
     reg, err, path = app.registry()
-    names = _pair_names(app)
+    names = app.pair_names()
     entries = [_entry_view(e, app) for e in reg.values()]
     fb = _mainmodel.fallback_names(app.config, reg)
     for v in entries:
@@ -687,6 +677,7 @@ def delete_model(app, req, name):
         except Exception:
             pass
     _mainmodel.unmark(app.config, name)
+    app.config.drop_reasoning(name)
     if app.model == name:
         reg, _e, _p = app.registry()
         # Build 69 (item 84): never the first entry of the list; the first one that is not a backup, or none
@@ -1196,7 +1187,11 @@ def get_advanced(app, req):
 
 
 def put_advanced(app, req):
-    app.config.update("advanced", check_advanced(_body(req)))
+    patch = check_advanced(_body(req))
+    wanted = [n for n, level in patch.get(LEVELS_KEY, {}).items() if level is not None]
+    if wanted and not set(wanted) <= set(app.registry()[0]):
+        raise ApiError(404, "unknown model")
+    app.config.update("advanced", patch)
     app.broker.timeout_s = app.config.advanced()["confirm_timeout_s"]
     _changed(app, "advanced")
     return 200, {**app.config.advanced(), "tuning": app.tuning_details()}

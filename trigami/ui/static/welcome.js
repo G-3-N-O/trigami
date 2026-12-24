@@ -9,13 +9,13 @@
   function steps(st, health) {
     st = st || {}; health = health || {};
     var models = st.models || [];
-    var name = st.model || "";
+    var name = st.model || "", shown = (st.model_labels && Object.prototype.hasOwnProperty.call(st.model_labels, name) && st.model_labels[name]) || name || "Your model";
     var last = st.last_run;
     var answers = !!name && (health[name] === true || (health[name] !== false && !!last && last.status === "done" && (!last.model || last.model === name)));
     var m;
     if (!models.length) m = { state: "todo", text: "Trigami thinks with a model that runs on this computer or online. It can look at this PC and suggest one that fits.", button: "Find a model for this PC", action: "find" };
-    else if (!answers) m = { state: "check", text: (name || "Your model") + " is added. Check that it answers." + (health[name] === false ? " The last check failed; see Models for why." : ""), button: health[name] === false ? "Open Models" : "Check that it answers", action: health[name] === false ? "models" : "test" };
-    else m = { state: "done", text: (name || "Your model") + " answers.", button: "Change model", action: "models" };
+    else if (!answers) m = { state: "check", text: shown + " is added. Check that it answers." + (health[name] === false ? " The last check failed; see Models for why." : ""), button: health[name] === false ? "Open Models" : "Check that it answers", action: health[name] === false ? "models" : "test" };
+    else m = { state: "done", text: shown + " answers.", button: "Change model", action: "models" };
     m.id = "model"; m.title = "Connect a model";
 
     var proj = st.project || null;

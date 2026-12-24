@@ -91,6 +91,26 @@ class Session:
             self.remote.shutdown()
 
 
+class TerminalConfirm:
+    """Build 121: the confirm callback of a front end that asks in a terminal. While the question waits, the computer that shares the
+    model may give its cards to another one (share/holds.py); the app window does the same through its cards (ui/runner.py). Set
+    `provider` once the session is open."""
+
+    def __init__(self, confirm: ConfirmFn) -> None:
+        self._confirm = confirm
+        self.provider: object = None
+
+    def __call__(self, tool: str, args: dict, reason: str) -> bool:
+        tell = getattr(self.provider, "person_waits", None)
+        if not callable(tell):
+            return self._confirm(tool, args, reason)
+        tell(True)
+        try:
+            return self._confirm(tool, args, reason)
+        finally:
+            tell(False)
+
+
 def _install_scope(home) -> str:
     """The saved Install-new-tools-for setting: user = Just me (the default), machine = Everyone. Read each time, so a change applies at once."""
     try:
@@ -791,6 +811,7 @@ def make_agent(session: Session, tuning: Tuning, *, max_steps: int, compact_at: 
         **(ov.agent if ov else {}),
     )
     agent.unmetered = growth.is_unmetered(entry)  # build 85: a model that costs nothing per call has no chat step ceiling
+    agent.unattended = bool(job) or origin in ("schedule", "mcp", "job", "headless", "bench")  # build 121: nobody is there to answer a question
     if ov is not None:
         _apply_overrides(session, agent, ov, on_event)
     from .wisdom import attach as _attach_wisdom  # build 61, item 11: the lessons bank

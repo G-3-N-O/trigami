@@ -349,7 +349,7 @@ class GreenRun:
     def _untested(self, task: str, changed: list[str]) -> list[str]:
         """What the task names and the tests that ran never mention. A file the run only read is not its work, so it does not count."""
         root = self.agent.gate.root
-        text, ran = test_sources(root, self.agent._edits.latest)
+        text, ran = test_sources(root, self.agent._edits.latest if self.agent._edits else ())
         code = _FILE.sub(" ", text)  # "merge.js" in a list of files is not a test of merge()
         out = [f for f in named_functions(task) if not _mentions(code, f)]
         for f in named_files(task):
@@ -374,6 +374,17 @@ class GreenRun:
         except (OSError, ValueError):
             return {}
 
+    def signs(self, task: str, changed: list[str]) -> tuple[list[str], list[str]]:
+        """(the signs of a harder job, what the task names and the tests never mention). No sign: a small job."""
+        a = self.agent
+        diff = review_mod.collect_diff(a.gate.root, a.base, a._diff_chars())
+        untested = self._untested(task, changed)
+        return [name for name, on in (
+            ("large", not speed.light_review(changed, len(diff), task)),
+            ("struggled", a._judge is not None and len(a._judge.failed_states) >= STRUGGLED),
+            ("weak tests", untested),
+            ("multi-stage", a.is_job)) if on], untested
+
     def judge(self, task: str, final_text: str) -> None:
         """Look at a final answer. Leaves `look` None when this module has no say: a run without the edit review, a question for the
         user, a run that changed no file, or a 2.1.3 finish check already under way. Any surprise means "not green"."""
@@ -391,13 +402,7 @@ class GreenRun:
             else:
                 look.why = self._why_not()
             if look.green:
-                diff = review_mod.collect_diff(a.gate.root, a.base, a._diff_chars())
-                look.untested = self._untested(task, changed)
-                look.signs = [name for name, on in (
-                    ("large", not speed.light_review(changed, len(diff), task)),
-                    ("struggled", len(a._judge.failed_states) >= STRUGGLED),
-                    ("weak tests", look.untested),
-                    ("multi-stage", a.is_job)) if on]
+                look.signs, look.untested = self.signs(task, changed)
                 look.level = level_for(look.signs, a.is_job and a.last_milestone)
                 try:
                     look.uncalled = callrules.missing_calls(task, named_functions(task), self._code)[:SHORT_GAPS]
@@ -411,12 +416,16 @@ class GreenRun:
         """This run's checking is decided here, so the 2.1.3 model checks stay out. A run that is no longer green gets them, checked or not."""
         return self.look is not None and self.look.green
 
+    def _level(self) -> str:
+        """The model check this answer calls for: none on a run that fresh eyes read (2.2.0)."""
+        return NONE if self.agent._fresh.took else self.look.level
+
     def owed(self) -> bool:
-        return bool(not self.checked and self.look and (self.look.level in (SHORT, FULL) or self.look.uncalled)
+        return bool(not self.checked and self.look and (self._level() in (SHORT, FULL) or self.look.uncalled)
                     and self.agent.helpsteps.tuning.finish_check)
 
     def words(self) -> str:
-        return WORDS[self.made or NONE]
+        return self.agent._fresh.words() or WORDS[self.made or NONE]
 
     # -- the plan
     def _file_ok(self, name: str) -> bool:
@@ -544,7 +553,7 @@ class GreenRun:
         self.checked = True
         if a.base is not None:
             a.base["finish_checked"] = True
-        self.made = self.look.level
+        self.made = self._level()
         t0 = time.monotonic()
         asked, reply = [], ""
         if self.made == SHORT:
@@ -572,7 +581,7 @@ class GreenRun:
         """Make the check the level calls for. True when it named missing requirements and the model was sent back with them."""
         a = self.agent
         if not self.owed():
-            if self.look is not None and (self.look.level in (SHORT, FULL) or self.look.uncalled) and not self.checked:
+            if self.look is not None and (self._level() in (SHORT, FULL) or self.look.uncalled) and not self.checked:
                 self.outcome = "switched off in Settings"
             return False
         if a.max_steps - step < 2 or a._in_hold_overrun():

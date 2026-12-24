@@ -24,7 +24,7 @@ _TEXT_EXT = (".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".rb", ".php",
 
 _ASSERT = re.compile(r"(?:^|[\s;(])(?:assert\b|self\.assert\w*\s*\(|assert\w*\s*\(|expect\s*\(|pytest\.raises|should\.)", re.I)
 _TEST_FUNC = re.compile(r"^\s*(?:async\s+)?def\s+test\w*|^\s*(?:it|test)\s*\(\s*['\"`]|^\s*func\s+Test\w+|^\s*#\[test\]")
-_SKIP = re.compile(r"@(?:\w+\.)*skip\w*|\bskipTest\b|\bpytest\.skip\b|\.skip\s*\(|\bxfail\b|\bxit\s*\(|\bxdescribe\b|"
+_SKIP = re.compile(r"@(?:\w+\.)*skip\w*|\bmark\.skip\w*|\b[sS]kipTest\b|\bpytest\.skip\b|\.skip\s*\(|\bxfail\b|\bxit\s*\(|\bxdescribe\b|"
                    r"\bxtest\s*\(|\.todo\s*\(")
 _COMMENT = re.compile(r"^\s*(#|//|\*|/\*)")
 

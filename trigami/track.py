@@ -795,6 +795,13 @@ class Tracker(Hook):
         if ladder is not None:
             self._max_rounds = max(1, min(int(getattr(getattr(ladder, "cfg", None), "rounds", MAX_HELP_ROUNDS) or MAX_HELP_ROUNDS), MAX_HELP_ROUNDS))
             ladder.rounds_total = self._max_rounds
+        self._help_held = False  # build 121: see hold_help
+
+    def hold_help(self, on: bool) -> None:
+        """Build 121: the agent's help steps for unusable replies are running (`on`), or over. The when-stuck steps wait meanwhile, so one
+        problem does not get both, and the no-progress clock starts again."""
+        self._help_held = on
+        self._calls_since_tool, self._progress_time = 0, self.clock()
 
     def tool_started(self) -> None:
         """The agent is about to run a tool: time inside it is not "nothing moved" (the clock starts again when it returns)."""
@@ -838,7 +845,9 @@ class Tracker(Hook):
         self._calls_since_tool += 1
         why = self._no_progress_reason(now, ctx.step)
         hit = None
-        if self._resume_help and self._ladder_ready():
+        if self._help_held:
+            pass
+        elif self._resume_help and self._ladder_ready():
             self._resume_help = False  # build 85: a resumed run that ended mid-streak starts with the next help step, not the same approach
             hit = self._stuck_climb(ctx.step, resumed=True)
         elif why and self._ladder_ready():

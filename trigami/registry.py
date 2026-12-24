@@ -6,6 +6,7 @@ import json
 import os
 import re
 import tomllib
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,6 +30,19 @@ class RegistryError(Exception):
     pass
 
 
+LABEL_MAX = 60  # characters of a display name
+# Characters that Python calls printable although nothing shows: fillers, joiners, variation selectors, the empty braille cell. (The
+# zero-width, text-direction and control characters are not printable.) Two names must not look the same because of one of these.
+_UNSEEN = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0e\uffa0\U0001d159\U000e0100-\U000e01ef]")
+
+
+def clean_label(value: object) -> str:
+    """`value` as a display name, or "" when it is not one: text of up to LABEL_MAX characters, none of them invisible, a control or
+    a text-direction character."""
+    text = value.strip() if isinstance(value, str) else ""
+    return text if len(text) <= LABEL_MAX and text.isprintable() and not _UNSEEN.search(text) else ""
+
+
 @dataclass(frozen=True)
 class ModelEntry:
     name: str
@@ -48,7 +62,7 @@ class ModelEntry:
     hosted: bool = False  # True: treat as a hosted API (no probes, no calibration)
     engine: str = "auto"  # which probe to use: auto | ollama | llamacpp | lmstudio | vllm | none
     constrain: str = "auto"  # schema-constrained tool output: auto (on retry / when calibration helps) | off | always
-    reasoning: str = "none"  # how the Reasoning level is sent: none | budget_tokens | effort
+    reasoning: str = "none"  # how the Reasoning level is sent: none | budget_tokens | effort | both
     terms_ok: bool = False  # claude-cli / codex-cli only: the user accepted the notice about their own sign-in
     pair: str = ""  # id of a paired computer (trigami pair): the model runs there; token and pin live outside this file
     # Wake on demand (build 38a): the engine starts on the first request and stops after it sits idle. Written only
@@ -68,6 +82,7 @@ class ModelEntry:
     own_hardware_for: str = ""  # build 65: the pair id (or host) the flag was set for; a paired entry counts only while it still matches
     own_hardware_fp: str = ""  # build 65: the paired host's pinned certificate fingerprint when the flag was set (a re-pair with another certificate voids it)
     load_seconds: int = 0  # about how long a cold start takes, for "will load about N s" in the model picker (0 = always on)
+    label: str = ""  # build 121: what the screens call this model ("" = its name). The name stays the key everywhere
 
     def api_key(self) -> str:
         """The environment variable if set, else the key pasted into Settings (OS secret store). Never logged or
@@ -106,17 +121,20 @@ def _parse_wake(name: str, raw: dict, base_url: str, protocol: str) -> tuple:
     return tuple(val)
 
 
-def _parse_entry(name: str, raw: dict) -> ModelEntry:
+def _parse_entry(name: str, raw: dict, strict: bool = True) -> ModelEntry:
     if not isinstance(raw, dict):
         raise RegistryError(f"model '{name}': entry must be a table")
     unknown = set(raw) - {
         "base_url", "protocol", "tool_mode", "model", "api_key_env", "timeout", "max_tokens",
         "context_window", "compact_at", "num_ctx", "probe", "hosted", "engine", "constrain", "pair",
         "reasoning", "terms_ok", "wake_start", "wake_idle_minutes", "wake_timeout",
-        "vision", "device", "pinned", "memory_gb", "load_seconds", "own_hardware", "own_hardware_for", "own_hardware_fp",
+        "vision", "device", "pinned", "memory_gb", "load_seconds", "own_hardware", "own_hardware_for", "own_hardware_fp", "label",
     }
     if unknown:
         raise RegistryError(f"model '{name}': unknown keys {sorted(unknown)}")
+    label = clean_label(raw.get("label"))
+    if not label and raw.get("label", "") != "" and strict:  # when a file is only read, a bad label is ignored and the entry's name shows
+        raise RegistryError(f"model '{name}': label must be text of up to {LABEL_MAX} characters on one line, none of them invisible")
     protocol = raw.get("protocol", "openai")
     if protocol not in PROTOCOLS:
         raise RegistryError(f"model '{name}': protocol must be one of {PROTOCOLS}")
@@ -239,10 +257,19 @@ def _parse_entry(name: str, raw: dict) -> ModelEntry:
         own_hardware=bool(raw.get("own_hardware", False)) and not flags["hosted"],
         own_hardware_for=str(raw.get("own_hardware_for") or "")[:80],
         own_hardware_fp=str(raw.get("own_hardware_fp") or "")[:128],
+        label=label,
     )
 
 
-def load_registry(path: str | os.PathLike) -> dict[str, ModelEntry]:
+def display_names(registry: dict[str, ModelEntry]) -> dict[str, str]:
+    """{name: what a screen calls it} for the models that have a label. When another model would look the same, the name follows it."""
+    shown = Counter((e.label or n).casefold() for n, e in registry.items())
+    return {n: e.label if shown[e.label.casefold()] == 1 else f"{e.label} ({n})" for n, e in registry.items() if e.label}
+
+
+def load_registry(path: str | os.PathLike, strict: bool = False) -> dict[str, ModelEntry]:
+    """Every entry of a registry file. A bad display name never costs the person their models: unless `strict` (what the editor uses
+    before it saves), it is ignored and the entry's own name shows."""
     p = Path(path)
     if ".example." in p.name:
         raise RegistryError(
@@ -261,7 +288,7 @@ def load_registry(path: str | os.PathLike) -> dict[str, ModelEntry]:
     models = data.get("models") if isinstance(data, dict) else None
     if not isinstance(models, dict) or not models:
         raise RegistryError(f"{p}: needs a non-empty [models.NAME] section")
-    return {name: _parse_entry(name, raw) for name, raw in models.items()}
+    return {name: _parse_entry(name, raw, strict) for name, raw in models.items()}
 
 
 def default_registry_path(cwd: Path | None = None) -> Path:

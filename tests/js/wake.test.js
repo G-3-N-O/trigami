@@ -123,3 +123,67 @@ test("a throwing onReady does not break the wake", async () => {
   await r.tick();
   assert.equal(r.text, "Ready");
 });
+
+/* build 121 (B4): the person picks a model */
+test("a pick asks once the choice stands, for the last model only, whatever was known before", async () => {
+  const asked = [];
+  const r = rig({ post: (select) => { asked.push(select); return Promise.resolve(r.reply); } });
+  r.reply = { needs_wake: true, state: "ready", eta_s: 0 };
+  r.w.poke("open");
+  await flush();
+  assert.equal(r.w.poke("typing"), false);   // ready, and asked a moment ago
+  for (let i = 0; i < 3; i++) r.w.poke("select");   // the arrow keys walk through the list
+  assert.deepEqual(asked, [false]);
+  assert.equal(r.w.poke("typing"), false);   // the pick is about to ask
+  r.reply = { needs_wake: true, state: "waking", eta_s: 90 };
+  r.chat = false;                            // "Use" on the Models screen counts too
+  await r.tick();
+  assert.deepEqual(asked, [false, true]);
+  assert.equal(r.text, "Waking the model, about 90 s");
+});
+
+test("a pick of a model on this computer asks nothing, and the first keystroke wakes it", async () => {
+  let there = true;
+  const r = rig({ picks: () => there });
+  r.w.poke("open");
+  await flush();
+  assert.equal(r.text, "Waking the model, about 3 min");
+  assert.equal(r.w.poke("select"), true);
+  there = false;
+  assert.equal(r.w.poke("select"), false);   /* also drops the pick before it, which had not gone out */
+  await r.tick();
+  assert.deepEqual([r.posts, r.gets, r.text], [1, 0, ""]);
+  assert.equal(r.w.poke("typing"), true);
+  await flush();
+  assert.equal(r.posts, 2);
+});
+
+test("an answer about the model before the pick is dropped", async () => {
+  const waiting = [];
+  const r = rig({ post: () => new Promise((ok) => waiting.push(ok)) });
+  r.w.poke("open");
+  r.w.poke("select");
+  await r.tick();
+  waiting[1]({ needs_wake: true, state: "ready", eta_s: 0 });
+  await flush();
+  waiting[0]({ needs_wake: true, state: "waking", eta_s: 200 });
+  await flush();
+  assert.equal(r.text, "");
+  assert.equal(r.w.state(), "ready");
+});
+
+test("another model's job shows in the host's words until it is over", async () => {
+  const r = rig();
+  r.reply = { needs_wake: true, state: "off", eta_s: 0, busy: "Nano is in the middle of a job." };
+  r.w.poke("select");
+  await r.tick();
+  assert.equal(r.text, "Nano is in the middle of a job.");
+  assert.equal(r.timers.filter((x) => x.fn)[0].ms, 15000);
+  await r.tick();
+  assert.equal(r.gets, 1);
+  assert.equal(r.text, "Nano is in the middle of a job.");
+  r.reply = { needs_wake: true, state: "off", eta_s: 0 };
+  await r.tick();
+  assert.equal(r.text, "");
+  assert.equal(r.timers.filter((x) => x.fn).length, 0);
+});

@@ -105,7 +105,10 @@ class AutoResumeTests(GuiCase):
         self.assertEqual(len(self.reader.events("run_end")), 1)
 
     def test_a_run_that_ends_unreadable_with_plan_steps_open_resumes_itself(self):
-        bad = oa_calls(("b", "read_file", {}))  # three invalid calls in a row end the run as parse_failed
+        self.paid_model()
+        # Three invalid calls in a row. Build 121: the help steps for unreadable replies come first, but at step 4 of 5 there is no room for one,
+        # so the run ends as parse_failed and the app's own continue takes over.
+        bad = oa_calls(("b", "read_file", {}))
         self.stub.queue(
             OPENAI_PATH,
             oa_calls(("p1", "plan", {"action": "set", "steps": "one\ntwo"})),
@@ -116,7 +119,7 @@ class AutoResumeTests(GuiCase):
             oa_calls(("p3", "plan", {"action": "done", "step": 2})),
             oa_text("Report: both steps are done."),
         )
-        self.c.post("/api/run", {"task": "x", "max_steps": 8})
+        self.c.post("/api/run", {"task": "x", "max_steps": 5})
         ends = wait_for(lambda: len(self.reader.events("run_end")) >= 2 and self.reader.events("run_end"), timeout=40)
         self.assertEqual([e["data"]["status"] for e in ends], ["parse_failed", "done"])
         msgs = [str(e["data"].get("data", {}).get("message", "")) for e in self.reader.events("agent") if e["data"].get("kind") == "warning"]
@@ -125,12 +128,32 @@ class AutoResumeTests(GuiCase):
 
     def test_an_unreadable_run_with_no_plan_does_not_resume(self):
         bad = oa_calls(("b", "read_file", {}))
+        self.paid_model()
         self.stub.queue(OPENAI_PATH, bad, bad, bad, oa_text("never reached"))
-        self.c.post("/api/run", {"task": "x", "max_steps": 8})
+        self.c.post("/api/run", {"task": "x", "max_steps": 4})
         wait_for(lambda: self.reader.events("run_end"), timeout=30)
         time.sleep(1.5)
         ends = self.reader.events("run_end")
         self.assertEqual([e["data"]["status"] for e in ends], ["parse_failed"])
+
+    def test_when_the_runs_own_help_for_unreadable_replies_failed_the_app_does_not_continue_on_top(self):  # build 121
+        bad = oa_calls(("b", "read_file", {}))
+        self.stub.queue(OPENAI_PATH, oa_calls(("p1", "plan", {"action": "set", "steps": "one\ntwo"})), *([bad] * 20))
+        self.c.post("/api/run", {"task": "x", "max_steps": 40})
+        wait_for(lambda: self.reader.events("run_end"), timeout=30)
+        time.sleep(1.5)
+        ends = [e["data"] for e in self.reader.events("run_end")]
+        self.assertEqual([e["status"] for e in ends], ["parse_failed"])
+        self.assertIn("The model's replies could not be used", ends[0]["final"])
+        self.assertIn("Switching tool mode", ends[0]["final"])  # what was tried
+
+    def test_an_unreadable_reply_is_helped_inside_the_run(self):  # build 121
+        bad = oa_calls(("b", "read_file", {}))
+        self.stub.queue(OPENAI_PATH, bad, bad, bad, oa_text("a summary of the work"), oa_text("The file says hello."))
+        self.c.post("/api/run", {"task": "what does a.txt say?", "max_steps": 20})
+        wait_for(lambda: self.reader.events("run_end"), timeout=30)
+        self.assertEqual([e["data"]["status"] for e in self.reader.events("run_end")], ["done"])
+        self.assertTrue(any(e["data"].get("kind") == "tool_mode" for e in self.reader.events("agent")))
 
     def test_a_progress_report_with_plan_steps_open_resumes_itself(self):
         self.paid_model()

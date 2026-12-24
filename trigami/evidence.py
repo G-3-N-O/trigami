@@ -140,6 +140,52 @@ def shell_failed(full_text: str) -> bool:
     return not (summary and summary_passes(summary))
 
 
+# Build 121: what Windows, PowerShell, cmd, the py launcher and sh print when a program is not there. A group holds its name.
+_NO_PROGRAM = re.compile(r"(?im)\b(python) was not found\b|\bno (?:suitable|installed) (py)thon(?: runtime)? found\b"
+                         r"|'([^'\r\n]{1,300})' is not recognized as (?:an? |the )?(?:name of a cmdlet|internal or external command)"
+                         r"|([^\s:]+): command not found[ \t\r]*$")
+
+
+def _program_stem(word: str) -> str:
+    """'C:\\Python312\\python.exe', 'python3' and 'npm.cmd' as python, python and npm."""
+    name = re.sub(r"\.(?:exe|cmd|bat|ps1)$", "", re.split(r"[\\/]", word.lower())[-1])
+    return re.sub(r"^(python|py)w?[\d.]*$", r"\1", name)
+
+
+_SAYS_NOTHING = re.compile(r"\s*(?:(?:cd|chdir|sl|set-location|pushd|popd|export|set)\b|\$env:\w+\s*=|\w+=\S*\s*$|#|$)", re.I)
+_ECHO = re.compile(r"\s*(?:echo|write-(?:host|output))\b(.*)", re.I | re.S)
+
+
+def _stems(command: str) -> set[str]:
+    return {_program_stem(w) for w in re.split(r"[\s;|&(){}'\"`=]+", command) if w}
+
+
+def _started(command: str, program: str, before: str) -> bool:
+    """What came out before the message that `program` is missing is the program's own, so it did start: no other part of the command can
+    have printed it. The text of an `echo` part is told apart by its words, because everything on stdout comes before the message."""
+    said: set[str] = set()
+    for part in re.split(r"&&|\|\||[;\n]|(?<!>)&", command):
+        echo = _ECHO.match(part)
+        if echo:
+            said |= {"true", "false", *re.findall(r"[a-z]+", echo[1].lower())}
+        elif program not in _stems(part) and not _SAYS_NOTHING.match(part):
+            return False
+    return any(set(re.findall(r"[a-z]+", line.lower())) - said if said else line.strip() for line in before.splitlines())
+
+
+def missing_program(command: str, full_text: str) -> bool:
+    """The command could not start because a program it names is not on this computer. That says nothing about the project. A program
+    missing further down is a failure like any other: a tool that a script of the project calls, or one missing after the script printed
+    something of its own."""
+    command, text = str(command or ""), _EXIT_LINE.sub("", str(full_text or ""))
+    named = _stems(command)
+    for m in _NO_PROGRAM.finditer(text):
+        program = _program_stem(next(filter(None, m.groups())))
+        if program in named and not _started(command, program, text[:text.rfind("\n", 0, m.start()) + 1]):
+            return True
+    return False
+
+
 def program_names(command: str) -> list[str]:
     """The program a command runs, plus the script it runs when the program is an interpreter."""
     words = command.replace('"', " ").replace("'", " ").split()

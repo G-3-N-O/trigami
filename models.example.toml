@@ -27,6 +27,7 @@
 # ADVANCED (all optional; every one has a default)
 #   num_ctx   = 8192      ollama only: the window sent on EVERY request. Default: context_window,
 #                         else 8192, capped to what the model supports. Never raised to the model's max.
+#   label     = ""        what the screens call this model (up to 60 characters); the name in [models.NAME] stays its key
 #   probe     = true      false: never ask the server about its window or model identity
 #   hosted    = false     true: treat as a hosted API (no probes, no calibration)
 #   own_hardware = false  true: the model runs on a computer you own on your network (not this one). Only then may your saved
@@ -38,6 +39,7 @@
 #                         showed it helps | always | off
 #   reasoning = "none"  how the Reasoning level is sent to a thinking model (openai protocol only):
 #                         none (send nothing) | budget_tokens (reasoning_budget_tokens, Basalt) | effort (reasoning_effort)
+#                         | both (for a server that reads the two of them)
 # `--show-tuning` prints what was decided and why; `--probe-recall` tests long-context recall
 # (asks first).
 
@@ -51,7 +53,7 @@ context_window = 32768   # set to the context size your server runs with
 compact_at = 80
 timeout = 300
 
-# A thinking model on Basalt: the Reasoning level (Settings > General) sets its thinking budget.
+# A thinking model on Basalt: the Reasoning level (next to the message box) sets its thinking budget.
 [models.basalt]
 protocol = "openai"
 base_url = "http://127.0.0.1:8090/v1"

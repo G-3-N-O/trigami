@@ -79,7 +79,6 @@ Every setting by the name shown in the app, what it does, and where to read more
 | Theme | Dark, Light or Follow my computer. | In-app Help: Settings |
 | Text size | Makes the text bigger or smaller. | In-app Help: Settings |
 | Local answer previews | Show a result before Send on every device using this dashboard. | [Local answer previews](local-answer-previews.md) |
-| Reasoning level | How long the model may think before it answers (slower and more careful, or faster). | In-app Help: Settings |
 | Always show live work | Opens Trigami in the Advanced view with the live details showing. | [Getting started](getting-started.md) |
 | Launch when I sign in | Starts Trigami when you sign in to Windows. | In-app Help: Settings |
 
@@ -174,7 +173,7 @@ Every setting by the name shown in the app, what it does, and where to read more
 | Fallback model | Hands a step to Claude or ChatGPT: Before handing over (Ask me first or Do it automatically), When my model is not sure, stuck, or down or unreachable. | [Fallback model](fallback-model.md) |
 | Minutes without progress before I look for help | How long a run may stall before Trigami looks for help. | [Fallback model](fallback-model.md), [Step limits](step-limits.md) |
 | Search the web by myself when stuck | Lets Trigami search the web before giving up. | [Fallback model](fallback-model.md) |
-| Second look by the fallback model before I say done, Finish check, Second look by another model | Extra checks before a run reports done. | [Fallback model](fallback-model.md) |
+| Second look by the fallback model before I say done, Check finished work, Second look by another model | Extra checks before a run reports done. | [Fallback model](fallback-model.md) |
 | This model can see pictures, Send reference pictures to this model | Vision settings for one model. | [Pictures, vision models and the camera](pictures-and-models.md) |
 | Share with my other computers, Use a model on another computer, Idle shutdown | Lend a strong PC's model, borrow one, and unload it when idle. | [Sharing a model](sharing-a-model.md) |
 

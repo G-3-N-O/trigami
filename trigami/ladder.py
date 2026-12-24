@@ -29,6 +29,9 @@ Rules (tested):
   * Escalation answers are untrusted text. They enter the next progress note
     with a label, never the system message, and carry no authority.
 
+Build 121: the same class also serves a model whose REPLIES cannot be used (cut, run away, unreadable). The agent keeps a second ladder
+for that (`replies=True`) with its own short order, REPLY_RUNGS, and no waits: see on_lost_reply().
+
 Plain imports only (see ARCHITECTURE 1.10).
 """
 
@@ -52,6 +55,9 @@ RUNGS = ("reanchor", "wisdom", "research", "escalate", "handback", "handoff", "s
 # Build 48: research (the model looks the error up on the web) comes before any help from another model; escalate is a
 # short question to the fallback model (a hint back), handback gives that hint to the local model, and handoff is one
 # bounded step by the fallback model after which the local model carries on.
+# Build 121: the order for replies that cannot be used. No handoff: the fallback model answers one short question and does no step.
+REPLY_RUNGS = ("switch_mode", "research", "escalate", "handback", "ask_user")
+REPLY_EPISODES = 2  # times one run may go through them
 MAX_ESCALATION_TEXT = 2000
 _CTRL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _RESULT_LINE = re.compile(r"^\s*\d+\.\s*(.+)$")
@@ -92,6 +98,9 @@ class LadderConfig:
     wait_steps: int = WAIT_STEPS  # model calls to wait after a rung before the next one
     wait_seconds: float = RUNG_WAIT_SECONDS  # ... or this many seconds (a slow model must not make every step cost 15 minutes); 0: steps only
     can_switch_mode: bool = True  # False when the user pinned tool_mode explicitly
+    # Build 121: a person chose the tool format for this run alone. Only that keeps unusable replies from trying the other format: a model entry
+    # that names one does not, because pairing writes it.
+    format_pinned: bool = False
     rounds: int = 2  # build 86: full rounds of the help steps on one unchanged problem before the honest end (1 keeps the old single pass)
     extend_budget: bool = True  # build 69 (A11): the step limit is raised once (BUDGET_EXTENSION_STEPS) so untried help can still run
     escalation: bool = False  # off by default; needs an escalator too
@@ -107,6 +116,7 @@ class EscalationRequest:
     stuck_steps: int
     tried: str = ""  # build 69 (A11): what the earlier steps of this episode did, in words (not the chat)
     last_output: str = ""  # build 69 (A11): the last one or two tool outputs, short and scrubbed
+    replies: bool = False  # build 121: the trouble is the model's own replies, not the work: a short question with no code in it
 
 
 @dataclass
@@ -178,8 +188,11 @@ class LadderOutcome:
 
 class Ladder:
     def __init__(self, cfg: LadderConfig | None = None, emit: Callable[[str, dict], None] | None = None,
-                 escalator: Escalator | None = None):
+                 escalator: Escalator | None = None, replies: bool = False):
         self.cfg = cfg or LadderConfig()
+        self.replies = replies  # build 121: this ladder is for replies that cannot be used
+        self.rungs = REPLY_RUNGS if replies else RUNGS
+        self.can_ask = True  # build 121: False when nobody is there to answer (read by the replies ladder only)
         self._emit = emit or (lambda kind, data: None)
         self.escalator: Escalator = escalator or NullEscalator()
         self.locked = False
@@ -269,17 +282,30 @@ class Ladder:
         self.notes = {}
         if was_used:
             self.round, self.history, self.skips, self._said_no_fallback = 1, [], {}, False  # fallback_failure stays for the card until an answer comes
-            fn = getattr(self.escalator, "new_round", None)
-            if fn is not None:
-                try:
-                    fn()
-                except Exception:
-                    pass
+            self._fresh_counters()
 
     def begin_round(self) -> None:
         """The whole sequence was taken and the same problem is still there: take it again (the fallback model's per-round counters start over)."""
         self.round += 1
         self._per_round_reset()
+        self._fresh_counters()
+
+    def on_lost_reply(self, step: int, goal: str, next_step: str, switched: bool = False) -> LadderOutcome:
+        """Build 121: the model's reply could not be used and its own retries are spent. One call per such reply; each takes the next of
+        REPLY_RUNGS at once, with no wait. A usable reply ends the episode (the agent calls reset()). `switched`: the run is already in the
+        other tool format, so that rung counts as taken."""
+        if not self.used:  # a new episode: a new problem for the fallback model's counters too
+            if self.episode > REPLY_EPISODES:
+                return LadderOutcome("exhausted")
+            self._fresh_counters()
+            if switched:
+                self.used.append("switch_mode")
+                self.history.append("switch_mode")
+        self.fast = True
+        return self.on_stall(step, 0, goal, next_step)
+
+    def _fresh_counters(self) -> None:
+        """The fallback model's per-problem counters start over (a person's "no" and a reached daily limit stay)."""
         fn = getattr(self.escalator, "new_round", None)
         if fn is not None:
             try:
@@ -321,7 +347,7 @@ class Ladder:
                 return LadderOutcome("wait")
         nudges: list[str] = []
         switch, charge, fired = False, 0, []
-        for rung in RUNGS:
+        for rung in self.rungs:
             if rung in self.used:
                 continue
             if rung == "ask_user" and not self.final_round:
@@ -381,6 +407,10 @@ class Ladder:
         """The steps that did something or were skipped this run, in plain words (the honest ending and the card)."""
         out = [RUNG_WORDS[r].capitalize() for r in self._unique(self.history) if r not in ("handback", "ask_user")]
         out += [f"Skipped {RUNG_WORDS.get(r, r)}: {why}" for r, why in self.skips.items() if r in ("wisdom", "research", "escalate", "handoff")]
+        if self.replies:
+            out += [self.fallback_failure] if self.fallback_failure and "escalate" in self.notes else []
+            if self.episode > REPLY_EPISODES and not out:
+                out = [f"The help steps for replies that cannot be used, {REPLY_EPISODES} times in this run"]
         return out
 
     def _reanchor(self, step, idle, goal, next_step):
@@ -497,14 +527,14 @@ class Ladder:
 
     def _escalate(self, step, idle, goal, next_step):
         if not self.cfg.escalation:
-            self._line = "No fallback model is set up, so trying a smaller approach next."
+            self._line = "No fallback model is set up" + ("." if self.replies else ", so trying a smaller approach next.")
             self._said_no_fallback = True
             return self._skip("escalate", "no fallback model is set up for when a run is stuck", "fallback")
         if self.held_only:
             return self._skip("escalate", "the step is only held by the plan checker, the work itself is not failing", "fallback")  # item 80b
         try:
             res = self.escalator.escalate(EscalationRequest(goal, next_step or goal[:200], self.reason or "stuck: no plan progress", idle,
-                                                            "; ".join(self.tried_lines()), self.last_output() or ""))
+                                                            "; ".join(self.tried_lines()), self.last_output() or "", self.replies))
         except Exception:  # an escalator must never crash the run
             res = None
         text = (res.text if res else "") or ""
@@ -550,14 +580,15 @@ class Ladder:
         """The one line for a fallback model that gave no usable answer. A limit says so plainly (the person's own cap, with its number)."""
         name = self._name()
         raw = str(raw or "").strip().lower()
+        then = "" if self.replies else " Trying a smaller approach instead."
         if raw == "capped":
             cap = getattr(getattr(getattr(self.escalator, "p", None), "cfg", None), "daily_cap", None)
             return (f"Did not ask {name}: your limit for today is used up" + (f" ({cap} calls)" if cap is not None else "") +
-                    ". You can raise it in Settings. Trying a smaller approach instead.")
+                    ". You can raise it in Settings." + then)
         if raw in ("declined", "timeout"):
-            return f"Did not ask {name}: " + ("you said no." if raw == "declined" else "nobody answered the card in time.") + " Trying a smaller approach instead."
+            return f"Did not ask {name}: " + ("you said no." if raw == "declined" else "nobody answered the card in time.") + then
         why = plain_fallback_reason(raw) or "it gave no answer"
-        return f"Asked {name}: no usable answer ({why}). Trying a smaller approach instead."
+        return f"Asked {name}: no usable answer ({why})." + then
 
     def _remember_failure(self, outcome: str) -> None:
         """Item 80c: keep the plain reason a fallback attempt failed, for the card and the chat. It survives reset()."""
@@ -568,6 +599,8 @@ class Ladder:
 
     def _ask_user(self, step, idle, goal, next_step):
         """Rung 5: instead of the watchdog's stop, the model ends the run with a question to the user that lists what was tried."""
+        if self.replies and not self.can_ask:
+            return self._skip("ask_user", "nobody is watching this run")
         tried = [RUNG_WORDS[r] for r in self._unique(self.history) if r not in ("handback", "ask_user")]
         for rung, note in self.notes.items():
             tried.append(f"{RUNG_WORDS.get(rung, rung)} ({note})")
@@ -584,6 +617,8 @@ class Ladder:
             return None
         advice, self._advice = self._advice, ""
         self.untrusted_sink(advice)  # review H1d
+        if self.replies:
+            return f"{ESCALATION_LABEL}\n{advice}\nCarry on with the next unfinished step yourself, in a reply that avoids this trouble.", False
         if getattr(getattr(self.escalator, "p", None), "main_local", False):  # build 90: coaching the local model acts on
             name = self._name()
             body = advice.split("\n", 1)[1] if advice.startswith("Advice from") and "\n" in advice else advice

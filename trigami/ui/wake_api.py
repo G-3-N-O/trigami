@@ -4,7 +4,10 @@ engine start overlaps with writing the message instead of following it.
 GET reads the state and never wakes anything; POST starts the same wake the first request would (the model's own
 wake-on-demand for a local model, the share host's `/wake` for a model on another computer). The browser only ever
 talks to this GUI server, so a page opened from another PC works the same way. The wake counts as a short use: the
-engine sleeps on its normal idle timer afterwards."""
+engine sleeps on its normal idle timer afterwards.
+
+`select: true` (build 121) is sent when the person picks a model on another computer: that computer may then unload an idle model for
+it. `busy` in the answer is that computer's own words for why the model cannot be loaded now."""
 
 from __future__ import annotations
 
@@ -61,24 +64,25 @@ def _local_wake(entry):
     return wake_for(entry)
 
 
-def _answer(entry, wake_it: bool) -> dict:
+def _answer(entry, wake_it: bool, select: bool = False) -> dict:
     if entry is None:
         return {"needs_wake": False, "state": "ready", "eta_s": 0, "text": ""}
     if getattr(entry, "pair", None):
         from ..share.client import remote_status
-        r = remote_status(entry, wake=wake_it)
+        r = remote_status(entry, wake=wake_it, **({"select": True} if select else {}))
         if not r.get("ok"):
             return {"needs_wake": False, "state": r.get("state", "error"), "eta_s": 0, "text": clean(r.get("text", ""))[:200]}
-        return {"needs_wake": True, "state": r["state"], "eta_s": int(r.get("eta_s") or 0), "text": clean(r.get("text", ""))[:200]}
+        return {"needs_wake": True, "state": r["state"], "eta_s": int(r.get("eta_s") or 0), "text": clean(r.get("text", ""))[:200],
+                **({"busy": clean(r["busy"])[:200]} if r.get("busy") else {})}
     if getattr(entry, "wake_start", ()):
         w = _local_wake(entry)
-        info = w.wake_early() if wake_it else w.info()
+        info = w.wake_early() if wake_it and not select else w.info()  # a model on this computer loads when it always did, not when picked
         return {"needs_wake": True, "state": info["state"], "eta_s": info["eta_s"], "text": ""}
     return {"needs_wake": False, "state": "ready", "eta_s": 0, "text": ""}
 
 
 def get_wake(app, req):
-    entry = _entry(app, {})
+    entry = _entry(app, getattr(req, "query", None))  # ?model=NAME: the one in the picker, else the main model
     return 200, _with_progress(entry, _answer(entry, False))
 
 
@@ -87,4 +91,4 @@ def post_wake(app, req):
     if app.model is None and not body.get("model"):
         raise ApiError(400, "no model selected")
     entry = _entry(app, body)
-    return 200, _with_progress(entry, _answer(entry, True))
+    return 200, _with_progress(entry, _answer(entry, True, body.get("select") is True))
