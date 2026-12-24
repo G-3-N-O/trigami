@@ -1,10 +1,10 @@
 {
-  "build": "122",
+  "build": "123",
   "date": "2026-12-24",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.2.1\n\n- Fresh eyes is now on unless you choose another setting: the model looks at its finished work again from the start and may only object with a test that fails. It adds a few seconds at the end of bigger jobs.\n- To change it, open Settings and set \"Check finished work\" to Off, Standard or Fresh eyes. If you chose a setting before, it stays.\n- In JavaScript projects, fresh eyes no longer misses some mistakes in how the code reports an error.\n",
-  "sha256": "384407d7a4f2eb690b5d39e2c7f2274ea56074da02b3664dfcc4d89cd0c9c0b5",
-  "size": 83969128,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.2.1.exe",
-  "version": "2.2.1"
+  "notes": "New in Trigami 2.2.2\n\n- Web search works again when DuckDuckGo turns Trigami away. It then uses a second search service, Keenable, by itself; there is nothing to set up. Your search words go to that service in that case.\n- A shared model now says \"Ready\" only when it is really loaded, and shows \"Waking the model\" until then, also when a message woke it. Update both computers.\n- On Windows, the model can no longer search the entire computer through Git Bash, which could crash Windows. It is told to search a named folder and goes on.\n",
+  "sha256": "7d322bafa1748b7381203e89e1ad1bcf0332db58a978df4e2aa78452e2016635",
+  "size": 84008400,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.2.2.exe",
+  "version": "2.2.2"
 }
