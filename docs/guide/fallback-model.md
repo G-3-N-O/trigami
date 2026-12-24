@@ -89,7 +89,7 @@ Next to the fallback settings, **Help before giving up** has more settings:
 - **Check finished work**: what happens before Trigami says done.
   - **Off**: no check.
   - **Standard**: Trigami lists what you asked for and checks each item against test results or output from the run. Anything without proof is listed as not verified. When your project's own tests pass, the amount of checking fits the job: a small change ends without another model check, one sign of harder work gets a short question, and longer or harder work gets a full review.
-  - **Fresh eyes**: Standard, and the model also looks at its finished work again from the start. It may only object with a test that fails. It uses your own model; nothing is sent to the fallback. It is new, and off unless you choose it.
+  - **Fresh eyes**: Standard, and the model also looks at its finished work again from the start. It may only object with a test that fails. It uses your own model; nothing is sent to the fallback. This is the setting unless you choose another one.
 
 When your model's reply cannot be used (cut off, running on, or not readable), Trigami no longer just ends the job. After one retry it tries another tool format, then a web search (unless web search is off or Private mode is on), then one short question to your fallback model whose answer goes back to your own model, and last it asks you. Your own model still does the work; the fallback model never takes over. The run ends only when none of these helped, and its closing message says what was tried.
 - **Second look by the fallback model before I say done**: off by default. It sends a short summary of the task and result to the fallback model.

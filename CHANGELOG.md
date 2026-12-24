@@ -2,6 +2,12 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.2.1 build 122 (2026-12-24)
+
+### Checking finished work
+- Fresh eyes is now on unless you choose another setting: the model looks at its finished work again from the start and may only object with a test that fails. It adds a few seconds at the end of bigger jobs. If you chose Off or Standard, that stays. You change it on the Models screen under "Check finished work".
+- In JavaScript projects, fresh eyes no longer misses some mistakes in how the code reports an error.
+
 ## 2.2.0 build 121 (2026-12-24)
 
 ### Help when a local model gets stuck

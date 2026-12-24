@@ -7,7 +7,7 @@ from trigami.coding import focus
 from trigami.gate import Gate
 from trigami.providers import anthropic, ollama, openai_compat
 from trigami.review import run_review
-from .gate_helpers import GateCase, ScriptProvider, call, say
+from .gate_helpers import GateCase, ScriptProvider, call, say, standard_check
 from .stub_server import ANTHROPIC_PATH, OPENAI_PATH, Sse, oa_calls, oa_chunk, oa_text
 from .test_agent import Base
 from .test_streaming import an_frames
@@ -167,6 +167,7 @@ class RecoveryTests(GateCase):
                                cut(say("R1 | implement | E1")))
         a = self.agent(model, gate=Gate(self.root), review=True, max_steps=8)
         a.help_home = self.root
+        standard_check(self.root)
         specs = a.executor.toolbox.specs
         specs["shell"] = dataclasses.replace(specs["shell"], func=lambda args: "exit code 0\nok")  # no test count: not a green run, so the finish check runs
         res = a.run("Implement x.py")

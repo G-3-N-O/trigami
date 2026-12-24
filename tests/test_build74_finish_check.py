@@ -27,7 +27,7 @@ from trigami.providers import AssistantTurn
 from trigami.tools import Toolbox
 from trigami.ui import help_api
 
-from .gate_helpers import GateCase, call, say
+from .gate_helpers import GateCase, call, say, standard_check
 
 APP = "def total(xs):\n    return sum(xs)\n"
 PYTEST_OK = "exit code 0\n{names}\n{n} passed in 0.4s"
@@ -92,6 +92,7 @@ class FcCase(GateCase):
         self._home = tempfile.TemporaryDirectory()
         self.addCleanup(self._home.cleanup)
         self.home = Path(self._home.name)
+        standard_check(self.home)
         patcher = mock.patch("trigami.agent.spec_rules", lambda task: [])  # the goldfish reader is not what is tested here
         patcher.start()
         self.addCleanup(patcher.stop)

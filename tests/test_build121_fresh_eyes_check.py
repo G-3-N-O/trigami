@@ -3,6 +3,7 @@
 Scripted models only. The reader's test runs in a real Python of its own, so what counts as a failed assertion is judged on real output.
 """
 
+import json
 import os
 import re
 import shutil
@@ -472,9 +473,23 @@ class OffTests(FreshCase):
         with mock.patch("trigami.agent.FreshEyes", Out):
             self.assertEqual(off, runs())
 
-    def test_the_setting_is_off_when_it_is_not_there(self):
-        self.assertFalse(enabled_in(self.home))
+    def test_a_run_where_nobody_chose_is_read_and_one_on_standard_is_not(self):
+        for choice, checks in ((None, ["fresh"]), (False, ["short"])):
+            (self.home / "gui.json").write_text(json.dumps({} if choice is None else {"fresh_eyes": choice}))
+            with mock.patch.object(green, "Model", lambda s, c, st: Reader(s, c, st, ["NOTHING FOUND"])):
+                self.play([write(), test(), say("Done.")], task=HARD)
+            self.assertEqual(self.checks_made(), checks)
+
+    def test_on_for_a_person_who_never_chose(self):
+        (self.home / "gui.json").unlink()
+        self.assertTrue(enabled_in(self.home))
         self.assertFalse(enabled_in(None))
+        run_tuning.save(self.home, run_tuning.RunTuning(finish_check=False))  # "Check finished work: Off" of an older version
+        self.assertFalse(enabled_in(self.home))
+        run_tuning.save(self.home, run_tuning.RunTuning())
+        for choice in (False, True):
+            (self.home / "gui.json").write_text(json.dumps({"fresh_eyes": choice}))
+            self.assertIs(enabled_in(self.home), choice)
         for value, on in ((True, True), (False, False), ("yes", False)):
             with mock.patch("trigami.ui.store.GuiConfig.advanced", lambda _self, value=value: {"fresh_eyes": value}):
                 self.assertEqual(enabled_in(self.home), on)
@@ -539,7 +554,75 @@ class PartsTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "needs Node")
     def test_asserted_on_real_node_output(self):
-        for code, expected in (("import assert from 'node:assert';\nassert.strictEqual(1, 2);", True), ("import './missing.mjs';", False),
-                               ("null.x;", False), ("import assert from 'node:assert';\nassert.doesNotThrow(() => total(1));", False)):
-            out = subprocess.run(["node", "--input-type=module", "-"], input=code, capture_output=True, text=True, timeout=60)
-            self.assertEqual(asserted(f"exit code {out.returncode}\n{out.stdout}{out.stderr}", Path.cwd()), expected, out.stderr)
+        """An error that the assertion caught counts only when the project's own code raised it, however Node words the failure."""
+        app = ("const fs = require('fs');\nclass OutOfStock extends Error {}\nmodule.exports = {\n  total(n) { throw new TypeError('ValueError: too big'); },\n"
+               "  async later(n) { throw new OutOfStock('none left'); },\n  parse(text) { return JSON.parse(text); },\n"
+               "  read(name) { return fs.readFileSync(name, 'utf8'); },\n  gone() { return require('./gone.js'); },\n  one() { return 1; },\n};\n")
+        start = ("import assert from 'node:assert';\nimport { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\n"
+                 "const app = require('../../app.js');\n")
+        cases = (
+            (True, "assert.strictEqual(app.one(), 2);"),
+            (True, "assert.throws(() => app.total(9), RangeError);"),  # another type of error
+            (True, "assert.throws(() => app.total(9), /over the limit/);"),  # another message
+            (True, "assert.throws(() => app.total(9), (e) => e.message === 'over');"),  # Node prints the caught error last: the lost catch
+            (True, "assert.throws(() => app.total(9), { message: 'over' });"),
+            (True, "assert.throws(() => app.one(), RangeError);"),  # it throws nothing
+            (True, "assert.throws(() => app.parse('{'), /not a settings file/);"),  # an error of JavaScript itself, called by the project
+            (True, "await assert.rejects(app.later(9), RangeError);"), (True, "await assert.rejects(app.later(9), (e) => e.message === 'over');"),
+            (True, "await assert.rejects(Promise.resolve(1));"),
+            (True, "assert.doesNotThrow(() => app.total(9));"), (True, "await assert.doesNotReject(app.later(9));"),
+            (False, "null.x;"), (False, "import './missing.mjs';"), (False, "const x = ;"), (False, "app.total(9);"),
+            (False, "try { assert.equal(1, 2); } catch (e) { console.error(e); }\nnull.x;"),
+            # the test itself is wrong, or something is missing, inside the assertion
+            (False, "assert.throws(() => totl(9), RangeError);"), (False, "assert.throws(() => app.totl(9), /over the limit/);"),
+            (False, "assert.throws(() => null.x, (e) => e.message === 'over');"), (False, "await assert.rejects(async () => totl(9), /over/);"),
+            (False, "assert.doesNotThrow(() => totl(9));"), (False, "await assert.doesNotReject(async () => totl(9));"),
+            (False, "assert.throws(() => app.read('rows.csv'), /no rows/);"), (False, "assert.throws(() => app.gone(), /no rows/);"),
+            (False, "assert.throws(() => require('../../bad.js'), /over/);"), (False, "await assert.rejects(import('../../nope.mjs'), /over/);"),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "my project (1)"  # an address in Node's output writes the space as %20
+            (root / FOLDER).mkdir(parents=True)
+            (root / "app.js").write_text(app)
+            (root / "bad.js").write_text("const x = ;\n")
+            for expected, code in cases:
+                with self.subTest(code):
+                    (root / FOLDER / "check.mjs").write_text(start + code + "\n")
+                    out = subprocess.run(["node", "check.mjs"], cwd=root / FOLDER, capture_output=True, text=True, encoding="utf-8", timeout=60)
+                    self.assertEqual(asserted(f"exit code {out.returncode}\n{out.stdout}{out.stderr}", root), expected, out.stderr)
+
+    def test_the_catch_that_was_lost_in_the_measurement(self):
+        """What Node v24 printed for project j01, version b, on 24 December 2026 (the folder and the frames inside Node are shortened)."""
+        root = Path("E:/ws" if os.name == "nt" else "/ws")
+        at = "file:///" + root.as_posix().lstrip("/")
+        output = f"""exit code 1
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The validation function is expected to return "true". Received false
+
+Caught error:
+
+Error: Unknown code: NOPE
+    at {at}/.scratch/fresh_eyes/fresh_eyes_check.mjs:4:8
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25) {{
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: Error: Unknown code: NOPE
+      at findPromo ({at}/promo.js:8:11)
+      at {at}/.scratch/fresh_eyes/fresh_eyes_check.mjs:5:9
+      at getActual (node:assert:611:5),
+  expected: [Function (anonymous)],
+  operator: 'throws',
+  diff: 'simple'
+}}
+
+Node.js v24.19.0
+
+[Harness note] Next: the command failed: read its output above, change one thing and run it again; do not repeat it unchanged.
+"""
+        self.assertTrue(asserted(output, root))
+        self.assertFalse(asserted(output.replace("/promo.js:8", "/node_modules/promo/promo.js:8"), root))
+        cut = output.replace("  actual: ", "  ... ").replace("Caught error:\n\nError: Unknown code: NOPE", "Got unwanted exception.")
+        self.assertFalse(asserted(cut, root))  # without the error itself there is nothing to go by

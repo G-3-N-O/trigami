@@ -38,7 +38,9 @@ test("the choice stands for the two saved values", () => {
     assert.deepEqual(P.endCheckValues(choice), { finish_check, fresh_eyes });
     assert.equal(P.endCheckOf({ finish_check }, { fresh_eyes }), choice);
   }
-  assert.equal(P.endCheckOf({}, {}), "standard");
+  for (const never of [undefined, {}, { fresh_eyes: null }]) assert.equal(P.endCheckOf({}, never), "fresh");   /* never chose: Fresh eyes */
+  assert.equal(P.endCheckOf({}, { fresh_eyes: false }), "standard");
+  assert.equal(P.endCheckOf({ finish_check: false }, {}), "off");
   assert.equal(P.endCheckOf({ finish_check: false }, { fresh_eyes: true }), "off");   /* whoever switched the finish check off sees Off */
 });
 
@@ -49,6 +51,11 @@ test("one row instead of the switch, its steps and the fresh eyes switch", async
   assert.deepEqual(p.end.options, [["off", "Off"], ["standard", "Standard"], ["fresh", "Fresh eyes"]]);
   assert.deepEqual([p.end.control.value, p.end.setting], ["fresh", "models.help.end_check"]);
   assert.ok(p.end.hint);
+});
+
+test("a person who never chose sees Fresh eyes", async () => {
+  const p = await panel(answers(true, undefined));
+  assert.deepEqual([p.end.control.value, p.puts()], ["fresh", []]);
 });
 
 test("each choice writes both values, and never the saved number of steps", async () => {

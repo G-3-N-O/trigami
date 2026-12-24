@@ -18,7 +18,7 @@ from trigami.ui.store import GuiConfig
 from .ui_harness import Client, GuiCase
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT = False  # what a person who never chose gets; the one line to change here when store.FRESH_DEFAULT changes
+DEFAULT = True  # what a person who never chose gets; the one line to change here when store.FRESH_DEFAULT changes
 
 
 class SettingTests(GuiCase):
@@ -67,6 +67,14 @@ class FileTests(unittest.TestCase):
         for bad in ("yes", 1, 0, None, {"on": True}):
             self.cfg.set_value("fresh_eyes", bad)
             self.assertIs(self.cfg.advanced()["fresh_eyes"], DEFAULT)
+
+    def test_a_choice_made_in_2_2_0_is_kept(self):
+        """There it was off unless chosen, and only a choice wrote the key."""
+        for saved, shown in (({}, True), ({"advanced": {"max_steps": 90}}, True), ({"fresh_eyes": False}, False), ({"fresh_eyes": True}, True)):
+            self.cfg.path.write_text(json.dumps(saved), encoding="utf-8")
+            self.cfg.update("advanced", {"max_steps": 100})  # another setting is saved: still no choice
+            self.assertIs(self.cfg.advanced()["fresh_eyes"], shown, saved)
+            self.assertEqual("fresh_eyes" in json.loads(self.cfg.path.read_text(encoding="utf-8")), "fresh_eyes" in saved)
 
     def test_the_default_is_one_constant(self):
         for default in (True, False):

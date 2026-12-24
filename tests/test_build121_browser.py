@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from trigami.share import client
+from trigami.ui.store import GuiConfig
 
 from ._rmtree_wait import wait_exit
 from .share_harness import FakeSecrets, Rig
@@ -136,6 +137,8 @@ class ScreenTests(GuiCase):
                 self.js("document.querySelector('#nav [data-screen=\"models\"]').click()")
                 self.until("!!document.querySelector('#help-end-check')")
                 self.no_overflow()
+                if "fresh_eyes" not in GuiConfig(self.home).load():  # nobody chose yet
+                    self.assertEqual(self.js("document.querySelector('#help-end-check').value"), "fresh")
                 for choice, saved in (("fresh", (True, True)), ("off", (False, False)), ("standard", (True, False))):
                     self.choose("#help-end-check", choice)
                     self.saved(lambda: (self.c.get("/api/help/settings")[2]["settings"]["finish_check"],

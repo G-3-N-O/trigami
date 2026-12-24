@@ -1,5 +1,6 @@
 """Shared pieces for the gate and review tests: a scripted provider and an agent built on a temp folder."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +30,11 @@ def plan_set(*steps: str) -> AssistantTurn:
 
 def plan_done(n: int) -> AssistantTurn:
     return call("plan", action="done", step=n)
+
+
+def standard_check(home) -> None:
+    """"Check finished work: Standard" for runs of this home. Fresh eyes is on when nobody chose, and these scripted models have no reply for it."""
+    (Path(home) / "gui.json").write_text(json.dumps({"fresh_eyes": False}), encoding="utf-8")
 
 
 class ScriptProvider:

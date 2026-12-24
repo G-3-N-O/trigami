@@ -201,7 +201,7 @@
     return Object.prototype.hasOwnProperty.call(all, name) ? all[name] : null;
   }
   /* build 121: "Check finished work" is one choice over two saved values (finish_check of the help settings, fresh_eyes of the advanced ones) */
-  function endCheckOf(help, more) { return (help || {}).finish_check === false ? "off" : (more || {}).fresh_eyes === true ? "fresh" : "standard"; }
+  function endCheckOf(help, more) { return (help || {}).finish_check === false ? "off" : (more || {}).fresh_eyes === false ? "standard" : "fresh"; }   /* nothing saved: Fresh eyes */
   function endCheckValues(choice) { return { finish_check: choice !== "off", fresh_eyes: choice === "fresh" }; }
   /* B46-PURE-END */
 

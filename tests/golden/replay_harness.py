@@ -38,6 +38,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from tests.gate_helpers import standard_check
 from tests.stub_server import OPENAI_PATH, StubServer, oa_calls, oa_text
 from trigami import finishcheck, goldfish, hooks, track
 from trigami.agent import Agent
@@ -209,6 +210,7 @@ def run_scenario(name: str, base: Path) -> Replay:
     home = (base / "home").resolve()
     ws.mkdir()
     home.mkdir()
+    standard_check(home)  # the record covers the goldfish reader and the finish check, which fresh eyes would stand in for
     audit_path = (base / "audit.jsonl").resolve()
     for rel, text in spec.get("files", {}).items():
         (ws / rel).write_text(text, encoding="utf-8")

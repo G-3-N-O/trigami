@@ -19,7 +19,7 @@ PRODUCT_TAGLINE = "The safe-by-default harness that helps local models finish th
 
 # Build number, shown in About next to the version (CLI --about, GUI Settings > About).
 # Bump it for every build that is handed out; nothing reads git at run time.
-BUILD = "121"
+BUILD = "122"
 
 # The date this build was made (YYYY-MM-DD). A Pro license with "updates until" before this date does not turn
 # Pro on in this build (licensing/entitlement.py). Set it for every build that is handed out.

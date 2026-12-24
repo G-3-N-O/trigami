@@ -13,7 +13,7 @@ from trigami import runcard
 from trigami.gate import Gate
 from trigami.track import Tracker
 
-from .gate_helpers import call, plan_set, say
+from .gate_helpers import call, plan_set, say, standard_check
 from .test_b85_stuck import FakeFallback, Model, Stuck, seen
 
 GRADE_TASK = "Write tx.py and keep running grade.py until at least 98% pass. Then run a speed test with 100,000 rows."
@@ -41,6 +41,7 @@ class EndCase(Stuck):
     def setUp(self):
         super().setUp()
         self.enterContext(mock.patch("trigami.finishcheck.FinishCheck.skip_reason", return_value="off in these tests"))  # not what is tested here
+        standard_check(self.home)
 
     def make(self, rule, results, **attrs):
         self.shell_result = lambda k: results[min(k - 1, len(results) - 1)]

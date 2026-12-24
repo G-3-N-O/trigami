@@ -33,7 +33,7 @@ from . import track as track_mod
 from .memory import TINY_WINDOW
 from .greenrun import GreenRun  # 2.1.4: how much checking a finished run gets
 from .finishcheck import FinishCheck  # build 74: each stated requirement is matched to evidence before "done"
-from .fresheyes import FreshEyes  # 2.2.0: one small test by a reader who did not write the work (off by default)
+from .fresheyes import FreshEyes  # 2.2.0: one small test by a reader who did not write the work (on by default since 2.2.1)
 from .providers import AssistantTurn, ProviderError
 from .providers.base import ENGINE_DOWN as _ENGINE_DOWN, FORMAT_ERROR, SAID_CHARS, rejected_tool_call, reply_unread, tool_needed
 from .providers.stream import StreamCancel

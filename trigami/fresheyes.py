@@ -15,7 +15,7 @@ request does not say. The test then runs once more, and that is all.
 A small job (none of the signs of a harder job that greenrun counts) is skipped and keeps the checks it has without this. On a run that fresh
 eyes read, no other model check is made at the end: not the short question or the full review of a green run, not the finish check with the
 review pass, not the goldfish reader. When the reader gives no answer they all run as usual. The checks without a model always run. One
-`fresh_eyes` audit row per run. Switched off, nothing here acts.
+`fresh_eyes` audit row per run that changed a file. On for a person who never chose; switched off, nothing here acts.
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ import stat
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 from . import goldfish, redact
 from .evidence import GATE_SKIP_DIRS, shell_exit_code, snapshot
@@ -89,12 +90,16 @@ _TRACE = "Traceback (most recent call last):\n"
 _CHAINED = ("\nDuring handling of the above exception, another exception occurred:", "\nThe above exception was the direct cause of the following exception:")
 _FRAME = re.compile(r'^  File "([^"\n]+)", line \d+', re.M)
 _SETUP = frozenset({"ImportError", "ModuleNotFoundError", "SyntaxError", "IndentationError", "FileNotFoundError"})  # wherever it was raised
+# What Node prints last when an assertion of its own ended the program. `actual` is the error the assertion caught, or a plain value.
+_NODE_FAILED = re.compile(r"^  code: 'ERR_ASSERTION',\n  actual: (.*?)^  expected: ", re.M | re.S)
+_NODE_FRAME = re.compile(r"^ {6}at (?:.*? \()?(?:async )?(.+?):\d+:\d+\)?(?: \{|,)?$", re.M)
+_NODE_ERROR = re.compile(r"\[?\w*(?:Error|Exception)\b")
 _NOT_OURS = GATE_SKIP_DIRS | {"env", "site-packages"}
 _PYTHON = re.compile(r"(?:^|(?<=[\s;&|(]))((?:[\w.:~\\/-]*[\\/])?(?:python[\d.]*|py)(?:\.exe)?(?:[ \t]+-3[\d.]*)?)(?=\s)", re.I)
 
 
 def enabled_in(home) -> bool:
-    """On only when `advanced.fresh_eyes` AND the finish check setting are on; off when either is not there or is off."""
+    """On only when `advanced.fresh_eyes` AND the finish check setting are on, as both are for a person who never chose."""
     if home is None:
         return False
     try:
@@ -131,13 +136,29 @@ def _project_frame(name: str, root: Path) -> bool:
     return Path(name).is_absolute() and not any(p.startswith(".") or p in _NOT_OURS for p in parts)
 
 
+def _node_counts(actual: str, root: Path) -> bool:
+    """Node's assertion was about a plain value, or about an error that the project's own code raised (assert.throws and its like)."""
+    for name in _NODE_FRAME.findall(actual):
+        if name.startswith("node:internal/modules/"):
+            return False  # a file or package that could not be loaded
+        if not name.startswith("node:"):
+            return "\n    code: 'ENOENT'" not in actual and _project_frame(  # never a missing file
+                unquote(name[8 if os.name == "nt" else 7:]) if name.startswith("file://") else name, root)
+    return not _NODE_ERROR.match(actual)  # an error without a place in the code says nothing
+
+
 def asserted(output: str, root: Path) -> bool:
     """The test ran and failed on an assertion: a nonzero exit, and the last error it printed is an AssertionError. An error that the test
     caught first and turned into the assertion counts only when the project's own code raised it, and never when something was missing."""
     output = output.replace("\r\n", "\n")
-    errors = _ERROR_LINE.findall(output)
-    if shell_exit_code(output) in (None, 0) or not errors or errors[-1] != "AssertionError" or "Got unwanted exception" in output:
-        return False  # the last one is what Node's doesNotThrow says about any error
+    errors = list(_ERROR_LINE.finditer(output))
+    if shell_exit_code(output) in (None, 0) or not errors:
+        return False
+    node = _NODE_FAILED.search(output, errors[-1].end())  # the last error line may be the caught one, printed inside the assertion
+    if node:
+        return _node_counts(node[1], root)
+    if errors[-1][1] != "AssertionError" or "Got unwanted " in output:  # Node's doesNotThrow, without the error it is about
+        return False
     for trace in reversed(output.split(_TRACE)[1:-1]):
         if not trace.rstrip().endswith(_CHAINED):
             break  # printed by the program before, not part of this failure
@@ -468,10 +489,10 @@ class FreshEyes:
         a._emit("warning", {"message": "a fresh reader wrote a small test that fails; sending it back once"})
 
     def report(self) -> None:
-        """The run's one audit row; none when the setting is off or no final answer came this far."""
-        if not self.on or not (self.took or self.skipped):
-            return
+        """The run's one audit row; none when the setting is off, no final answer came this far or the run changed no file (as finish_level)."""
         a = self.agent
+        if not self.on or not (self.took or self.skipped and a._green.seen is not None):
+            return
         after = a._judge.changed_since(self._mark) if self.sent and a._judge is not None else []
         a._audit_event("fresh_eyes", state="run" if self.took else "skipped", reason="" if self.took else self.skipped, outcome=self.outcome,
                        requirement=self.requirement, test_failed=self.failed, second_run=self.again, changed_after=len(after),

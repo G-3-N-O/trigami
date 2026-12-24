@@ -515,7 +515,7 @@ class PolicyWiringTests(GuiCase):
         self.assertIn("tool mode", self.state()["tuning_line"])
         self.assertEqual(tool_events(self.reader)[0]["output"], "hello a")
         entries = [e for e in self.c.get("/api/audit?limit=5")[2]["entries"] if e["tool"] != "gate"]  # build 96: the end-holds skip row is a gate row
-        self.assertEqual(entries[0]["tool"], "read_file")
+        self.assertEqual(entries[0]["tool"], "read_file")  # and no line about a check of finished work: this run changed no file
         self.assertEqual(entries[0]["verdict"], "allow")
         self.assertNotIn("workspace", entries[0])
 

@@ -17,7 +17,7 @@ from trigami.job import headless
 from trigami.policy import Policy
 from trigami.tools import Toolbox
 
-from .gate_helpers import GateCase, call, plan_done, plan_set, say
+from .gate_helpers import GateCase, call, plan_done, plan_set, say, standard_check
 
 TASK = ("Write total.py with a function total(xs).\n- It must return 0 for an empty list.\n- It must skip None values.\n"
         "- It must round the result to 2 decimals.")
@@ -83,6 +83,7 @@ class GreenCase(GateCase):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         self.home = Path(home.name)
+        standard_check(self.home)
 
     def play(self, script, checks=(), results=None, task=TASK, refuse=None, steps=(), context="", **attrs):
         self.audit_path.unlink(missing_ok=True)

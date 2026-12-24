@@ -573,7 +573,7 @@ class CliTests(Base):
         self.assertEqual(asked, [])  # never asked
         self.assertEqual((self.ws / "a.txt").read_text(), "changed")
         self.assertIn("BRAVEHEART IS ON", err)  # banner shown even with --quiet
-        entries = [e for e in (json.loads(line) for line in (self.home / "audit.jsonl").read_text().splitlines()) if e["tool"] not in ("gate", "finish_level")]  # build 96, 2.1.4: rows about the run, not tool calls
+        entries = [e for e in (json.loads(line) for line in (self.home / "audit.jsonl").read_text().splitlines()) if e["tool"] not in ("gate", "finish_level", "fresh_eyes")]  # build 96, 2.1.4, fresh eyes on: rows about the run, not tool calls
         self.assertEqual([e["tool"] for e in entries], ["read_file", "write_file"])
         self.assertTrue(all(e["auto_allowed"] and e["braveheart"] for e in entries))
         self.assertNotIn("changed", json.dumps(entries[1]))  # content is never logged
