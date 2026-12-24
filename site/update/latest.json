@@ -1,10 +1,10 @@
 {
-  "build": "120",
-  "date": "2026-12-22",
+  "build": "121",
+  "date": "2026-12-24",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.1.4\n\n- Coding on your own models is faster. In our tests with three local models, coding jobs finished about twice as fast as in 2.1.3. Your results depend on the model, the computer and the job.\n- Checking now fits the job. A small change with passing tests ends sooner. Longer or harder work still gets a full review.\n- If a local model server can't read the model's reply, Trigami asks again instead of stopping.\n- Files keep their Windows line endings when Trigami rewrites them.\n- If your model runs on another computer, update Trigami on both computers to get the full speedup.\n",
-  "sha256": "5fd860ebc52fa4d26a9308b3970b9b1d9fda011bcc01b10ea9db7409c487b499",
-  "size": 83819256,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.1.4.exe",
-  "version": "2.1.4"
+  "notes": "New in Trigami 2.2.0\n\n- A local model that gets stuck now gets help instead of ending the job: another tool format, a web search, one short question to your fallback model, then a question to you. Your local model still does the work.\n- Jobs whose checks passed in the end are no longer marked as failed. A check that still fails still counts.\n- Models can have plain names in the picker, and each model keeps its own reasoning level, set next to the message box.\n- Shared models: picking another model switches at once, and never in the middle of a job. The tool format is set by itself when you pair. Update both computers.\n- Simpler settings: one choice, \"Check finished work\" (Off, Standard, Fresh eyes), replaces three controls, and the reasoning level is in one place.\n- Fresh eyes: the model looks at its finished work again from the start and may only object with a test that fails. It is new, and off unless you choose it.\n- If you go back to 2.1.4, it cannot read a models file that uses a display name or the new reasoning mode \"both\".\n",
+  "sha256": "880a3e4226c5f96ff71632fc574b35e8d2ebf2e1e49923038548023b8aa11934",
+  "size": 83970184,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.2.0.exe",
+  "version": "2.2.0"
 }
