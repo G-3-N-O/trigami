@@ -1,10 +1,10 @@
 {
-  "build": "121",
+  "build": "122",
   "date": "2026-12-24",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.2.0\n\n- A local model that gets stuck now gets help instead of ending the job: another tool format, a web search, one short question to your fallback model, then a question to you. Your local model still does the work.\n- Jobs whose checks passed in the end are no longer marked as failed. A check that still fails still counts.\n- Models can have plain names in the picker, and each model keeps its own reasoning level, set next to the message box.\n- Shared models: picking another model switches at once, and never in the middle of a job. The tool format is set by itself when you pair. Update both computers.\n- Simpler settings: one choice, \"Check finished work\" (Off, Standard, Fresh eyes), replaces three controls, and the reasoning level is in one place.\n- Fresh eyes: the model looks at its finished work again from the start and may only object with a test that fails. It is new, and off unless you choose it.\n- If you go back to 2.1.4, it cannot read a models file that uses a display name or the new reasoning mode \"both\".\n",
-  "sha256": "880a3e4226c5f96ff71632fc574b35e8d2ebf2e1e49923038548023b8aa11934",
-  "size": 83970184,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.2.0.exe",
-  "version": "2.2.0"
+  "notes": "New in Trigami 2.2.1\n\n- Fresh eyes is now on unless you choose another setting: the model looks at its finished work again from the start and may only object with a test that fails. It adds a few seconds at the end of bigger jobs.\n- To change it, open Settings and set \"Check finished work\" to Off, Standard or Fresh eyes. If you chose a setting before, it stays.\n- In JavaScript projects, fresh eyes no longer misses some mistakes in how the code reports an error.\n",
+  "sha256": "384407d7a4f2eb690b5d39e2c7f2274ea56074da02b3664dfcc4d89cd0c9c0b5",
+  "size": 83969128,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.2.1.exe",
+  "version": "2.2.1"
 }
