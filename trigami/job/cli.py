@@ -15,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from .. import growth
+from .. import growth, workplace
 from ..cli import clean, cli_confirm, workspace_problem
 from ..config import ConfigError, audit_log_path, config_home
 from ..registry import RegistryError, find_registry_path, load_registry
@@ -226,8 +226,9 @@ def _run(args, workspace: Path, confirm, trust_env: bool) -> int:
     entry = _pick_model(args, registry, packet, home)
     if entry is None:
         return 2
-    workspace.mkdir(parents=True, exist_ok=True)
     try:
+        workplace.no_job(home, workspace)
+        workspace.mkdir(parents=True, exist_ok=True)
         settings = effective_settings(workspace, home, private=bool(args.private))
     except ConfigError as exc:
         print(f"error: {clean(exc)}", file=sys.stderr)
@@ -240,6 +241,7 @@ def _run(args, workspace: Path, confirm, trust_env: bool) -> int:
     runlock = RunLock(home)
 
     def open_run():
+        workplace.no_job(home, workspace)  # again: the project can be moved to a machine while the job runs
         asking = TerminalConfirm(confirm)
         session = open_session(entry=entry, registry=registry, reg_path=reg_path, workspace=workspace, home=home,
                                settings=settings, confirm=asking, trust_env=trust_env, max_output=args.max_output,

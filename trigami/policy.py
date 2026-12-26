@@ -54,6 +54,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import bhlines as _bhlines, officeconv, officetrust
+from .audit import summarize_args
 from .config import Settings, config_home
 from .projectrule import is_project_command
 from .remote import gate as _remote_gate
@@ -2027,8 +2028,8 @@ class Policy:
                 what = f"run this command (it may use the network): {cmd}"
         elif tool in self._mcp:
             what = f"call the tool-server tool {tool} with: {json.dumps(args, default=str)[:1200]}"
-        elif tool in _remote_gate.REMOTE_TOOLS:
-            what = f"use {tool} on another machine with: {json.dumps(args, default=str)[:1200]}"
+        elif tool in _remote_gate.REMOTE_TOOLS:   # build 125: a file's text as its size; the card shows the text itself and this reason is logged
+            what = f"use {tool} on another machine with: {json.dumps(summarize_args(tool, args), default=str)[:1200]}"
         elif tool in _OFFICE_MAKE and args.get("place") and callable(self.office_place) and isinstance(args.get("place"), str)                 and (getattr(self.office_place(args["place"]), "backend", "local") == "graph"
                      or getattr(self.office_place(args["place"]), "shared", False)):   # 1.22.0: an Office file saved to Microsoft 365 or a shared folder leaves the computer
             what = f"save a file to Microsoft 365 with {tool}: {str(args.get('path'))[:200]} in {str(args.get('place'))[:100]}"
@@ -2064,7 +2065,7 @@ class Policy:
         if tool in self._mcp:
             what, rule = f"call the tool-server tool {tool} with: {json.dumps(args, default=str)[:1200]}", OUTSIDE_TOOL_RULE
         elif tool in _remote_gate.REMOTE_TOOLS:
-            what, rule = f"use {tool} on another machine with: {json.dumps(args, default=str)[:1200]}", OUTSIDE_TOOL_RULE
+            what, rule = f"use {tool} on another machine with: {json.dumps(summarize_args(tool, args), default=str)[:1200]}", OUTSIDE_TOOL_RULE
         elif tool == "fetch_url":
             url = str(args.get("url", "")).strip()
             parts = urlsplit(url)

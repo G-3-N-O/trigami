@@ -99,10 +99,12 @@ class DocViewTools:
             return "look"
         return "none"
 
-    def _save(self, pages: list[tuple[int, bytes]]) -> list[str]:
+    def _save(self, pages: list[tuple[int, bytes]], tag: str = "") -> list[str]:
+        """`tag`: 8 hex digits for the name, so the same picture keeps its name (build 125); never written through a link of that name."""
         folder = self.pages_dir
         folder.mkdir(parents=True, exist_ok=True)
-        tag = uuid.uuid4().hex[:8]
+        if not tag or any(os.path.lexists(p) and _is_link(p) for p in (folder / f"doc-{tag}-p{n}.png" for n, _png in pages)):
+            tag = uuid.uuid4().hex[:8]
         made: list[str] = []
         for number, png in pages:
             name = f"doc-{tag}-p{number}.png"

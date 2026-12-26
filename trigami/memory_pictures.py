@@ -188,6 +188,22 @@ def _png_frame(data: bytes):
     return Frame(w, h, out)
 
 
+def shrunk(im, side: int):
+    """A picture opened with Pillow, turned the way its camera held it, on white where it is see-through, its long side at most `side`."""
+    from PIL import Image, ImageOps
+    im.load()
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        bg.paste(im, mask=im.split()[-1])
+        im = bg
+    else:
+        im = im.convert("RGB")
+    im.thumbnail((side, side))
+    return im
+
+
 def normalize(data: bytes) -> tuple[bytes, str, int, int]:
     """(bytes to store, extension, width, height): shrunk to 512 px with every piece of metadata gone. See the module note
     for what happens without Pillow. Raises PictureProblem."""
@@ -202,19 +218,9 @@ def normalize(data: bytes) -> tuple[bytes, str, int, int]:
     data = bytes(data)
     if _pillow():
         import io
-        from PIL import Image, ImageOps
+        from PIL import Image
         try:
-            im = Image.open(io.BytesIO(data))
-            im.load()
-            im = ImageOps.exif_transpose(im)
-            if im.mode in ("RGBA", "LA", "P"):
-                im = im.convert("RGBA")
-                bg = Image.new("RGB", im.size, (255, 255, 255))
-                bg.paste(im, mask=im.split()[-1])
-                im = bg
-            else:
-                im = im.convert("RGB")
-            im.thumbnail((MAX_SIDE, MAX_SIDE))
+            im = shrunk(Image.open(io.BytesIO(data)), MAX_SIDE)
             buf = io.BytesIO()
             im.save(buf, "JPEG", quality=82, optimize=True)  # no exif= argument: nothing is carried over
             return buf.getvalue(), ".jpg", im.size[0], im.size[1]

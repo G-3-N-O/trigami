@@ -45,6 +45,7 @@ from .store import Host, Pin, password_account, remote_dir
 CONNECT_TIMEOUT = 10
 DEFAULT_TIMEOUT = 60.0
 MAX_TIMEOUT = 600.0
+FINISH_GRACE = 15.0  # how long a save that must not be cut short may still take after Stop or Ctrl+C
 MAX_STREAM = 1_000_000  # bytes kept per stream; the rest is drained and dropped
 KEY_PREFERENCE = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512", "ssh-rsa")
 _KEYSCAN_TYPES = "ed25519,ecdsa,rsa"
@@ -69,6 +70,7 @@ def take_exit_mark(out: "Out", rid: str) -> "Out":
 
 class SshError(Exception):
     """A failure worded for the person using the app. Never carries a secret."""
+    out: "Out | None" = None  # what the client had said by then, when it ran at all; raw, for judging only, never shown
 
 
 @dataclass
@@ -79,6 +81,7 @@ class Out:
     timed_out: bool = False
     truncated: bool = False
     over_limit: bool = False
+    interrupted: bool = False  # Ctrl+C came while a batch that is not cut short was running (see _spawn)
 
 
 def _find(name: str) -> str:
@@ -261,7 +264,10 @@ class Transport:
 
     # ---- processes ---------------------------------------------------------------------
     def _spawn(self, argv: list[str], env: dict[str, str], stdin: bytes | None, timeout: float,
-               watch: tuple[Path, int] | None = None) -> Out:
+               watch: tuple[Path, int] | None = None, finish: bool = False) -> Out:
+        """`finish` (build 125): only the time limit ends this one. Stop, the sweep after a run and Ctrl+C do not cut it short, because sftp's
+        `cp` empties a file one exchange before it asks for the copy; they leave it FINISH_GRACE seconds at most. Ctrl+C is handed back in
+        Out.interrupted once it is over."""
         if self._closed:
             raise SshError("Remote access is shutting down.")
         extra: dict = {}
@@ -270,15 +276,18 @@ class Transport:
         else:
             extra["start_new_session"] = True
         try:
-            proc = proctrack.track(subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                                    env=env, cwd=tempfile.gettempdir(), **extra))
+            proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    env=env, cwd=tempfile.gettempdir(), **extra)
+            if not finish:
+                proctrack.track(proc)
         except OSError as exc:
             raise SshError(f"Could not start the OpenSSH client ({type(exc).__name__}).") from None
         with self._lock:
             if self._closed:
                 self._kill(proc)
                 raise SshError("Remote access is shutting down.")
-            self._procs.add(proc)
+            if not finish:
+                self._procs.add(proc)
         bufs: dict[str, bytearray] = {"out": bytearray(), "err": bytearray()}
         over = {"out": False, "err": False}
 
@@ -313,6 +322,17 @@ class Transport:
         timed_out = False
         over_limit = False
         deadline = time.monotonic() + timeout
+        interrupted = False
+        hurry = False
+        while finish:
+            try:
+                if proc.poll() is not None or time.monotonic() > deadline:
+                    break
+                if not hurry and (interrupted or cancelctl.run_is_canceled()):
+                    hurry, deadline = True, min(deadline, time.monotonic() + FINISH_GRACE)
+                time.sleep(0.02)
+            except KeyboardInterrupt:
+                interrupted = True
         try:
             while proc.poll() is None:
                 if self._closed:
@@ -345,7 +365,7 @@ class Transport:
                 pass
         code = proc.poll()
         return Out(code, bytes(bufs["out"]).decode("utf-8", "replace"), bytes(bufs["err"]).decode("utf-8", "replace"),
-                   timed_out, over["out"] or over["err"], over_limit)
+                   timed_out, over["out"] or over["err"], over_limit, interrupted)
 
     @staticmethod
     def _kill(proc: subprocess.Popen) -> None:
@@ -391,20 +411,24 @@ class Transport:
 
     # ---- operations ---------------------------------------------------------------------
     def _run_ssh(self, host: Host, argv_tail: list[str], tool: str, stdin: bytes | None, timeout: float,
-                 pin: Pin | None = None, watch: tuple[Path, int] | None = None) -> Out:
+                 pin: Pin | None = None, watch: tuple[Path, int] | None = None, finish: bool = False) -> Out:
         timeout = max(1.0, min(float(timeout), MAX_TIMEOUT))
         if host.address.startswith("-"):
             raise SshError("The address is not usable.")
         nonce = self._nonce(host)
         try:
             argv = [_find(tool), *self._common(host, pin=pin), *argv_tail]
-            out = self._spawn(argv, self._env(host, nonce), stdin, timeout, watch)
+            out = self._spawn(argv, self._env(host, nonce), stdin, timeout, watch, finish)
         finally:
             self._drop_nonce(nonce)
         if out.timed_out:
             return out
         if out.code == 255 and _SSH_ERR.search(out.stderr):
-            self._raise_for(out.stderr, host)
+            try:
+                self._raise_for(out.stderr, host)
+            except SshError as exc:
+                exc.out = out  # how far it had come
+                raise
         return out
 
     @staticmethod
@@ -459,10 +483,10 @@ class Transport:
         return procs.parse_end(res.stdout) or "unknown"
 
     def sftp(self, host: Host, lines: list[str], timeout: float = DEFAULT_TIMEOUT,
-             watch: tuple[Path, int] | None = None) -> Out:
-        """Run sftp commands (already quoted by the caller with `q`). One failing command ends the batch."""
+             watch: tuple[Path, int] | None = None, finish: bool = False) -> Out:
+        """Run sftp commands (already quoted by the caller with `q`). One failing command ends the batch. `finish`: see _spawn."""
         batch = ("\n".join(lines) + "\n").encode("utf-8")
-        return self._run_ssh(host, ["-P", str(host.port), "-b", "-", "--", host.address], "sftp", batch, timeout, watch=watch)
+        return self._run_ssh(host, ["-P", str(host.port), "-b", "-", "--", host.address], "sftp", batch, timeout, watch=watch, finish=finish)
 
     def probe(self, host: Host, pin: Pin) -> tuple[str, str]:
         """Sign in with the candidate pin and learn the system. Returns (os kind, working folder).

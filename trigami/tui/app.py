@@ -11,8 +11,10 @@ Rules this file keeps:
 
 from __future__ import annotations
 
+import json
 import re
 import time
+import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
 from functools import partial
@@ -129,6 +131,26 @@ class PromptInput(Input):
 
 
 # ---- approvals --------------------------------------------------------------------------------------
+def far_edit(payload: dict) -> tuple[str, str, str] | None:
+    """(machine, path and the rest; old text; new text) of a remote_edit_file card, or None. A character that does not show, or that
+    reorders the text around it, is written as [U+202E], as on the page."""
+    if payload.get("tool") != "remote_edit_file":
+        return None
+    try:
+        args = json.loads(payload.get("args_text") or "")
+        old, new = args.pop("old_text"), args.pop("new_text")
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return None
+    if not (isinstance(old, str) and isinstance(new, str)):
+        return None
+
+    def seen(text: str) -> str:
+        return "".join(f"[U+{ord(c):04X}]" if c not in "\n\t" and (unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") or c in "\u034f\u115f\u1160\u3164\uffa0") else c
+                       for c in text.replace("\r\n", "\n"))
+
+    return seen("; ".join(f"{k.replace('_', ' ')}: {v if isinstance(v, str) else json.dumps(v)}" for k, v in args.items())), seen(old), seen(new)
+
+
 class KeyButton(Static):
     """A clickable label. Not focusable, so Enter can never press it."""
 
@@ -181,7 +203,13 @@ class ConfirmScreen(ModalScreen):
             # The details scroll inside the card so the buttons below stay on screen.
             with VerticalScroll(id="card-body"):
                 args = clean(p.get("args_text") or "")
-                if args:
+                edit = far_edit(p)
+                if edit:  # build 125: the old and the new text of an edit on another machine, whole, not the JSON around them
+                    yield Static(Text(edit[0]), id="card-args")
+                    for label, text, box in (("Old text", edit[1], "card-old"), ("New text", edit[2] or "(nothing: the old text is removed)", "card-new")):
+                        yield Static(Text(label, style="bold"))
+                        yield VerticalScroll(Static(Text(text), id=box), classes="card-text")
+                elif args:
                     shown = args if len(args) <= MAX_ARGS_SHOWN else args[:MAX_ARGS_SHOWN] + f"\n[... {len(args) - MAX_ARGS_SHOWN} more characters]"
                     yield Static(Text(shown), id="card-args")
                 diff = p.get("diff")
@@ -1560,6 +1588,8 @@ HelpScreen { align: center top; background: $tg-bg; }
 #card-args { border: round $tg-line; background: $tg-sunken; padding: 0 1; margin: 1 0 0 0; height: auto; max-height: 8; }
 #card-diff-box { height: auto; max-height: 10; border: round $tg-line; background: $tg-sunken; margin: 1 0 0 0; padding: 0 1; }
 #card-diff { height: auto; }
+.card-text { height: auto; max-height: 8; border: round $tg-line; background: $tg-sunken; padding: 0 1; }
+.card-text Static { height: auto; }
 #card-why { margin: 1 0 0 0; height: auto; }
 #card-rule { height: auto; }
 #card-clock { height: auto; margin-top: 1; }

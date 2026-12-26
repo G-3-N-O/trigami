@@ -21,7 +21,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .. import growth, nested, redact
+from .. import evidence, growth, nested, redact, workplace
 from ..audit import summarize_args
 from ..cli import clean
 from ..config import ConfigError, load_settings
@@ -83,6 +83,7 @@ class Job:
         self.limit = None
         self.tests = ""  # the last test summary line a shell command that ran printed
         self.session = None  # the open session while the run thread works; its provider is closed by a hard stop
+        self.machine = ""  # build 125: the machine the project is on
         self.remote_browse = None  # build 51: the bridge to the app's browser extension, closed when the task ends
         self.waiting = ""  # set while the model call has had no answer for a while (the engine is waking up)
 
@@ -466,7 +467,10 @@ class WorkerEngine:
             raise WorkerError("unknown_model", f"No usable model named '{clean(name)[:60]}'. Call list_models for the names you can use.")
         ws = Path(proj["path"])
         try:
+            workplace.no_job(self.home, ws)
             eff = effective_settings(ws, self.home)
+        except workplace.CannotStart as exc:  # build 125: words for the user, not a problem with the safety settings
+            raise WorkerError("project_on_machine", clean(exc)) from None
         except (ConfigError, ValueError, OSError) as exc:
             print(f"trigami worker: settings problem: {clean(exc)[:300]}", file=sys.stderr)
             raise WorkerError("unsafe_settings", "Trigami's own safety settings stop this project (see the Safety screen "
@@ -543,6 +547,7 @@ class WorkerEngine:
         """A fresh session for one run or one acceptance command of a job: the same setup as `_open`."""
         confirm = self._make_confirm(jr, settings.approval)
         try:
+            workplace.no_job(self.home, ws)  # again: the project can be moved to a machine while the job runs
             eff = effective_settings(ws, self.home)
             if load_settings(ws, self.home).braveheart and not settings.allow_braveheart:
                 raise WorkerError("unsafe_settings", "Braveheart is on in the owner's Trigami settings, so worker tasks are "
@@ -550,6 +555,8 @@ class WorkerEngine:
             session = open_session(entry=entry, registry=reg, reg_path=reg_path, workspace=ws, home=self.home, settings=eff,
                                    confirm=confirm, trust_env=self.trust_env, braveheart=False, reasoning=self._adv_reasoning(entry.name),
                                    recall=False)  # build 64: the answer goes back to a calling agent, which may be a cloud model
+        except workplace.CannotStart as exc:
+            raise WorkerError("project_on_machine", clean(exc)) from None
         except (ConfigError, ValueError, OSError) as exc:
             print(f"trigami worker: settings problem: {clean(exc)[:300]}", file=sys.stderr)
             raise WorkerError("unsafe_settings", "Trigami's own safety settings stop this project (see the Safety screen "
@@ -720,6 +727,8 @@ class WorkerEngine:
                 confirm=confirm, trust_env=self.trust_env, braveheart=False,  # the app's switch is per window
                 reasoning=self._adv_reasoning(entry.name), recall=False,  # build 64: the answer goes back to a calling agent (maybe a cloud model)
             )
+        except workplace.CannotStart as exc:
+            raise WorkerError("project_on_machine", clean(exc)) from None
         except (ConfigError, ValueError, OSError) as exc:
             print(f"trigami worker: settings problem: {clean(exc)[:300]}", file=sys.stderr)
             raise WorkerError("unsafe_settings", "Trigami's own safety settings stop this project (see the Safety screen "
@@ -784,8 +793,11 @@ class WorkerEngine:
         status, final, steps = "error", "The run stopped unexpectedly.", 0
         before, complete_before = {}, True
         job.session = session
+        place = getattr(session.executor, "place", None)
+        job.machine = place.machine if place is not None else ""
+        look = snapshot if not job.machine else lambda _ws: ({}, True)  # build 125: the copy on this computer is not the project
         try:
-            before, complete_before = snapshot(ws)
+            before, complete_before = look(ws)
             tuning = tune_session(session, trust_env=self.trust_env)
             agent = make_agent(session, tuning, max_steps=job.max_steps, compact_at=compact_at,
                                on_event=lambda kind, data: self._on_event(job, kind, data), instructions=instructions,
@@ -802,7 +814,7 @@ class WorkerEngine:
             final = f"The run stopped: {type(exc).__name__}"
         finally:
             try:
-                after, complete_after = snapshot(ws)
+                after, complete_after = look(ws)
                 changes = diff_snapshots(before, after)
                 tracked = complete_before and complete_after
             except Exception:
@@ -848,7 +860,11 @@ class WorkerEngine:
             job.steps_seen = int(data.get("step", job.steps_seen) or job.steps_seen)
         elif kind == "tool":
             name = clean(data.get("name", ""))[:80]
-            if name == "shell" and data.get("status") == "ok":  # only a command that really ran can have run tests
+            args = data.get("args")
+            # build 125: in a project on a machine, what was done on that machine is the work: its files and its test runs
+            machine = getattr(job, "machine", "")
+            local = evidence.LOCAL_NAME.get(name, name) if machine and evidence.machine_of(name, args) == machine else name
+            if local == "shell" and data.get("status") == "ok":  # only a command that really ran can have run tests
                 summary = find_test_summary(str(data.get("output", "")))
                 if summary:
                     job.tests = summary
@@ -856,8 +872,7 @@ class WorkerEngine:
             out = redact.scrub(clean(data.get("output", ""))).replace("\n", " ")[:100]
             job.activity.append(f"{name} -> {data.get('status', '')}: {out}")
             del job.activity[:-MAX_ACTIVITY]
-            args = data.get("args")
-            if name in ("write_file", "edit_file") and isinstance(args, dict) and isinstance(args.get("path"), str) and data.get("status") == "ok":
+            if local in ("write_file", "edit_file") and isinstance(args, dict) and isinstance(args.get("path"), str) and data.get("status") == "ok":
                 p = clean(args["path"])[:300]
                 if p not in job.written and len(job.written) < 100:
                     job.written.append(p)
@@ -884,6 +899,9 @@ class WorkerEngine:
             "activity": {"tool_calls": dict(job.tool_counts), "last_steps": list(job.activity[-8:])},
             "notes": ["The answer comes from a local model. Review it and the changed files before relying on them."],
         }
+        if getattr(job, "machine", ""):
+            out["notes"].append(f"The project is on {job.machine}. files_written_by_tool names files there; files_changed looks only at this "
+                                "computer, so it is empty.")
         if not tracked:
             out["notes"].append("The project folder is large, so the changed-file list may be incomplete.")
         if job.approvals:

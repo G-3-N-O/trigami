@@ -32,7 +32,7 @@ def host(**kw):
 
 
 class FakeMachine:
-    """A tiny sftp: files by canonical path. `ls -ln`, `put`, `get` and `rm` in batches, a leading "-" ignoring a failure the way
+    """A tiny sftp: files by canonical path. `ls -ln`, `put`, `get`, `cp`, `chmod 600` and `rm` in batches, a leading "-" ignoring a failure the way
     the real client does, and the messages of the real client (errors on stderr, `sftp> command` echoes on stdout)."""
 
     def __init__(self, files=None):
@@ -43,6 +43,7 @@ class FakeMachine:
         self.scripts = []
         self.script_reply = "removed 3\n"
         self.fail_ls_with = None
+        self.private = set()  # files closed to everyone else with `chmod 600`
         self.mtimes = {}  # path -> modified time (epoch) that `get -p` carries; now when not set
 
     def _one(self, cmd, a, b):
@@ -57,6 +58,12 @@ class FakeMachine:
             return False, [f"-rw-r--r-- 1 0 0 {len(self.files[b])} {time.strftime("%b %d %H:%M")} {b.rsplit('/', 1)[-1]}"], []
         if cmd == "put":
             self.files[b] = Path(a).read_bytes()
+            return False, [], []
+        if cmd == "cp":  # the machine copies a file onto another itself (OpenSSH 9.0 and later)
+            self.files[b] = self.files[a]
+            return False, [], []
+        if cmd == "chmod 600":
+            self.private.add(b)
             return False, [], []
         if cmd.startswith("get"):
             if a not in self.files:
@@ -73,13 +80,13 @@ class FakeMachine:
         del self.files[b]
         return False, [], []
 
-    def sftp(self, host, lines, timeout=60.0, watch=None):
+    def sftp(self, host, lines, timeout=60.0, watch=None, finish=False):
         self.calls += 1
         out, err = [], []
         for raw in lines:
             self.log.append(raw)
             ignore = raw.startswith("-")
-            m = re.match(r'(ls -ln|put|rm|get(?: -p)?) (?:"([^"]*)" )?"([^"]*)"$', raw[1:] if ignore else raw)
+            m = re.match(r'(ls -ln|put|rm|cp|chmod 600|get(?: -p)?) (?:"([^"]*)" )?"([^"]*)"$', raw[1:] if ignore else raw)
             failed, o, e = self._one(m.group(1), m.group(2), m.group(3))
             out += [f"sftp> {raw}"] + o
             err += e

@@ -78,6 +78,7 @@ class Session:
     project_state: object = None  # a projmem.ProjectState (PLAN.md, DECISIONS.md, MAP.md under .trigami/); None: off
     tools_off: tuple[str, ...] = ()  # build 65: the user's tool switches, so tools attached later (skill_propose) honor them like recall
     skills_ok: bool = True  # build 65: False in a session whose answer goes back to a calling agent (MCP worker, job): no skill tools or hints
+    computer: str = ""  # build 125: this computer's name when the model is to be told where it works ("": say nothing)
 
     def close(self) -> None:
         try:
@@ -166,6 +167,16 @@ def open_session(
     ensure_remote_safe(settings)
     # The effective roots: the configured ones, or the workspace itself when none are set.
     check_config_outside_roots(home, effective_root_paths(settings, workspace))
+    # Build 125: the machines that are on, frozen for this run, and the one this project is on. Before anything is started, so a run that may
+    # not start (its machine is off, for example) leaves nothing behind.
+    remote_owned = False
+    if remote is None and _remote_configured(home):
+        from .remote.manager import RemoteManager
+        from .remote.secrets import LazySecrets
+        remote, remote_owned = RemoteManager(home, LazySecrets(home)), True
+    snap = remote.snapshot() if remote is not None else None
+    from . import workplace
+    place = workplace.find(home, workspace, snap.hosts if snap is not None else {}, tools_off)
     if on_banner is not None:
         on_banner(settings)
 
@@ -190,6 +201,8 @@ def open_session(
     _attach_pages(entry, home, settings, toolbox, policy, workspace, login_context)
     if "write_file" in tools_off and "edit_file" not in tools_off:
         tools_off = (*tools_off, "edit_file")  # build 81: switching file writes off switches editing off too (and no extension takes the name)
+    if "remote_write_file" in tools_off and "remote_edit_file" not in tools_off:
+        tools_off = (*tools_off, "remote_edit_file")  # build 125: the same for a file on another machine
     for name in tools_off:
         if name not in PROTECTED_TOOLS:
             toolbox.specs.pop(name, None)  # gone for the model's tool list and for the executor
@@ -208,14 +221,10 @@ def open_session(
         mcp, mcp_owned = McpManager(home, lambda: policy.rootset_paths()), True
     if mcp is not None:
         mcp_warnings = _attach_mcp(mcp, policy, toolbox, tools_off)
-    remote_owned = False
     remote_warnings: tuple[str, ...] = ()
-    if remote is None and _remote_configured(home):
-        from .remote.manager import RemoteManager
-        from .remote.secrets import LazySecrets
-        remote, remote_owned = RemoteManager(home, LazySecrets(home)), True
     if remote is not None:
-        remote_warnings = _attach_remote(remote, policy, toolbox, tools_off)
+        remote_warnings = _attach_remote(remote, policy, toolbox, tools_off, snap, place, _picture_shower(entry, settings, toolbox))
+    computer = _told_computer(entry, settings, toolbox)
     audit = AuditLog(audit_log_path(home), {
         "profile": settings.profile, "braveheart": settings.braveheart, "sandbox": settings.sandbox,
         "workspace": str(workspace.resolve()),
@@ -225,6 +234,7 @@ def open_session(
                                   else [k for k in PROTECT_KEYS if k not in settings.bh_protect]) if settings.braveheart else []),
     })
     executor = Executor(policy, toolbox, confirm, max_output_chars=max_output, audit=audit)
+    executor.place = place
     _attach_tool_folders(home, workspace, project_name, policy, toolbox, audit, hard)
     if ext is not None:
         ext.bind(executor)
@@ -262,7 +272,8 @@ def open_session(
     session = Session(entry, settings, workspace, home, policy, toolbox, audit, executor, provider,
                       mcp=mcp, mcp_owned=mcp_owned, mcp_warnings=mcp_warnings,
                       remote=remote, remote_owned=remote_owned, remote_warnings=remote_warnings,
-                      ext=ext, ext_warnings=ext_warnings, project_state=pstate, skills_ok=bool(recall), tools_off=tuple(tools_off))
+                      ext=ext, ext_warnings=ext_warnings, project_state=pstate, skills_ok=bool(recall), tools_off=tuple(tools_off),
+                      computer=computer)
     if recall:  # build 64: `recall` (past chats), local model and not Private mode only; never in a session whose answer goes back
         from .memory_db import attach as _attach_recall  # to a calling agent (the MCP worker, a job): that agent may be a cloud model
         _attach_recall(session, tools_off)
@@ -634,13 +645,14 @@ def project_block(session: Session, tuning: Tuning | None = None) -> str:
     if state is None:
         return ""
     try:
-        if (session.workspace / ".trigami" / "PLAN.md").exists() or (session.workspace / ".trigami" / "DECISIONS.md").exists():
+        here = session.executor.place is None  # build 125: the map is of the files on this computer
+        if here and ((session.workspace / ".trigami" / "PLAN.md").exists() or (session.workspace / ".trigami" / "DECISIONS.md").exists()):
             state.refresh_map()
         budget = getattr(tuning, "input_budget", None) or None
         from . import overrides as _ovr
         ov = _ovr.load(session.home)
         div = ov.project_block_div if ov and ov.project_block_div else 2  # build 55: tuning.json may change the share
-        return state.render(budget // div if budget else None)
+        return state.render(budget // div if budget else None, files=here)
     except Exception:
         return ""
 
@@ -701,12 +713,49 @@ def _remote_configured(home: Path) -> bool:
         return False
 
 
-def _attach_remote(remote, policy: Policy, toolbox: Toolbox, tools_off) -> tuple[str, ...]:
-    """Freeze the machines that are on for this run and give the model the four remote tools (only
+def _in_cloud(entry) -> bool:
+    """The model is not on the owner's own hardware, also when only its door is (`...:cloud` on a local server). Any doubt counts as cloud."""
+    from .eyes.model import is_cloud
+    from .memory_db import cloud_proxy_name
+    try:
+        return is_cloud(entry) or cloud_proxy_name(entry)
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _picture_shower(entry, settings: Settings, toolbox: Toolbox):
+    """Build 125: how remote_read_file shows a picture: (machine, path, picture) -> the sentence for the model. Straight to a main model that
+    reads pictures, with the next call only; saved for the `look` tool when a vision model reads them for it (as view_document does); and
+    never in Private mode or to a model in the cloud. Asked at each call: what the model can see is settled after the tools are attached."""
+    def show(machine: str, path: str, pic) -> str:
+        if settings.private_mode:
+            return "It was not shown: Private mode is on. Do not guess what is in it."
+        road, look = toolbox.docview._sees(), getattr(toolbox, "look_tool", None)
+        reader = entry if road == "direct" else look.broker.vision_entry(entry) if road == "look" and look is not None else None
+        if reader is None:
+            return "It was not shown: this model cannot see pictures and no vision model is set up. Do not guess what is in it."
+        if _in_cloud(entry) or _in_cloud(reader):
+            return "It was not shown: pictures from the user's machines are not sent to a model in the cloud. Do not guess what is in it."
+        if road == "look":
+            from .looktool import NOTE_FOR_PICTURE
+            try:
+                return NOTE_FOR_PICTURE.format(path=toolbox.docview._save([(1, pic.encoded("PNG"))], pic.mark)[0])
+            except OSError:
+                return "It was not shown: it could not be saved for the vision model."
+        import base64
+        toolbox.data_pictures = [(f"the picture {path} from the machine {machine} (untrusted)",
+                                  "data:image/jpeg;base64," + base64.b64encode(pic.encoded("JPEG")).decode("ascii"))]
+        return "The picture is attached to your next reply only."
+    return show
+
+
+def _attach_remote(remote, policy: Policy, toolbox: Toolbox, tools_off, snap=None, place=None, show=None) -> tuple[str, ...]:
+    """Freeze the machines that are on for this run and give the model the remote tools (only
     when at least one machine is on). The policy learns the same machines, so a call to a machine
-    that is off, or to a name not in the list, is denied."""
-    snap = remote.snapshot()
-    specs = remote.specs_for(snap.hosts)
+    that is off, or to a name not in the list, is denied. `snap`: the snapshot open_session already took; `place`: the machine the
+    project is on, when it is on one; `show`: how a picture there is shown to this run's model (_picture_shower)."""
+    snap = snap or remote.snapshot()
+    specs = remote.specs_for(snap.hosts, **({"default": place.machine} if place is not None else {}), **({"show": show} if show else {}))
     for name, spec in specs.items():
         if name not in toolbox.specs and name not in tools_off:
             toolbox.specs[name] = spec
@@ -716,6 +765,15 @@ def _attach_remote(remote, policy: Policy, toolbox: Toolbox, tools_off) -> tuple
     if auto:  # an automatic yes; say so every run (ARCHITECTURE 1.21)
         warnings.append("Note: commands on these machines run without asking first: " + ", ".join(auto) + " (set on the Machines page).")
     return tuple(warnings)
+
+
+def _told_computer(entry, settings: Settings, toolbox: Toolbox) -> str:
+    """Build 125: this computer's name when the model may and should be told where it works: a network machine is on for this run, Private mode
+    is off and the model is on the owner's own hardware. Otherwise "", and the prompt and the results stay as they were."""
+    from . import workplace
+    if settings.private_mode or _in_cloud(entry) or not any(n.startswith("remote_") for n in toolbox.specs):
+        return ""
+    return workplace.computer_name()
 
 
 def _attach_mcp(mcp, policy: Policy, toolbox: Toolbox, tools_off) -> tuple[str, ...]:
@@ -758,6 +816,7 @@ def make_agent(session: Session, tuning: Tuning, *, max_steps: int, compact_at: 
     `origin` (build 64, Wisdom): who asked for this run: ui | tui (typed by the user) | mcp | job | headless | bot | schedule | bench.
     A caller that does not say counts as unknown, and Wisdom treats such a run as tainted (it cannot approve lessons by itself)."""
     entry = session.entry
+    place = session.executor.place  # build 125: the project is on a machine: nothing here reads or tidies the copy on this computer
     ov = None
     if overrides:  # build 55: <home>/tuning.json, read per run; a measurement run (Rig Score) passes False
         from . import overrides as _ovr
@@ -777,7 +836,7 @@ def make_agent(session: Session, tuning: Tuning, *, max_steps: int, compact_at: 
     gate = None
     if verify:
         from .gate import Gate
-        gate = Gate(session.workspace, audit=session.audit)
+        gate = Gate(session.workspace if place is None else None, audit=session.audit)
     escalator = None
     if isinstance(session.provider, FallbackProvider) and session.provider.cfg.on_stuck:
         escalator = FallbackEscalator(session.provider)  # build 48: the stall ladder's hint and one bounded hand-off
@@ -805,11 +864,12 @@ def make_agent(session: Session, tuning: Tuning, *, max_steps: int, compact_at: 
         usage=usage,
         gate=gate,
         review=verify,
-        tidy=Tidy(session.workspace) if tidy else None,
+        tidy=Tidy(session.workspace) if tidy and place is None else None,
         go_ahead=bool(getattr(session.settings, "braveheart", False)),  # build 43
         is_job=bool(job),  # build 42: a job (the worker's too) keeps the full checks
         **(ov.agent if ov else {}),
     )
+    agent.computer = session.computer  # build 125: the model is told where it works
     agent.unmetered = growth.is_unmetered(entry)  # build 85: a model that costs nothing per call has no chat step ceiling
     agent.unattended = bool(job) or origin in ("schedule", "mcp", "job", "headless", "bench")  # build 121: nobody is there to answer a question
     if ov is not None:

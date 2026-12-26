@@ -1,10 +1,11 @@
-"""The decision rules for the four remote tools (ARCHITECTURE 1.21). `Policy.check` is the only
+"""The decision rules for the remote tools (ARCHITECTURE 1.21). `Policy.check` is the only
 caller that acts on a verdict; the tools call `check_paths` again as a second line of defense.
 Returns a plain `Gate` so this module never imports `policy` (policy imports it)."""
 
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from . import rules
@@ -13,19 +14,24 @@ from .store import Host
 TOOL_RUN = "remote_run"
 TOOL_READ = "remote_read_file"
 TOOL_WRITE = "remote_write_file"
+TOOL_EDIT = "remote_edit_file"
 TOOL_LIST = "remote_list_dir"
 TOOL_JOB_START = "remote_job_start"
 TOOL_JOB_CHECK = "remote_job_check"
 TOOL_JOB_STOP = "remote_job_stop"
 TOOL_SEARCH = "remote_search"
 JOB_TOOLS = (TOOL_JOB_START, TOOL_JOB_CHECK, TOOL_JOB_STOP)
-REMOTE_TOOLS = (TOOL_RUN, TOOL_READ, TOOL_WRITE, TOOL_LIST, TOOL_SEARCH) + JOB_TOOLS
+CHANGE_TOOLS = (TOOL_WRITE, TOOL_EDIT)  # change a file there: every rule for one of them holds for the other
+REMOTE_TOOLS = (TOOL_RUN, TOOL_READ, TOOL_WRITE, TOOL_EDIT, TOOL_LIST, TOOL_SEARCH) + JOB_TOOLS
 THIS_COMPUTER = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "this machine", "this computer", "local"})
 THIS_COMPUTER_NOTE = "That is this computer, so it ran with the normal tools (shell, read_file, write_file), not on a network machine."
 THIS_COMPUTER_LIST = "That is this computer; use the normal tools (shell, read_file, write_file)."
 _LOCAL_TOOL = {TOOL_RUN: ("shell", ("command",)), TOOL_READ: ("read_file", ("path",)),
-               TOOL_WRITE: ("write_file", ("path", "content"))}
+               TOOL_WRITE: ("write_file", ("path", "content")), TOOL_EDIT: ("edit_file", ("path", "old_text", "new_text"))}
 MAX_WRITE_BYTES = 1_000_000
+# Set by the executor around one remote_edit_file call: gives the reason an extension refuses the whole new content, or "". The content is
+# only known once the file was fetched, so the tool asks right before it writes (build 125).
+EDIT_CHECK: ContextVar = ContextVar("trigami_remote_edit_check", default=None)
 
 
 def local_equivalent(tool: str, args: object, known_hosts=()) -> tuple[str, dict] | str | None:
@@ -44,7 +50,10 @@ def local_equivalent(tool: str, args: object, known_hosts=()) -> tuple[str, dict
     local, keep = _LOCAL_TOOL[tool]
     if any(not isinstance(args.get(k), str) for k in keep) or set(args) - _ARGS[tool]:
         return None  # malformed: the normal path words the error
-    return local, {k: args[k] for k in keep}
+    out = {k: args[k] for k in keep}
+    if "replace_all" in args:  # edit_file words a value that is not true or false itself
+        out["replace_all"] = args["replace_all"]
+    return local, out
 
 
 def drop_local_host(args: object) -> object:
@@ -68,6 +77,7 @@ _ARGS = {
     TOOL_READ: {"host", "path", "start_line", "max_lines"},
     TOOL_SEARCH: {"host", "pattern", "path", "include", "case_sensitive"},
     TOOL_WRITE: {"host", "path", "content"},
+    TOOL_EDIT: {"host", "path", "old_text", "new_text", "replace_all"},
     TOOL_LIST: {"host", "path"},
     TOOL_JOB_START: {"host", "command", "creates"},
     TOOL_JOB_CHECK: {"host", "job", "tail_lines"},
@@ -93,7 +103,7 @@ def _locked(reason: str, rule: str) -> Gate:
 
 
 def check_paths(host: Host, tool: str, args: dict) -> tuple[str, Gate | None]:
-    """For the three file tools: (canonical path, None) when the path is acceptable, else ("", a deny)."""
+    """For the file tools: (canonical path, None) when the path is acceptable, else ("", a deny)."""
     canon, why = rules.normalize_path(args.get("path"), host.windows)
     if not canon:
         return "", _deny(why, "remote.bad_path")
@@ -108,9 +118,9 @@ def check_paths(host: Host, tool: str, args: dict) -> tuple[str, Gate | None]:
     win = bool(host.windows)
     if not any(rules.inside(canon, r, win) for r in roots):
         return "", _deny("that path is outside the folders allowed on this machine", "remote.outside_roots")
-    if tool == TOOL_WRITE and canon in roots and host.whole_machine:
+    if tool in CHANGE_TOOLS and canon in roots and host.whole_machine:
         return "", _deny("choose a file below the drive or filesystem root", "remote.bad_path")
-    if tool == TOOL_WRITE and host.access != "rw":
+    if tool in CHANGE_TOOLS and host.access != "rw":
         return "", _deny("this machine is read only", "remote.read_only")
     return canon, None
 
@@ -217,16 +227,19 @@ def check(host: Host, tool: str, args: dict, *, braveheart: bool = False) -> Gat
             why = bad_range_args(args)
             if why:
                 return _deny(why, "remote.bad_args")
-        if tool == TOOL_WRITE:
-            content = args.get("content")
-            if not isinstance(content, str):
-                return _deny("content must be a string", "remote.bad_args")
-            if len(content.encode("utf-8", "replace")) > MAX_WRITE_BYTES:
-                return _deny(f"write exceeds {MAX_WRITE_BYTES} bytes", "remote.too_large")
+        if tool in CHANGE_TOOLS:
+            for key in ("content",) if tool == TOOL_WRITE else ("old_text", "new_text"):
+                text = args.get(key)
+                if not isinstance(text, str):
+                    return _deny(f"{key} must be a string", "remote.bad_args")
+                if len(text.encode("utf-8", "replace")) > MAX_WRITE_BYTES:
+                    return _deny(f"write exceeds {MAX_WRITE_BYTES} bytes", "remote.too_large")
+            if not isinstance(args.get("replace_all", False), bool):
+                return _deny("replace_all must be true or false", "remote.bad_args")
         if rules.env_file(canon):
             return _locked(f"{who}: '{canon.rsplit('/', 1)[-1]}' is an .env file", "remote.env_file")
-        what = {TOOL_READ: f"read {canon}", TOOL_WRITE: f"write {canon}", TOOL_LIST: f"list {canon}",
-                TOOL_SEARCH: f"search in {canon} for '{str(args.get('pattern'))[:60]}'"}[tool]
+        what = {TOOL_READ: f"read {canon}", TOOL_WRITE: f"write {canon}", TOOL_EDIT: f"change part of {canon}",
+                TOOL_LIST: f"list {canon}", TOOL_SEARCH: f"search in {canon} for '{str(args.get('pattern'))[:60]}'"}[tool]
     if host.confirm == "allow" or braveheart:
         return Gate("allow", f"{who}: {what}", "remote.allow", auto_allowed=True)
     return Gate("confirm", f"{who}: {what}", "remote.ask")

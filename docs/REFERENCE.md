@@ -270,6 +270,25 @@ Rules you can rely on: `mail_send`, `calendar_update`, `calendar_cancel`, `calen
 
 Open **Machines → Network machines** or use **/machines** in the terminal. Add each computer by name or IP address. Choose **Test**, compare the SSH fingerprint with the one on that computer, accept the matching fingerprint and turn the machine on.
 
+While a machine is on, the assistant can run commands there, read, search and write files, and change part of a file (`remote_edit_file`, build 125) without sending the whole file again. A partial change follows the same rules as a full write, and its approval card shows the old and the new text. Steps and cards name the machine ("Ran a command on sandbox").
+
+The assistant can also look at a picture there, for example a frame a camera program saved: `remote_read_file` on a jpg, png, webp, bmp or gif file of up to 10 MB shows it the picture (build 125). This needs a model that can see pictures, or a vision model set up for one that cannot. Pictures are not shown in Private mode or to a model in the cloud.
+
+While a machine is on, the assistant is told the name of the computer it runs on, and results of local commands and file reads end with that name, which helps it keep two copies of the same files apart. This is left out in Private mode and for models in the cloud. When a task ends early, its notes go along with your next message in that chat, but only to a model on your own hardware, in Private mode too. A model in the cloud never gets them.
+
+### A project on another machine
+
+If the real files of a project are on another computer, open the project on the **Projects** screen. Under **Works on**, choose the machine and type the full folder path there. The machine must be on, and its settings must allow reading that folder.
+
+- Every task in that project then works on that machine. The commands and file tools for this computer are off for the project, so the copy here is not read, changed or sent by mistake. Pictures you attach to the chat still work. Tools from extensions and tool servers are not covered by this: they can still work on this computer.
+- A folder inside the project folder counts as part of the project. If you change **Works on** while a task runs, the task does not continue by itself.
+- A change made there counts as tested only when the tests passed on that machine after it.
+- If the machine is off or was removed, the task does not start and tells you what to do. It never falls back to this computer.
+- Trigami does not run the tests again by itself at the end, does not look through the changed files itself, and has no undo for files on the other machine. The card at the end says which checks did not run.
+- Multi-step jobs (`/job`) work only in projects on this computer.
+- In Private mode, and with a model in the cloud, the assistant is not told the folder. Name it in your message.
+- The setting gives the assistant no extra rights. The machine's own access level, folders and questions still decide.
+
 Choose **Selected folders** to use a list of folders. An empty list turns file tools off. Choose **Whole computer** to use absolute paths across the drives or filesystem available to the SSH account. This may include personal files. Trigami keeps the selected folder list for switching back. It still blocks credential stores and Windows network share paths.
 
 | Access | What Trigami can do |

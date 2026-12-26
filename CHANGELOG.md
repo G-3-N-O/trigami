@@ -2,6 +2,26 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.3.0 build 125 (2026-12-26)
+
+### Work on another computer
+- A project can now be on another computer. Open the project, choose a network machine under "Works on" and give the folder there. Tasks then work on that machine only, and the copy on this computer is left alone. If the machine is off, the task does not start and tells you what to do.
+- In such a project Trigami does not run the tests again by itself at the end and does not look through the changed files itself. The card at the end says so. Multi-step jobs work only in projects on this computer.
+- The model can now change part of a file on another computer instead of sending the whole file again. It asks in the same cases as before, and the card shows the old and the new text. The new version is sent first and then copied over the file on that computer, so a connection lost while sending leaves the file as it was. If Trigami cannot tell how a save ended, it says so.
+- The model can look at a picture on another computer, for example a frame from a camera there. It needs a model that can see pictures, or a vision model. In Private mode, or with a model in the cloud, no picture is shown.
+- The model is told which computer it is on, which helps it keep two copies of the same files apart. Nothing extra is said in Private mode or to a model in the cloud.
+- Work on another computer now counts like work here: a failed command there is seen as failed, a changed file as progress, and a change on another computer counts as tested only when the tests passed on that computer.
+- Steps, cards and the activity log name the machine, for example "Ran a command on sandbox".
+
+### Long jobs
+- What the model learned early in a long job is kept when the conversation is shortened again and again. If a long job stops before it is done, your next message starts with what it had learned. A model in the cloud does not get these notes.
+
+### Privacy
+- When a job is stuck and Trigami searches the web for the error, it leaves out the names of your other computers, your accounts there and this computer's name.
+
+### If you go back to an older version
+- An older version forgets "Works on" the next time it saves the project list. A project that was on another computer then works on the copy on this computer.
+
 ## 2.2.3 build 124 (2026-12-25)
 
 ### Fixes

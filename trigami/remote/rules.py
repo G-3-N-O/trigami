@@ -252,11 +252,14 @@ _TOKEN_FORMAT = re.compile(r"\b(?:sk-[A-Za-z0-9_\-]{8,}|gh[pousr]_[A-Za-z0-9]{16
 _AWS_SECRET = re.compile(r"(?i)(aws_secret_access_key|aws_session_token)(\s*[=:]\s*)\S+")
 
 
-def scrub(text: str, secrets=()) -> str:
+def scrub(text: str, secrets=(), keep_lines: bool = False) -> str:
     """Remove private key blocks and every non-trivial secret value (a stored password) from text
-    that is about to go to the model, the audit log or the screen."""
-    text = _PRIVATE_KEY.sub("[private key removed]", text)
-    text = _PUTTY_KEY.sub("[private key removed]", text)
+    that is about to go to the model, the audit log or the screen. `keep_lines`: a key gives one marker for each of its lines, so
+    line numbers stay right."""
+    marker = "[private key removed]"
+    gone = (lambda m: "\n".join([marker] * (m.group(0).count("\n") + 1))) if keep_lines else marker
+    text = _PRIVATE_KEY.sub(gone, text)
+    text = _PUTTY_KEY.sub(gone, text)
     text = _TOKEN_FORMAT.sub("[secret removed]", text)
     text = _AWS_SECRET.sub(lambda m: f"{m.group(1)}{m.group(2)}[secret removed]", text)
     for s in sorted({x for x in secrets if isinstance(x, str) and len(x) >= 4}, key=len, reverse=True):

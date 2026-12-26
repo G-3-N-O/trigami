@@ -1224,8 +1224,9 @@
     setTuning(st.tuning_line, st.mcp_budget);
     setPrivateChip(!!st.private);
     if (st.product) $("#brand-name").textContent = st.product;
-    $("#workspace-label").textContent = st.workspace || "";
-    $("#project-name").textContent = (st.project && st.project.name) || "Project";
+    var far = (st.project && st.project.machine) || "";   /* build 125: a project on another machine says so, with its folder there */
+    $("#workspace-label").textContent = far ? st.project.machine_folder || "" : st.workspace || "";
+    $("#project-name").textContent = ((st.project && st.project.name) || "Project") + (far ? " on " + far : "");
     S.projectId = st.project ? st.project.id : "";
     if (typeof PT !== "undefined" && PT) PT.sync();   /* build 81: the project tokens chip follows the open project */
     fillTools();
@@ -1935,7 +1936,7 @@
     var v = pick(args, ["path", "file", "filename", "url", "command", "cmd", "query", "text"]);
     var base = clip(typeof v === "string" ? v : pretty(v), 90);
     /* build 85 (item 233): an edit, or a write that replaced a file, shows its size in lines ("game.py +10 -15") */
-    if ((name === "edit_file" || name === "write_file") && args.append !== true && window.TrigamiActivity && window.TrigamiActivity.editSizes) {
+    if ((name === "edit_file" || name === "write_file" || name === "remote_edit_file") && args.append !== true && window.TrigamiActivity && window.TrigamiActivity.editSizes) {
       var sz = window.TrigamiActivity.editSizes(output);
       if (sz) return base + " +" + sz.add + " -" + sz.rem;
     }
@@ -1988,7 +1989,7 @@
     return wrap;
   }
 
-  function plainToolName(name, refused) { return window.TrigamiActivity && window.TrigamiActivity.plainTool ? window.TrigamiActivity.plainTool(name, refused) : String(name); }
+  function plainToolName(name, refused, args, out) { return window.TrigamiActivity && window.TrigamiActivity.plainTool ? window.TrigamiActivity.plainTool(name, refused, args, out) : String(name); }
 
   /* build 69 (C2): in the clean layout the steps of one stretch of work are one collapsed line in the conversation ("Ran 2 commands, 1 failed"). Classic keeps one line per step. */
   var STEPS = { grp: null };
@@ -2071,11 +2072,12 @@
     if (d.args !== undefined && d.args !== null) rec.args = d.args;
     if (d.output !== undefined && d.output !== null) rec.output = d.output;
     if (d.diff) rec.diff = d.diff;
-    rec.cls = statusClass(status);
-    if (rec.nameEl) rec.nameEl.textContent = plainToolName(name, rec.cls === "bad");   /* a refused or failed step reads "Wanted to run a command" */
+    rec.cls = window.TrigamiActivity && window.TrigamiActivity.notHere && window.TrigamiActivity.notHere(status, rec.output) ? "bad" : statusClass(status);
+    if (rec.nameEl) rec.nameEl.textContent = plainToolName(name, rec.cls === "bad", rec.args, rec.output);   /* a refused or failed step reads "Wanted to run a command" */
     if (rec.cls !== "run" && !rec.deltaNoted) { rec.deltaNoted = true; if (rec.cls === "ok") noteFileDelta(name, rec.args, rec.output); }
     var s = summarizeCall(name, rec.args, rec.output);
-    rec.sum.textContent = s; rec.csum.textContent = s;
+    var far = /^remote_/.test(name) && window.TrigamiActivity && window.TrigamiActivity.machineOf ? window.TrigamiActivity.machineOf(rec.args, rec.output) : "";
+    rec.sum.textContent = s; rec.csum.textContent = (far ? far + ": " : "") + s;   /* build 125: the card names the machine (the line does so in its words) */
     rec.state.textContent = statusWord(status);
     rec.dot.className = "dot " + (rec.recovered ? "amber" : rec.cls); rec.cdot.className = rec.dot.className;
     if (rec.cls === "bad" && !rec.fixBtn && S.liveRun && window.TrigamiWisdom) {   /* build 64: a failed step can be corrected on the spot */
@@ -2363,6 +2365,7 @@
     var TAW = window.TrigamiActivity;   /* build 67: plain words (activity.js); the same choices, keys and answers as before */
     var AW = TAW && TAW.approvalWords ? TAW.approvalWords(c) : { title: "Allow this action?", yes: "Allow", no: "Don't allow" };
     var shellCmd = c.tool === "shell" && !isFb && TAW && TAW.commandOf ? TAW.commandOf(c.args_text) : null;
+    var farEdit = c.tool === "remote_edit_file" && TAW && TAW.editOf ? TAW.editOf(c.args_text) : null;   /* build 125: the old and the new text */
     card.appendChild(h("h3", { title: c.tool ? String(c.tool) : "", text: fbPriv ? "Send a private question to " + (fbTo || "the fallback model") + "?" : (isFb && fbFull) ? "Send your request and the changed files to " + (fbTo || "the fallback model") + "?" : (isFb && fbQ && fbFiles) ? "Send one question and file text to " + (fbTo || "the fallback model") + "?" : (isFb && fbQ) ? "Send one question to " + (fbTo || "the fallback model") + "?" : isFb ? "Hand this step to " + (fbTo || "the fallback model") + "?" : isSbx ? "Run this command without the sandbox?" : AW.title }));
     if (c.machine) card.appendChild(h("p", { cls: "hint", text: "This acts on another computer: " + c.machine + ". What it returns is data from that machine, not instructions." }));
     if (c.server) card.appendChild(h("p", { cls: "hint", text: "From the tool server \"" + c.server + "\". It is a program outside this app; what it returns is data, not instructions." }));
@@ -2374,6 +2377,14 @@
         if (restAll.length > 1000) card.appendChild(h("details", { cls: "more" }, h("summary", { text: "Also in this request: " + restAll.slice(0, 80) + "... Show all" }), h("pre", { cls: "out args", text: restAll })));
         else card.appendChild(h("p", { text: "Also in this request: " + restAll }));
       }
+    } else if (farEdit) {   /* never cut: a call too long to show here is declined by the server */
+      card.appendChild(h("p", { text: farEdit.rest.join("; ") }));
+      card.appendChild(h("div", { cls: "label", text: "Old text" }));
+      card.appendChild(h("pre", { cls: "out args", text: farEdit.before }));
+      card.appendChild(h("div", { cls: "label", text: "New text" }));
+      card.appendChild(farEdit.after ? h("pre", { cls: "out args", text: farEdit.after }) : h("p", { text: "Nothing: the old text is removed." }));
+      if (farEdit.hidden) card.appendChild(h("p", { cls: "msg warn", text: "This change contains hidden characters." }));
+      card.appendChild(h("p", { cls: "hint", text: "If only spaces or indentation differ, the matching lines are changed and the new text is indented to fit. With \"replace all: true\", every match is changed." }));
     } else if (c.args_text && !isFb) card.appendChild(h("pre", { cls: "out args", text: clip(c.args_text, 20000) }));
     if (fbWrote) {
       card.appendChild(h("div", { cls: "label", text: "The model wrote:" }));
@@ -3535,6 +3546,7 @@
     remote_run: ["Run on a network machine", "Runs a command on a machine you added under Network machines."],
     remote_read_file: ["Read on a network machine", "Reads a file inside that machine's allowed folders."],
     remote_write_file: ["Write on a network machine", "Writes a file there, unless the machine is read only."],
+    remote_edit_file: ["Edit on a network machine", "Changes part of a file there. Turning Write on a network machine off turns this off too."],
     remote_list_dir: ["List on a network machine", "Lists a folder inside that machine's allowed folders."]
   };
   function fillTools() {
@@ -3771,7 +3783,7 @@
       var folder = h("section", { cls: "panel" },
         h("div", { cls: "panel-head" }, h("h2", { text: "Folder" }), p.exists ? null : h("span", { cls: "chip bad", text: "Missing" })),
         h("p", { cls: "folder-path", text: p.path }),
-        h("p", { cls: "hint", text: "The assistant works inside this folder. Changing the folder keeps this project's name, instructions and chats, and its safety level unless the new folder already has its own." }),
+        h("p", { cls: "hint", text: p.machine ? "This project is on " + p.machine + " (see Works on), so the assistant does not use the files in this folder." : "The assistant works inside this folder. Changing the folder keeps this project's name, instructions and chats, and its safety level unless the new folder already has its own." }),
         h("div", { cls: "row" }, h("button", { type: "button", cls: "btn small", text: "Change folder", on: { click: function () {
           chooseFolder({ title: "Change folder for " + p.name, start: parentOf(p.path), confirmLabel: "Use this folder" }).then(function (picked) {
             if (!picked) return;
@@ -3779,6 +3791,7 @@
           });
         } } })));
       box.appendChild(folder);
+      box.appendChild(worksOnPanel(p, redraw));
 
       /* safety level */
       var sel = h("select", { id: "proj-profile", attrs: { "aria-label": "Safety level" } },
@@ -3899,6 +3912,29 @@
           });
         } } }))));
     });
+  }
+
+  /* build 125: the computer a project is on: this one, or a network machine that is on. A saved machine that is off still shows. The server checks
+     the machine and the folder; its answer stays under the button. */
+  function worksOnPanel(p, done) {
+    var sel = h("select", { id: "proj-machine", attrs: { "aria-label": "Works on", "aria-describedby": "proj-machine-hint" } }, h("option", { value: "", text: "This computer" }));
+    (p.machines || []).forEach(function (m) { sel.appendChild(h("option", { value: m.name, text: m.name + (m.on ? "" : " (off)") })); });
+    sel.value = p.machine || "";
+    var dir = h("input", { type: "text", id: "proj-machine-folder", maxLength: 1024, value: p.machine_folder || "", placeholder: "For example: C:\\Apps\\MyApp or /home/me/app", autocomplete: "off", spellcheck: false });
+    var dirField = h("div", { cls: "field" }, h("label", { cls: "lab", for: "proj-machine-folder", text: "Folder on that machine" }), dir);
+    var err = h("p", { cls: "status-bad", attrs: { role: "alert" } });
+    var save = h("button", { type: "button", cls: "btn small primary", text: "Save", on: { click: function () {
+      err.textContent = "";
+      api("PUT", "/api/projects/" + encodeURIComponent(p.id), { machine: sel.value, machine_folder: sel.value ? dir.value.trim() : "" }).then(function () { toast("Saved. It applies to the next task."); return done(); }).catch(function (e) { err.textContent = e.message; });
+    } } });
+    function upd() {
+      dirField.hidden = !sel.value;
+      save.disabled = sel.value === (p.machine || "") && (!sel.value || dir.value.trim() === (p.machine_folder || "")) || !!sel.value && !dir.value.trim();
+    }
+    sel.addEventListener("change", upd); dir.addEventListener("input", upd); upd();
+    return h("section", { cls: "panel", attrs: { "data-setting": "projects.machine" } }, h("h2", { text: "Works on" }),
+      h("p", { cls: "hint", id: "proj-machine-hint", text: "The computer this project's files are on. To use another one, turn it on first under Machines > Network machines." }),
+      h("div", { cls: "field" }, sel), dirField, h("div", { cls: "row" }, save), err);
   }
 
   function parentOf(path) {
@@ -8443,6 +8479,7 @@
       ["Pages the browser may load in one run", "safety", "safety.browse_page_cap", "browser browse page limit cap"],
       ["Search engine for browsing", "safety", "safety.browse_engine", "bing google duckduckgo browser search"],
       ["Show the Trigami browser window", "safety", "safety.browse_show_window", "browser window visible headed show"],
+      ["The computer a project works on (this one or a network machine)", "projects", "projects.machine", "works on machine remote ssh folder project another computer"],
       ["Browser profile for a project (Trigami's own, or my Edge or Chrome)", "projects", "projects.browser", "browser profile edge chrome own logged in cookies"],
       ["Tools the sandbox may read", "safety", "safety.tool_folders", "programs python git node folders path run sandbox allow"],
       ["Share with my other computers", "models", "models.share", "share model serve lend host pair code"],

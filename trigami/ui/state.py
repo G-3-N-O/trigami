@@ -128,6 +128,7 @@ class GuiApp:
         self.run_id: str | None = None
         self.pending_resume = False  # build 58: a run ended and an automatic follow-up is scheduled; the task is not done
         self.last_run: dict | None = None
+        self.run_notes: tuple[str, str] = ("", "")  # build 125: (run id, what it learned) of the last run that ended early
         self.plan = {"steps": [], "done": 0, "total": 0}
         self.plan_chat = ""  # build 67: the chat id the plan above belongs to ("" = none known)
         self.tuning = None
@@ -179,13 +180,19 @@ class GuiApp:
     def _starting_workspace(self, arg, saved: dict) -> Path:
         """The folder to open: the one asked for, else the last active project, else the old saved folder.
         The folder is remembered as a project (older settings files are imported once)."""
+        damaged = self.projects.damaged()  # build 125: the window opens and says so; the file is left for whoever repairs it, and no run starts
+        if damaged:
+            self.integrity = [*self.integrity, self.projects.damaged_text()]
         if not self.projects.exists():
             for path in reversed(self.config.projects()):
                 if isinstance(path, str) and self._usable(Path(path)):
                     self.projects.ensure(path)
         if arg:
             ws = Path(arg)
-            if self._usable(ws):
+            around = self.projects.nearest(ws)
+            if around and around["machine"]:
+                ws = Path(around["path"])  # build 125: a folder inside a project on a machine is that project, not a new one on this computer
+            if self._usable(ws) and not damaged:
                 self.projects.ensure(str(ws), active=True)
             return ws  # a folder the launcher will refuse is returned as is and never saved
         # The last active project, else the next saved project that is still fine.
@@ -198,7 +205,7 @@ class GuiApp:
         ws = Path(old) if isinstance(old, str) and old else default_workspace()
         if not self._usable(ws):
             ws = default_workspace()
-        if self._usable(ws):
+        if self._usable(ws) and not damaged:
             self.projects.ensure(str(ws), active=True)
         return ws
 
@@ -591,6 +598,8 @@ class GuiApp:
             }
             proj = self.projects.active()
             snap["project"] = {"id": proj["id"], "name": proj["name"]} if proj else None
+            if proj and proj.get("machine"):  # build 125: the chat page says where this project works
+                snap["project"].update(machine=proj["machine"], machine_folder=proj.get("machine_folder") or "")
             # build 81: the step counter and the live files line, for a page opened in the middle of a run (None when no run works)
             try:
                 snap["progress"] = self.runner.progress_view(self.run_id) if getattr(self, "runner", None) is not None else None

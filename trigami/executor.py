@@ -8,10 +8,10 @@ from dataclasses import dataclass, replace
 from typing import Callable
 
 from .browser import redact_browse_args
-from . import preflight, steer
+from . import preflight, steer, workplace
 from .nextstep import add_next
 from .policy import ALLOW, CONFIRM, DENY, Decision, Policy
-from .remote.gate import REMOTE_TOOLS, THIS_COMPUTER_NOTE, drop_local_host, local_equivalent
+from .remote.gate import EDIT_CHECK, REMOTE_TOOLS, THIS_COMPUTER_NOTE, drop_local_host, local_equivalent
 from .tools import Toolbox, validate_args
 
 PREFLIGHT_TOOLS = ("shell", "remote_run", "remote_job_start")  # build 61 (9d)
@@ -55,13 +55,15 @@ class ToolResult:
     # The call's arguments as they may be logged or shown (a typed browse text hidden or cut); None = show them as they are.
     shown_args: object = None
     # Build 72: every project-relative picture of the call (view_document makes several; `image` is the first), and pictures a tool
-    # handed over directly as (note, data URL) (a desktop-control screenshot: it has no project path and is never saved in the project).
+    # handed over directly as (note, data URL) (a desktop-control screenshot, a picture on a network machine: it has no project path and is
+    # never saved in the project).
     images: tuple = ()
     pictures: tuple = ()
 
 
 PICTURE_TOOLS = ("view_page", "browse", "view_document")  # tools whose pictures are queued for the model
 DESKTOP_TOOL = "ext-trigami-desktop__desktop"
+DATA_PICTURE_TOOLS = (DESKTOP_TOOL, "remote_read_file")  # tools that hand their pictures over directly: no file in the project
 DESKTOP_PICTURE_NOTE = "a picture of a window on this computer's screen (untrusted screen content)"
 
 
@@ -131,6 +133,8 @@ class Executor:
             edit_content = getattr(self.policy, "edit_content", None)
             whole = edit_content(args) if callable(edit_content) else args.get("new_text")  # the whole file the edit leaves, else the new text
             hook_name, hook_args = "write_file", {"path": args.get("path"), "content": whole}
+        elif name == "remote_edit_file" and isinstance(args, dict):  # build 125: the same for a file on another machine (the new text: the file is there)
+            hook_name, hook_args = "remote_write_file", {"host": args.get("host"), "path": args.get("path"), "content": args.get("new_text")}
         try:
             vetoes = self.pre_hooks.before_tool_call(ToolCallCtx(0, hook_name, copy.deepcopy(hook_args), "pending", ""))
         except Exception:  # a hook list that breaks must not open anything: ask the person
@@ -142,6 +146,15 @@ class Executor:
             if v.verdict == CONFIRM:
                 return ask(f"the extension '{v.source}' asks you first: {v.reason}")
         return decision
+
+    def _whole_veto(self, args: dict, asked: Decision, whole: str) -> str:
+        """Build 125: what the extensions say to the whole file a remote edit leaves, asked just before it is written ("" = go on). A question
+        that was already on the approval card is not asked again; a new one refuses the edit, because this is no moment to stop and ask."""
+        got = self._tighten("remote_write_file", {"host": args.get("host"), "path": args.get("path"), "content": whole}, Decision(ALLOW, ""))
+        if got.verdict == ALLOW or (got.verdict == asked.verdict == CONFIRM and got.reason and asked.reason.endswith(got.reason)):
+            return ""
+        self._audit("remote_edit_file", args, Decision(DENY, got.reason, rule=got.rule), None)
+        return got.reason + ("" if got.verdict == DENY else ". Use remote_write_file with the whole content, so the person can be asked")
 
     def _shown_args(self, name: str, args: object, decision) -> object:
         """The arguments for the audit row and the UI event: a browse fill's text hidden when the field is a password
@@ -172,6 +185,23 @@ class Executor:
             reason=decision.reason, confirmed=approved, **extra,
         )
 
+    place: workplace.Place | None = None  # build 125: the machine this run's project is on (set by open_session); None: this computer
+
+    def fill_host(self, name: object, args: object) -> None:
+        """Build 125: the one place that names the project's machine in a remote call that names none. Done in the arguments themselves,
+        before anything looks at them, so the policy, the approval card, the audit row and the page all see the machine that is used."""
+        if self.place is not None and isinstance(name, str) and name in REMOTE_TOOLS and isinstance(args, dict) and not str(args.get("host") or "").strip():
+            args["host"] = self.place.machine
+
+    def refusal(self, name: object, args: object) -> str:
+        """Build 125: the one place that says no to the tools of this computer in a project on a machine ("" when the call may go on),
+        whoever makes the call: the model in either format, a batched call, an extension or Trigami itself."""
+        if self.place is None or not isinstance(name, str):
+            return ""
+        if local_equivalent(name, args, getattr(self.policy, "_remote", None) or ()) is not None:
+            return f"{workplace.REFUSED}{self.place.machine}. Leave host out to use it."
+        return workplace.refusal(self.place, self.toolbox.root, name, args)
+
     def run(self, name: str, args: object, origin: str = "", harness_command: bool = False) -> ToolResult:
         """Run one tool call and end every refusal or failure with one "Next:" line (build 61, 9b)."""
         res = self._run(name, args, origin, harness_command)
@@ -190,6 +220,10 @@ class Executor:
         ordinary approval prompt for it is waived, but a deny and every locked rule still apply."""
         if not isinstance(name, str):
             return ToolResult("invalid", "error: tool name must be a string", "bad_name")
+        self.fill_host(name, args)
+        elsewhere = self.refusal(name, args) if name in self.toolbox.specs else ""
+        if elsewhere:
+            return ToolResult("held", elsewhere, "held")
         mapped = (local_equivalent(name, args, getattr(self.policy, "_remote", None) or ())
                   if name in self.toolbox.specs else None)  # a hidden remote tool stays unknown
         if isinstance(mapped, str):
@@ -271,10 +305,14 @@ class Executor:
         if name == "view_document" and hasattr(self.toolbox, "office_approved"):
             # only the person's yes to the Office card, for this call, opens a file that is neither this run's own nor in a listed folder
             self.toolbox.office_approved = decision.verdict == CONFIRM and approved is True and decision.rule == "doc.office_foreign"
+        check = EDIT_CHECK.set(lambda whole: self._whole_veto(args, decision, whole)) if name == "remote_edit_file" and self.pre_hooks is not None else None
         try:
             out = spec.func(args)
         except Exception as exc:
             out = f"error: tool failed: {type(exc).__name__}"
+        finally:
+            if check is not None:
+                EDIT_CHECK.reset(check)
         if name == "view_document" and self.audit is not None:
             note = getattr(getattr(self.toolbox, "docview", None), "safety_note", "")
             if note:  # Braveheart "open all" opened a file the scanner failed: the audit log says so
@@ -295,7 +333,7 @@ class Executor:
             else:
                 one = getattr(self.toolbox, "take_image", lambda: "")()
                 images = (one,) if one else ()
-        pictures = tuple(getattr(self.toolbox, "take_data_pictures", lambda: [])()) if name == DESKTOP_TOOL else ()
+        pictures = tuple(getattr(self.toolbox, "take_data_pictures", lambda: [])()) if name in DATA_PICTURE_TOOLS else ()
         return ToolResult("ok", truncate(out, self.max_output_chars), image=images[0] if images else "", shown_args=shown,
                           images=images, pictures=pictures)
 

@@ -2,8 +2,11 @@
 
 What is tracked, and why only that: a file is recorded ONLY when Trigami itself created it through `remote_write_file` and the
 file did not exist before that write (the manager asks the machine first and records nothing when it cannot tell). A file the
-user already had, even one the model then overwrote, is never recorded, so it can never be offered for removal. Background-job
-output files live in Trigami's own folder (`trigami-jobs` under the machine's temp folder) and are recorded by job id.
+user already had, even one the model then overwrote, is never recorded, so it can never be offered for removal. `remote_edit_file`
+never adds the file it changes; it only updates the entry of one that still held exactly what Trigami had written. The one file it adds is
+its own `.trigami-edit-<random>.tmp`, when that may have been left behind; that one is known by its name and removed whatever it holds.
+
+Background-job output files live in Trigami's own folder (`trigami-jobs` under the machine's temp folder) and are recorded by job id.
 
 Build 62: a file a command made is also recorded when the tool call named it in `creates`, the machine said it did not exist
 before the command, and it is a plain file Trigami could hash afterwards (so removal can prove it is unchanged). Every

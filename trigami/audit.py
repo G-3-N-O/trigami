@@ -117,7 +117,7 @@ def summarize_args(tool: str, args: object) -> dict:
         key = str(k)[:40]
         if tool in ("write_file", "remote_write_file") and key == "content":
             out["content_bytes"] = len(v.encode("utf-8", "replace")) if isinstance(v, str) else None
-        elif tool == "edit_file" and key in ("old_text", "new_text"):  # build 81: an edit's text is reduced to sizes like a write's content
+        elif tool in ("edit_file", "remote_edit_file") and key in ("old_text", "new_text"):  # build 81: an edit's text is reduced to sizes like a write's content
             out[key[:3] + "_text_bytes"] = len(v.encode("utf-8", "replace")) if isinstance(v, str) else None
         elif tool == "graph_excel_write" and key == "data":   # build 72: cell contents are reduced to a size
             out["data_bytes"] = len(v.encode("utf-8", "replace")) if isinstance(v, str) else None

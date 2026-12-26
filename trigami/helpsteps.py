@@ -24,6 +24,7 @@ from typing import Callable
 from . import helplog
 from . import planfocus
 from . import run_tuning as T
+from .evidence import RUN_TOOLS, plain
 from .ladder import SearchOutcome
 from .track import _ENV_DUMP, ended_kind
 
@@ -302,6 +303,9 @@ def help_query(facts: dict) -> str:
     return _fit_query(words)  # the language word counts in the cap
 
 
+_NO_NAMES = frozenset({"root", "admin", "administrator", "user"})  # accounts every machine has: words of an error, not the user's own names
+
+
 class HelpSteps:
     def __init__(self, agent) -> None:
         self.agent = agent
@@ -398,9 +402,8 @@ class HelpSteps:
         """Build 75 (item 159): (the project folder, the paths this run already read successfully, the run's PathGuard) for the fallback
         hand-over; handfile decides which of them may go (inside the project, no links, no secret files, nothing the guard refuses)."""
         a = self.agent
-        gate = getattr(a, "gate", None)
         tb = getattr(a.executor, "toolbox", None)
-        root = (gate.root if gate is not None else None) or getattr(tb, "root", None)
+        root = a.local_root()
         # Build 86: the files the run itself wrote or edited are the code the failing check is about, so they go too (the fallback used to get
         # only files read with read_file, and a run that edits blind sent nothing). Newest last, each still checked by handfile.project_file.
         tr = getattr(a, "_tracker", None)
@@ -435,12 +438,12 @@ class HelpSteps:
     def tool_done(self, name: str, args: object, status: str, text: object) -> None:
         """A tool step finished: it judges every help row written before it, and the model's own web search is recorded."""
         self.results += 1
-        if name == "shell" and isinstance(args, dict) and str(args.get("command") or "").strip():
+        if name in RUN_TOOLS and isinstance(args, dict) and str(args.get("command") or "").strip():
             cmd = str(args["command"])
             # build 88 review: only a shell command that failed is what the help is about, and a command that prints settings or an env file
             # sends no output (the same rule as Tracker._note_failure)
             failed = not helplog.tool_ok(status, text)
-            self._last_shell = ("", "") if (not failed or _ENV_DUMP.search(cmd)) else (cmd, str(text or "")[-3000:])
+            self._last_shell = ("", "") if (not failed or _ENV_DUMP.search(cmd)) else (cmd, plain(text)[-3000:])
         if name in READ_TOOLS and status == "ok" and isinstance(args, dict) and helplog.tool_ok(status, text):
             # build 75 (item 159, review H1): only a file this run READ successfully may have its text sent later (not a declined or denied call)
             v = args.get("path")
@@ -571,7 +574,29 @@ class HelpSteps:
                 facts.update(scored=False, err=focus["err"], raw=focus.get("raw", ""))
             else:
                 facts.update(classes=focus.get("name", ""))  # a scored check keeps its form: "failing <group>"
-        return help_query(facts)
+        return help_query(self._without_names(facts))
+
+    def _without_names(self, facts: dict) -> dict:
+        """Build 125: the facts of a failure without the names of the user's machines, their accounts and addresses, and this computer's own name:
+        a search goes to a company on the internet. Taken out first, because a query is cut into words and `my-server` would become two."""
+        from . import workplace
+        from .remote.store import HostStore
+        names = {workplace.computer_name()}
+        try:
+            if self.agent.help_home is not None:
+                names |= {n for h in HostStore(Path(self.agent.help_home)).hosts().values() for n in (h.name, h.account, h.address)}
+        except Exception:  # a list that cannot be read never stops the search
+            pass
+        names = sorted((re.escape(n) for n in names if n and n.lower() not in _NO_NAMES), key=len, reverse=True)
+        if not names:
+            return facts
+        found = re.compile(rf"(?<![\w-])(?:{'|'.join(names)})(?![\w-])", re.I)
+
+        def clean(value):
+            if isinstance(value, str):
+                return found.sub(" ", value)
+            return [clean(v) for v in value] if isinstance(value, (list, tuple)) else value
+        return {k: clean(v) for k, v in facts.items()}
 
     # ---- the second look ------------------------------------------------------------------------------------------------
     def second_look(self, task: str, final_text: str, has_work: bool) -> str:
@@ -647,10 +672,9 @@ class HelpSteps:
         head = ("Does this meet the request? What is missing or wrong?\nRequest: " + " ".join(s(task, T.SECOND_LOOK_FULL_REQUEST_CHARS).split())
                 + "\nRequirements and the evidence found for each:\n" + s(listing, T.SECOND_LOOK_FULL_LIST_CHARS) + "\nChanges made:\n")
         room = max(0, T.SECOND_LOOK_FULL_CHARS - len(head))
-        gate = a.gate
         diff = ""
         try:
-            root = (gate.root if gate is not None else None) or getattr(a.executor.toolbox, "root", None)
+            root = a.local_root()
             if root is not None:
                 diff = review_mod.collect_diff(root, getattr(a, "base", None), room, strict=True)
         except Exception:

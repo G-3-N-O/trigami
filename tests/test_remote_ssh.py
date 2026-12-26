@@ -150,7 +150,7 @@ class RemoteE2E(unittest.TestCase):
         self.assertNotIn("remote_run", self.chain().toolbox.specs)
         self.mgr.store.set_enabled("fake", True)
         self.assertEqual(sorted(self.chain().toolbox.specs), sorted(["browse", "edit_file", "make_spreadsheet", "make_document", "make_slides", "fetch_url", "read_file", "remote_list_dir", "remote_read_file", "view_page", "view_document",
-                                                                    "remote_run", "remote_search", "remote_job_start", "remote_job_check", "remote_job_stop", "remote_write_file", "shell", "web_search", "write_file"]))
+                                                                    "remote_run", "remote_search", "remote_job_start", "remote_job_check", "remote_job_stop", "remote_write_file", "remote_edit_file", "shell", "web_search", "write_file"]))
 
     def test_run_asks_naming_machine_and_account_and_labels_the_output(self):
         self.add()
@@ -219,6 +219,32 @@ class RemoteE2E(unittest.TestCase):
         self.assertIn("at most 200000 bytes", res.text)
         res = self.chain().run("remote_read_file", {"host": "fake", "path": "/work"})
         self.assertIn("not a regular file", res.text)
+
+    def test_edit_over_the_real_client(self):
+        """Build 125: part of a file, over the real sftp client: every other byte stays, and each refusal of the client is worded."""
+        self.add()
+        ex = self.chain()
+        f = self.machine.root / "work" / "my app.py"
+        f.write_bytes(b"\xef\xbb\xbfa = 1\r\nb = 2\r\nc = 3")
+        args = {"host": "fake", "path": "/work/my app.py", "old_text": "a = 1\nb = 2", "new_text": "a = 1\nb = 5"}
+        res = ex.run("remote_edit_file", args)
+        self.assertEqual(res.status, "ok", res.text)
+        self.assertTrue(res.text.startswith("Edited /work/my app.py on fake: lines 1-2 (+2 -2)\n"), res.text)
+        self.assertEqual(f.read_bytes(), b"\xef\xbb\xbfa = 1\r\nb = 5\r\nc = 3")
+        self.assertIn("old_text was not found", ex.run("remote_edit_file", args).text)
+        f.chmod(0o444)
+        try:
+            res = ex.run("remote_edit_file", {**args, "old_text": "c = 3", "new_text": "c = 4"})
+        finally:
+            f.chmod(0o666)
+        self.assertRegex(res.text, r"(?s)^error: writing failed: .*Permission denied\. /work/my app\.py was not changed\.")
+        self.assertTrue(f.read_bytes().endswith(b"c = 3"))
+        self.assertEqual([p.name for p in f.parent.glob(".trigami-edit-*")], [])  # the temporary file of either save is gone
+        self.assertIn("does not exist. remote_edit_file changes an existing file", ex.run("remote_edit_file", {**args, "path": "/work/none.py"}).text)
+        self.assertIn("not a regular file", ex.run("remote_edit_file", {**args, "path": "/work"}).text)
+        (self.machine.root / "work" / "big.txt").write_bytes(b"x" * 2_000_000)
+        self.assertIn("is too large to edit with remote_edit_file (2000000 bytes; the limit is 1000000).",
+                      ex.run("remote_edit_file", {**args, "path": "/work/big.txt"}).text)
 
     def test_policy_refusals_never_reach_the_machine(self):
         self.add()
@@ -298,9 +324,9 @@ class RemoteE2E(unittest.TestCase):
         seen = []
         real = self.mgr.transport._spawn
 
-        def spy(argv, env, stdin, timeout, watch=None):
+        def spy(argv, env, stdin, timeout, watch=None, finish=False):
             seen.append((list(argv), dict(env)))
-            return real(argv, env, stdin, timeout, watch)
+            return real(argv, env, stdin, timeout, watch, finish)
 
         self.mgr.transport._spawn = spy
         self.chain().run("remote_run", {"host": "fake", "command": "hostname"})
@@ -372,7 +398,7 @@ class PasswordE2E(unittest.TestCase):
         self.secrets.set("remote:password:pw", self.PASSWORD)
         seen = []
         real = self.mgr.transport._spawn
-        self.mgr.transport._spawn = lambda argv, env, stdin, timeout, watch=None: (seen.append((list(argv), dict(env))), real(argv, env, stdin, timeout, watch))[1]
+        self.mgr.transport._spawn = lambda argv, env, stdin, timeout, watch=None, finish=False: (seen.append((list(argv), dict(env))), real(argv, env, stdin, timeout, watch, finish))[1]
         fp = self.mgr.test("pw")["fingerprint"]
         done = self.mgr.test("pw", fp)
         self.assertEqual(done["state"], "ok")
@@ -396,7 +422,7 @@ class PasswordE2E(unittest.TestCase):
         self.secrets.set("remote:password:pw", self.PASSWORD)
         seen = []
         real = self.mgr.transport._spawn
-        self.mgr.transport._spawn = lambda argv, env, stdin, timeout, watch=None: (seen.append(list(argv)), real(argv, env, stdin, timeout, watch))[1]
+        self.mgr.transport._spawn = lambda argv, env, stdin, timeout, watch=None, finish=False: (seen.append(list(argv)), real(argv, env, stdin, timeout, watch, finish))[1]
         fp = self.mgr.test("pw")["fingerprint"]
         done = self.mgr.test("pw", fp)
         self.assertTrue(done["cwd"], "the file service (sftp) must sign in with the password too")
@@ -446,7 +472,7 @@ class PasswordE2E(unittest.TestCase):
         self.secrets.set("remote:password:pw", self.PASSWORD)
         seen = []
         real = self.mgr.transport._spawn
-        self.mgr.transport._spawn = lambda argv, env, stdin, timeout, watch=None: (seen.append((list(argv), dict(env))), real(argv, env, stdin, timeout, watch))[1]
+        self.mgr.transport._spawn = lambda argv, env, stdin, timeout, watch=None, finish=False: (seen.append((list(argv), dict(env))), real(argv, env, stdin, timeout, watch, finish))[1]
         fp = self.mgr.test("pw")["fingerprint"]
         self.mgr.test("pw", fp)
         argv, env = next((a, e) for a, e in seen if "SSH_ASKPASS" in e)

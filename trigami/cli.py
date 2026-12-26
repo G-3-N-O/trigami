@@ -450,7 +450,8 @@ def main(argv: list[str] | None = None, *, confirm=cli_confirm, trust_env: bool 
         from .runcard import build_card, card_text
         text = card_text(build_card(result.status, result.steps, (result.timing or {}).get("wall_secs") or 0,
                                     result.card, result.facts))
-        if text and (result.card or result.facts.get("live") or result.facts.get("tests") == "failed"):
+        if text and (result.card or result.facts.get("live") or result.facts.get("tests") == "failed"
+                     or result.facts.get("checks_not_run")):
             print("\n" + clean(text))
     except Exception:
         pass

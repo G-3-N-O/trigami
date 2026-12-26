@@ -20,7 +20,7 @@
 
     var proj = st.project || null;
     var f = proj
-      ? { state: "done", text: "Trigami works only inside " + (proj.name || "your project folder") + (st.workspace ? " (" + st.workspace + ")" : "") + ".", button: "Choose a different folder", action: "projects" }
+      ? { state: "done", text: proj.machine ? (proj.name || "This project") + " works on " + proj.machine + (proj.machine_folder ? " (" + proj.machine_folder + ")" : "") + "." : "Trigami works only inside " + (proj.name || "your project folder") + (st.workspace ? " (" + st.workspace + ")" : "") + ".", button: "Choose a different folder", action: "projects" }
       : { state: "todo", text: "Pick the folder Trigami may read and change. It stays inside that folder.", button: "Choose a folder", action: "projects" };
     f.id = "folder"; f.title = "Choose a project folder";
 

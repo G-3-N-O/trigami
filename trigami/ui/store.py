@@ -96,7 +96,7 @@ def read_json_file(path: Path, *, retries: int = 4, delay: float = 0.05):
     raw = None
     for attempt in range(retries):
         try:
-            raw = Path(path).read_text(encoding="utf-8")
+            raw = Path(path).read_text(encoding="utf-8-sig")  # an older Notepad puts a mark in front of the text; without one this reads the same
             break
         except FileNotFoundError:
             return None

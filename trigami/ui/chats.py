@@ -39,6 +39,12 @@ def is_working(app, rec: dict) -> bool:
     return getattr(app, "run_id", None) is not None and bool(cur) and cur.get("id") == rec.get("id")
 
 
+def notes_of(app, summary: dict) -> str:
+    """Build 125: what the run that just ended learned, when it did not finish (Runner._leave_notes)."""
+    run, notes = getattr(app, "run_notes", None) or ("", "")
+    return notes if run and run == summary.get("run") else ""
+
+
 class ChatBook:
     def __init__(self, app) -> None:
         self.app = app
@@ -129,7 +135,7 @@ class ChatBook:
             add_turn(rec, self._task, str(summary.get("final", "")), str(summary.get("status", "")),
                      int(summary.get("steps") or 0), self._tools, summary.get("timing"), summary.get("card"),
                      str(summary.get("model") or ""), str(summary.get("run") or ""), summary.get("used_memory") is True,
-                     summary.get("desktop_read") is True, self._paths, summary.get("files"))
+                     summary.get("desktop_read") is True, self._paths, summary.get("files"), notes=notes_of(self.app, summary))
             rec["unread"] = str(summary.get("status", "")) != "canceled"  # build 44: cleared by mark_seen() when the chat is looked at
             rec["model"] = str(summary.get("model") or "") or self.app.model or rec["model"]  # the model that answered
             rec["workspace"] = rec["workspace"] or str(self.app.workspace)  # a chat keeps its own project

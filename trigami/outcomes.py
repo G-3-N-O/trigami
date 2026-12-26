@@ -19,7 +19,7 @@ from . import __version__, brand
 _ACTIVE = ContextVar("outcome", default=None)
 ID = re.compile(r"[a-f0-9]{12}")
 TOOLS = frozenset(("shell read_file write_file edit_file list_files search_files glob grep find_files "
-                   "plan decide ask_user view_page browse remote_run remote_read_file remote_write_file "
+                   "plan decide ask_user view_page browse remote_run remote_read_file remote_write_file remote_edit_file "
                    "remember forget look ask_for_help run_python move_file delete_file").split())
 STATES = frozenset(("done canceled budget loop stall provider_error parse_failed context_overflow "
                     "tests_failed tests_weakened error no_work timeout interrupted").split())
@@ -266,7 +266,7 @@ class Record:
             state = "unknown"
         r["tests"] = state
         r["checks"][state] = r["checks"].get(state, 0) + 1
-        key = (rec["tool"], hashlib.sha256(rec["command"].encode()).digest())
+        key = (rec["tool"] + rec.get("machine", ""), hashlib.sha256(rec["command"].encode()).digest())
         if state == "passed":
             self.passed.add(key)
             # Build 121: the same check under another spelling, or inside a wider run (editreview.py says which ones it settles)

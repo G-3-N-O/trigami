@@ -79,3 +79,9 @@ test("a finished run only counts for the model that ran it, when the run records
   const same = base({ models: [MODEL], model: "qwen3", last_run: { status: "done", model: "qwen3" } });
   assert.equal(by(W.steps(same, {}), "model").state, "done");
 });
+
+test("build 125: a project on another machine says which one, not the folder on this computer", () => {
+  const on = (o) => by(W.steps(base({ project: Object.assign({ id: "p", name: "notes" }, o) }), {}), "folder").text;
+  assert.equal(on({ machine: "box", machine_folder: "/work/app" }), "notes works on box (/work/app).");
+  assert.equal(on({}), "Trigami works only inside notes (C:/work/notes).");
+});

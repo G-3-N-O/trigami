@@ -10,6 +10,9 @@ burst of looks at ONE file. Two cases get one short line in that tool result's n
 
 At most once per file and three times per run (MAX_NOTES), and at most one (b) note per run so the burst note (a) keeps room. It never blocks a call, has no setting, and costs one dict update per look.
 
+Build 125: remote_read_file and a remote_run that prints a file count too, each file by its machine and its whole path. Work on a machine can
+run for a thousand steps, so there the room for notes comes back: one note per file in FILE_STEPS steps and MAX_NOTES in NOTE_STEPS.
+
 What "still above" means: only a compaction and speed.shorten_results (build 124, a request that fits no other way) change old tool
 results (speed.elide_old_writes shortens only the text of old write_file and edit_file calls), and both forget the regions. A region also ends when the file may have
 changed: a write_file/edit_file to it, or any shell command that is not a look and not a plain test or status run (a scratch script can
@@ -21,12 +24,17 @@ from __future__ import annotations
 
 import re
 
+from .evidence import LOCAL_NAME, half_written, is_picture, machine_of, on_machine, shell_exit_code
+
 WINDOW = 10  # steps
 LOOKS_IN_WINDOW = 6  # the 6th look at one file within WINDOW steps
 MAX_NOTES = 3  # per run (and one per file)
 MAX_AGAIN_NOTES = 1  # of those, at most one "already above" note
+FILE_STEPS = 40  # build 125: on another machine, one note per file in this many steps
+NOTE_STEPS = 60  # and MAX_NOTES (MAX_AGAIN_NOTES of them "already above") in this many
 
 NOTE_MANY = "Harness note: you have looked at {f} several times; read the whole function with read_file (start_line/end_line) instead of printing slices."
+NOTE_MANY_THERE = NOTE_MANY.replace("read_file (start_line/end_line)", "remote_read_file (start_line/max_lines)")
 NOTE_AGAIN = "Harness note: {f} lines {a}-{b} are already above in this conversation and unchanged; use them instead of reading again."
 
 _EXTS = ("py js mjs ts tsx jsx md txt json toml cfg ini yml yaml sql html css csv log sh ps1 bat cmd cs java go rs c h cpp hpp kt rb php xml "
@@ -42,6 +50,8 @@ _PYTHON = re.compile(r"(?i)^(?:.*[\\/])?(?:python[\d.]*|py)(?:\.exe)?$")
 _HELPER = re.compile(r"(?i)^(?:show|outline|view|peek|cat|lines|slice|read|head|sl|look)\w*\.py$")
 _QUIET = re.compile(r"(?i)^\s*(?:(?:python[\d.]*|py)(?:\.exe)?\s+-m\s+)?(?:pytest|unittest)\b|^\s*git\s+(?:status|diff|log|show)\b|^\s*(?:ls|dir|pwd)\b")
 _HEADER = re.compile(r"^[^\n]*: lines (\d+)-(\d+) of \d+")
+_HEADER_THERE = re.compile(r"\[lines (\d+) to (\d+) of \d+")  # the first line of a part of a file, under the label line
+_CUT_THERE = re.compile(r"\n\[file cut at \d+ bytes\]\Z|\n\[\.\.\. \d+ (?:characters truncated \.\.\.|more characters left out)\]")
 _SED = re.compile(r"""\bsed\s+(?:-\w+\s+)*-n\s+['"]?(\d+),(\d+)p""")
 _HEAD = re.compile(r"""(?i)\bhead\s+(?:-n\s*|-)(\d+)\b""")
 _SKIP = re.compile(r"(?i)-skip\s+(\d+)")
@@ -50,8 +60,9 @@ _SLICE = re.compile(r"\[(\d+):(\d+)\]")
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
 
 
-def _key(path: str) -> str:
-    return re.split(r"[\\/]", path.strip().strip("\"'").replace("\\", "/"))[-1].lower()
+def _key(path: str, machine: str = "") -> str:
+    path = path.strip().strip("\"'").replace("\\", "/").lower()
+    return f"{machine}: {path}" if machine and path else path.rsplit("/", 1)[-1]
 
 
 def _tokens(seg: str) -> list[str]:
@@ -162,6 +173,7 @@ class ReadNudge:
         self._said: set[str] = set()
         self.notes = 0
         self._again_notes = 0
+        self._told: list[tuple[int, str, bool]] = []  # build 125: (step, file, "already above") of the newest notes about files on machines
 
     def forget_context(self) -> None:
         """Old results were rewritten or shortened: nothing counts as still above any more."""
@@ -173,18 +185,29 @@ class ReadNudge:
         if not ok or not isinstance(args, dict):
             return ""
         text = str(text or "")
-        failed = text.startswith("error") or bool(re.match(r"exit code (?!0\b)-?\d+", text))
+        failed = text.startswith("error") or bool(shell_exit_code(text))
+        machine = machine_of(name, args)
+        broken = half_written(name, text)
+        name = LOCAL_NAME.get(name, name)
         if name in ("write_file", "edit_file"):
             path = args.get("path")
-            if isinstance(path, str) and not failed:
-                self._spans.pop(_key(path), None)
+            if isinstance(path, str) and (broken or not failed):
+                self._spans.pop(_key(path, machine), None)
             return ""
         shown, span = "", None
         if name == "read_file" and isinstance(args.get("path"), str):
             shown = args["path"]
+            if machine and is_picture(shown):
+                return ""  # a picture has no lines, and a camera writes the next frame under the same name
             if failed:
                 return ""
-            m = _HEADER.match(text)
+            if machine:
+                text = text.partition("\n")[2]
+                m = _HEADER_THERE.match(text)
+                if not m and text.startswith("[the file has ") or _CUT_THERE.search(text):
+                    m, args = None, {"start_line": 0}  # which lines came back is not known
+            else:
+                m = _HEADER.match(text)
             if m:
                 span = (int(m.group(1)), int(m.group(2)))
             elif args.get("start_line") is None and args.get("end_line") is None and text and "[file truncated" not in text:
@@ -194,8 +217,8 @@ class ReadNudge:
         elif name == "shell" and isinstance(args.get("command"), str):
             found = shell_look(args["command"])
             if found is None:
-                if not _QUIET.match(args["command"]):
-                    self._spans.clear()  # a command that may change files
+                if not _QUIET.match(args["command"]):  # a command that may change files
+                    self._spans = {k: v for k, v in self._spans.items() if not k.startswith(f"{machine}: ")} if machine else {}
                 return ""
             if failed:
                 return ""
@@ -204,7 +227,7 @@ class ReadNudge:
             return ""
         if span is not None and span[1] < span[0]:
             span = None
-        key = _key(shown)
+        key = _key(shown, machine)
         if not key:
             return ""
         steps = [s for s in self._steps.get(key, []) if s > step - WINDOW] + [step]
@@ -213,16 +236,21 @@ class ReadNudge:
         again = span is not None and _covered(spans, *span)
         if span is not None and not again:
             self._spans[key] = _merge(spans, span)
-        if not say or key in self._said or self.notes >= MAX_NOTES:
-            return ""
-        shown = _CTRL.sub(" ", shown.strip())[:80]
-        if again and self._again_notes < MAX_AGAIN_NOTES:
-            self._again_notes += 1
-            line = NOTE_AGAIN.format(f=shown, a=span[0], b=span[1])
-        elif len(steps) >= LOOKS_IN_WINDOW:
-            line = NOTE_MANY.format(f=shown)
+        if machine:
+            self._told = [t for t in self._told if t[0] > step - NOTE_STEPS]
+            said, notes, agains = any(k == key and s > step - FILE_STEPS for s, k, _a in self._told), len(self._told), sum(a for _s, _k, a in self._told)
         else:
+            said, notes, agains = key in self._said, self.notes, self._again_notes
+        if not say or said or notes >= MAX_NOTES:
             return ""
-        self._said.add(key)
-        self.notes += 1
-        return line
+        again = again and agains < MAX_AGAIN_NOTES
+        if not again and len(steps) < LOOKS_IN_WINDOW:
+            return ""
+        if machine:
+            self._told.append((step, key, again))
+        else:
+            self._said.add(key)
+            self.notes += 1
+            self._again_notes += again
+        shown = _CTRL.sub(" ", shown.strip())[:80] + on_machine(machine)
+        return NOTE_AGAIN.format(f=shown, a=span[0], b=span[1]) if again else (NOTE_MANY_THERE if machine else NOTE_MANY).format(f=shown)

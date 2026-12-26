@@ -154,7 +154,8 @@
     return "";
   }
 
-  function isOutside(out) { return /outside (of )?(the )?(project|workspace|allowed)|not (inside|within) (the )?(project|allowed)|escapes the|path traversal|protected (path|place)/i.test(out); }
+  /* the first line only: what a file or a program says further down is not our own refusal */
+  function isOutside(out) { out = /^[^\n]*/.exec(String(out == null ? "" : out))[0]; return /outside (of )?(the )?(project|workspace|allowed)|not (inside|within) (the )?(project|allowed)|escapes the|path traversal|protected (path|place)/i.test(out); }
 
   /* Build 85 (item 233): lines added and removed by an edit_file result ("Edited a.py: lines 4-9 (+6 -3)") or by a write_file that replaced
      an existing file ("wrote 812 bytes to a.py (+10 -15)"). Returns { add, rem } or null (a new file, an append, an older result, a refusal). */
@@ -163,6 +164,33 @@
     return m ? { add: Number(m[1]), rem: Number(m[2]) } : null;
   }
   function sizesText(s) { return "+" + s.add + " -" + s.rem; }
+
+  /* Build 125: the machine a remote_* call went to, as the call itself names it (args: the object, or its JSON text). Only a name that can be a
+     saved machine counts; "" for this computer, for a machine Trigami does not know and for anything else, and the words then stay "another computer". */
+  function machineOf(args, out) {
+    if (typeof args === "string") args = argsOf(args);
+    var host = args && typeof args.host === "string" ? args.host : "";
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(host) || host === "localhost" || host === "local") return "";
+    return /^[^\n]*\bunknown machine; use one of/.test(textOf(out)) ? "" : host;
+  }
+  function onMachine(words, args, out) { return words.replace("another computer", machineOf(args, out) || "another computer"); }
+  var REMOTE_LINES = {   /* done, doing, want; remoteLine adds the file, the machine and the first words of a command */
+    "remote_run": ["Ran a command", "Running a command", "run a command"],
+    "remote_read_file": ["Read", "Reading", "read"],
+    "remote_write_file": ["Wrote", "Writing", "write"],
+    "remote_edit_file": ["Edited", "Editing", "edit"],
+    "remote_list_dir": ["Listed a folder", "Listing a folder", "list a folder"],
+    "remote_search": ["Searched files", "Searching files", "search files"],
+    "remote_job_start": ["Started a job", "Starting a job", "start a job"],
+    "remote_job_check": ["Checked a job", "Checking a job", "check a job"],
+    "remote_job_stop": ["Stopped a job", "Stopping a job", "stop a job"]
+  };
+  function remoteLine(name, a, out) {
+    var w = REMOTE_LINES[name], sz = name === "remote_edit_file" ? editSizes(out) : null;
+    var rest = (/_file$/.test(name) ? " " + (baseName(a.path) || "a file") : "") + " on " + (machineOf(a, out) || "another computer");
+    if (typeof a.command === "string" && a.command.trim()) rest += ": " + clip(a.command.trim().split(/\s+/).slice(0, 5).join(" "), 60);
+    return { done: w[0] + rest + (sz ? " " + sizesText(sz) : ""), doing: w[1] + rest, want: w[2] + rest };
+  }
 
   /* What the step did, once as a past-tense line and once as a present-tense one. Pure: (name, args, output) -> { done, doing, want }. */
   function template(name, a, out) {
@@ -251,6 +279,7 @@
           want: isOutside(out) ? "write outside the project" : /network|internet|connect/i.test(out) ? "use the network" : "run a command: " + words };
       }
       default: {
+        if (Object.prototype.hasOwnProperty.call(REMOTE_LINES, name)) return remoteLine(name, a, out);
         var nice = String(name || "a tool").replace(/_/g, " ");
         return { done: "Used " + nice, doing: "Using " + nice, want: "use " + nice };
       }
@@ -274,6 +303,9 @@
     return "Blocked: wanted to " + want + (why ? " (" + why + ")" : "");
   }
 
+  /* Build 125: a tool of this computer that was refused because the project is on another machine (executor.refusal): it did not run. */
+  function notHere(status, out) { return String(status || "").toLowerCase() === "held" && /^Not run: this project works on /.test(textOf(out)); }
+
   /* rec: { name, args, output, status }. Returns { text, tone } where tone is ok, run, wait, bad or warn. */
   function describe(rec) {
     rec = rec || {};
@@ -284,6 +316,7 @@
     var t = template(name, a, out);
     if (/approv|confirm|ask/.test(st)) return { text: "Needs your approval: " + t.want, tone: "wait" };
     if (/den|declin|block|refus|reject|cancel/.test(st)) return { text: blockedLine(t.want, out), tone: "bad" };
+    if (notHere(st, out)) return { text: "Not run: wanted to " + t.want + " (" + clip(out.split("\n")[0].replace(/^Not run: /, "").replace(/\.$/, ""), 120) + ")", tone: "warn" };
     if (st === "invalid") return { text: "Skipped: the request for " + (name || "a tool") + " was not valid", tone: "warn" };
     if (/start|run|pend|wait|progress|call/.test(st) && !/done/.test(st)) return { text: t.doing, tone: "run" };
     var failedOut = /^error:/i.test(out.trim()) || /error|fail|timeout|time out/.test(st);
@@ -423,7 +456,7 @@
     "ask_advisor": "Asked the advisor", "ask_for_help": "Asked the fallback model", "model_fallback": "Asked the fallback model",
     "skill_view": "Read a skill", "skill_propose": "Suggested a skill", "install_tools": "Installed tools",
     "remote_run": "Ran a command on another computer", "remote_read_file": "Read a file on another computer",
-    "remote_write_file": "Changed a file on another computer", "remote_list_dir": "Listed a folder on another computer",
+    "remote_write_file": "Changed a file on another computer", "remote_edit_file": "Changed a file on another computer", "remote_list_dir": "Listed a folder on another computer",
     "remote_job_start": "Started a job on another computer", "remote_job_check": "Checked a job on another computer",
     "remote_job_stop": "Stopped a job on another computer", "remote_search": "Searched files on another computer",
     "gate": "Checked the finished work", "goldfish_review": "Checked the answer against your request",
@@ -433,17 +466,18 @@
   var WANTED_WORDS = {
     "shell": "Wanted to run a command", "write_file": "Wanted to change a file", "edit_file": "Wanted to change a file", "read_file": "Wanted to read a file",
     "fetch_url": "Wanted to open a web page", "web_search": "Wanted to search the web", "browse": "Wanted to browse a web page",
-    "remote_run": "Wanted to run a command on another computer", "remote_write_file": "Wanted to change a file on another computer"
+    "remote_run": "Wanted to run a command on another computer", "remote_write_file": "Wanted to change a file on another computer",
+    "remote_edit_file": "Wanted to change a file on another computer"
   };
   function humanize(name) {
     var t = String(name == null ? "" : name).replace(/__/g, " ").replace(/_/g, " ").trim();
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : "Action";
   }
   /* "Ran a command", "Changed a file", ... A tool from a tool server or an extension has no entry: its own name, spaced out. */
-  function plainTool(name, refused) {
+  function plainTool(name, refused, args, out) {   /* args and out: of the call, when known, so a remote step can name its machine */
     name = String(name == null ? "" : name);
-    if (refused && Object.prototype.hasOwnProperty.call(WANTED_WORDS, name)) return WANTED_WORDS[name];
-    return Object.prototype.hasOwnProperty.call(TOOL_WORDS, name) ? TOOL_WORDS[name] : humanize(name);
+    if (refused && Object.prototype.hasOwnProperty.call(WANTED_WORDS, name)) return onMachine(WANTED_WORDS[name], args, out);
+    return Object.prototype.hasOwnProperty.call(TOOL_WORDS, name) ? onMachine(TOOL_WORDS[name], args, out) : humanize(name);
   }
 
   /* The verdict a "gate" row carries (the verification gate: trigami/gate.py, agent.py): [what was checked, outcome, chip color]. */
@@ -472,14 +506,14 @@
   function plainRow(e) {
     e = e && typeof e === "object" ? e : {};
     var tool = String(e.tool || "action"), raw = String(e.verdict || "");
-    var out = { label: plainTool(tool), verdict: "", cls: "muted", rawTool: tool, rawVerdict: raw };
+    var out = { label: plainTool(tool, false, e.args, e.reason), verdict: "", cls: "muted", rawTool: tool, rawVerdict: raw };
     var low = raw.toLowerCase();
     if (tool === "gate" && Object.prototype.hasOwnProperty.call(GATE_WORDS, low)) {
       var g = GATE_WORDS[low];
       out.label = g[0]; out.verdict = g[1]; out.cls = g[2];
       return out;
     }
-    var wanted = Object.prototype.hasOwnProperty.call(WANTED_WORDS, tool) ? WANTED_WORDS[tool] : "";   /* a refused action did not happen: "Wanted to ...", not "Ran ..." */
+    var wanted = Object.prototype.hasOwnProperty.call(WANTED_WORDS, tool) ? plainTool(tool, true, e.args, e.reason) : "";   /* a refused action did not happen: "Wanted to ...", not "Ran ..." */
     if (/den|block|refus/.test(low)) { out.verdict = "Blocked"; out.cls = "bad"; if (wanted) out.label = wanted; }
     else if (e.confirmed === true) { out.verdict = "You said yes"; out.cls = "ok"; }
     else if (e.confirmed === false && /confirm/.test(low)) { out.verdict = "You said no"; out.cls = "bad"; if (wanted) out.label = wanted; }
@@ -500,6 +534,7 @@
     "remote_job_stop": ["Stop a job on another computer?", "Stop it", "Keep it running"],
     "remote_read_file": ["Read this file on another computer?", "Read it", "Don't read"],
     "remote_write_file": ["Change a file on another computer?", "Change it", "Don't change"],
+    "remote_edit_file": ["Change a file on another computer?", "Change it", "Don't change"],
     "remote_list_dir": ["Look inside a folder on another computer?", "Look", "Don't look"],
     "remote_search": ["Search files on another computer?", "Search", "Don't search"],
     "write_file": ["Change this file?", "Change it", "Don't change"],
@@ -550,7 +585,7 @@
     c = c && typeof c === "object" ? c : {};
     var tool = String(c.tool || "");
     if (tool === "browse") { var b = browseWords(c); return { title: b[0], yes: b[1], no: b[2] }; }
-    if (Object.prototype.hasOwnProperty.call(APPROVAL_WORDS, tool)) { var a = APPROVAL_WORDS[tool]; return { title: a[0], yes: a[1], no: a[2] }; }
+    if (Object.prototype.hasOwnProperty.call(APPROVAL_WORDS, tool)) { var a = APPROVAL_WORDS[tool]; return { title: onMachine(a[0], c.args_text), yes: a[1], no: a[2] }; }
     if (c.server) return { title: "Use this tool?", yes: "Use it", no: "Don't use" };
     return { title: "Allow this action?", yes: "Allow", no: "Don't allow" };
   }
@@ -575,21 +610,35 @@
     t = t.replace(/[ \u00A0\u2000-\u200A\u3000]{41,}/g, function (m) { return "[... " + m.length + " spaces]"; });
     return { text: t, hidden: hidden };
   }
-  function commandOf(argsText) {
+  function argsOf(argsText) {
     var o;
     try { o = JSON.parse(String(argsText == null ? "" : argsText)); } catch (e) { return null; }
-    if (!o || typeof o !== "object" || Array.isArray(o) || typeof o.command !== "string" || !o.command) return null;
-    var rest = [], hidden = false;
-    var cmd = visibleText(o.command);
-    hidden = cmd.hidden;
+    return o && typeof o === "object" && !Array.isArray(o) ? o : null;
+  }
+  function otherFields(o, shown) {   /* every field the card does not show in a box of its own, as "name: value" */
+    var out = { rest: [], hidden: false };
     Object.keys(o).forEach(function (k) {
-      if (k === "command") return;
+      if (shown.indexOf(k) >= 0) return;
       var v = o[k];
       var line = visibleText(k.replace(/_/g, " ") + ": " + (typeof v === "string" ? v : JSON.stringify(v)));
-      if (line.hidden) hidden = true;
-      rest.push(line.text);
+      if (line.hidden) out.hidden = true;
+      out.rest.push(line.text);
     });
-    return { command: cmd.text, rest: rest, hidden: hidden };
+    return out;
+  }
+  function commandOf(argsText) {
+    var o = argsOf(argsText);
+    if (!o || typeof o.command !== "string" || !o.command) return null;
+    var cmd = visibleText(o.command), other = otherFields(o, ["command"]);
+    return { command: cmd.text, rest: other.rest, hidden: cmd.hidden || other.hidden };
+  }
+  /* Build 125: the same for an edit of a file on another machine: { before, after, rest, hidden }, or null. The card shows the text that goes and
+     the text that comes instead, line by line, not the JSON around them. A Windows line ending is no hidden character. */
+  function editOf(argsText) {
+    var o = argsOf(argsText);
+    if (!o || typeof o.old_text !== "string" || typeof o.new_text !== "string") return null;
+    var a = visibleText(o.old_text.replace(/\r\n/g, "\n")), b = visibleText(o.new_text.replace(/\r\n/g, "\n")), other = otherFields(o, ["old_text", "new_text"]);
+    return { before: a.text, after: b.text, rest: other.rest, hidden: a.hidden || b.hidden || other.hidden };
   }
 
   /* Why the card is asking, in one plain sentence, from the rule id. Only shell.not_allowlisted is reworded; every other rule keeps
@@ -706,9 +755,9 @@
 
   var api = {
     activityGroup: activityGroup, runSnapshot: runSnapshot,
-    hideEnvelopes: hideEnvelopes, isBudgetWarning: isBudgetWarning, describe: describe, formatSize: formatSize,
+    hideEnvelopes: hideEnvelopes, isBudgetWarning: isBudgetWarning, describe: describe, notHere: notHere, formatSize: formatSize,
     renderChecklist: renderChecklist, createSimpleLog: createSimpleLog, foldDetail: foldDetail, createPrefs: createPrefs,
-    plainTool: plainTool, plainRow: plainRow, editSizes: editSizes, approvalWords: approvalWords, commandOf: commandOf, visibleText: visibleText, approvalReason: approvalReason,
+    plainTool: plainTool, machineOf: machineOf, plainRow: plainRow, editSizes: editSizes, approvalWords: approvalWords, commandOf: commandOf, editOf: editOf, visibleText: visibleText, approvalReason: approvalReason,
     rememberWords: rememberWords, failedSentence: failedSentence, reasonOf: reasonOf, finishCheckSummary: finishCheckSummary, renderFinishCheck: renderFinishCheck, TOOL_WORDS: TOOL_WORDS, GATE_WORDS: GATE_WORDS, APPROVAL_WORDS: APPROVAL_WORDS,
     KEY_MODE: KEY_MODE, KEY_FOLLOW: KEY_FOLLOW, LONG_PLAN: LONG_PLAN
   };

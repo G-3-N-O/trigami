@@ -432,8 +432,8 @@ def _hook_card_facts(run=None, status=None, **_kw):
 def bind(agent, session, origin: str = "", overrides: bool = True) -> None:
     """Called by make_agent. Measurement runs (origin "bench", or overrides off) are left alone. The agent's `run` is wrapped so the
     hook knows the project folder while the run starts, and so @ references in the task become a framed block of data."""
-    if origin == "bench" or not overrides:
-        return
+    if origin == "bench" or not overrides or getattr(agent, "place", None) is not None:
+        return  # build 125: in a project on a machine these files are the copy's here, not the project's
     hooks.register("extra_context", _hook_extra_context)
     hooks.register("card_facts", _hook_card_facts)
     guard = getattr(getattr(getattr(session, "policy", None), "guard", None), "hard", None)  # the HardDeny: it has .check()

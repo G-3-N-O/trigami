@@ -26,6 +26,7 @@ from typing import Callable
 
 from . import outcomes, pagecheck, testguard
 from .evidence import (
+    RUN_TOOLS, WRITE_TOOLS, half_written, head_of, machine_of, on_machine, place, plain, program_names,
     GATE_SKIP_DIRS, Target, diff_snapshots, failing_test_files, filtered_ok_summary, find_test_summary, missing_program, names_command, numeric_targets,
     passing_test, score_of, shell_exit_code, shell_failed, size_of, snapshot, summary_passes, target_short,
 )
@@ -92,7 +93,6 @@ def is_test_command(cmd: str) -> bool:
 
 
 UNCOUNTED_TOOLS = frozenset({"plan", "decide", "remember", "forget"})  # bookkeeping, not work
-SHELL_TOOLS = frozenset({"shell", "remote_run"})
 WRITE_WORDS = re.compile(r"\b(write|create|implement|add|build|make|update|fix|change|edit)\b", re.I)
 TEST_WORDS = re.compile(r"\b(test|tests|run|verify|check)\b", re.I)
 # Build 67 (item 43): a step that says to run or check the TESTS. Running the program itself does not prove it.
@@ -431,7 +431,7 @@ def blind_exe_run(command: str, text: str) -> bool:
         return not (re.search(r"-wait\b", cmd, re.I) and re.search(r"exitcode", cmd, re.I))
     if first in _NOT_A_PROGRAM or not _LAUNCH_COMMAND.search(cmd):
         return False
-    body = str(text or "")
+    body = plain(text)
     if body.lstrip().lower().startswith("exit code"):
         body = body.split("\n", 1)[1] if "\n" in body else ""
     return not body.strip()
@@ -525,6 +525,33 @@ def _norm_path(path: object) -> str:
     return p
 
 
+def is_code_file(path: str) -> bool:
+    """A path (as `_norm_path` leaves it) that names a code or test file: the files whose change makes an earlier test run stale."""
+    return path.endswith(_SOURCE_EXTS) or testguard.is_test_path(path)
+
+
+def _names_check(command: str) -> bool:
+    """The command runs tests, or a program or script whose own name says it is a check."""
+    return is_test_command(command) or real_check(command) or any(
+        _CHECK_COMMAND.search(name) for part in _split_segments(command) for name in program_names(part))
+
+
+def _is_check(rec: dict) -> bool:
+    """A shell record of a test run or another check."""
+    return bool(rec["summary"]) or _names_check(rec["command"])
+
+
+def _newest_each(records: list[dict]) -> list[dict]:
+    """The newest of these shell records for each machine."""
+    return list({r.get("machine", ""): r for r in records}.values())
+
+
+def _edits_files(command: str) -> bool:
+    """A command that writes or edits files, as the tracker judges it."""
+    from .track import _FILE_WRITER, _QUOTED
+    return bool(_FILE_WRITER.search(_QUOTED.sub(" ", command)))
+
+
 def validating_run(rec: dict) -> bool:
     """A shell record that validated something without a unittest/pytest summary (build 36): it exited 0 and either
     its own name says it is a check (smoke, validate, verify, check, lint, test) or its output says it passed, or
@@ -533,7 +560,7 @@ def validating_run(rec: dict) -> bool:
     if rec.get("code") != 0:
         return False
     command, text = str(rec.get("command", "")), str(rec.get("text", ""))
-    tail = text.split("\n", 1)[1] if "\n" in text else ""
+    tail = plain(text).partition("\n")[2]
     if _FAIL_OUTPUT.search(tail):
         return False
     if error_dialog(text):
@@ -711,6 +738,7 @@ class Gate:
         self.audit = audit
         self.emit = emit
         self.task = ""  # build 87: the task text, for the numeric targets it states (the Agent sets it with set_task)
+        self.away = ""  # build 125: the machine this run's project is on (the Agent sets it), "" for a project here
         self.start_run()
 
     def start_run(self) -> None:
@@ -732,6 +760,15 @@ class Gate:
         # last real check (a smoke run, an import check, a non-error window title); whether a source file was written
         # after a packaging step.
         self.last_build = self.last_write = self.last_proof = 0
+        # Build 125: `last_write` and `last_test_write` are the newest write on any machine, so an earlier test pass goes stale wherever the
+        # file is. These two are the newest on this computer only: what to run or read in the project folder here is asked of them.
+        self.local_write = self.local_test_write = 0
+        self.away_write = 0  # call number of the newest call that changed a file on another machine
+        # Per machine, the call number of the newest call that changed code or tests there, that may have (a script), and that wrote any file.
+        # A test run there proves the code there only when its own number is higher (farchange.py says what a command did).
+        self.changed_there: dict[str, int] = {}
+        self.unsure_there: dict[str, int] = {}
+        self.touched_there: dict[str, int] = {}
         self.patched_after_build = False
         self.build_command = ""
         self._built_snap: dict | None = None  # the project right after the last packaging command, then after each later look
@@ -749,7 +786,7 @@ class Gate:
     def note_blocked(self, name: str, args: object, status: str, text: str) -> None:
         """Build 67 (item 43): a shell call that never ran (denied by a rule, or declined at a card). It leaves no shell record,
         so without this a blocked test run looked like no attempt at all. Only test commands are kept."""
-        if name not in SHELL_TOOLS or status not in ("denied", "declined"):
+        if name not in RUN_TOOLS or status not in ("denied", "declined"):
             return
         command = str(args.get("command", "")) if isinstance(args, dict) else ""
         runs = _without_questions(command)
@@ -796,9 +833,9 @@ class Gate:
         wstatus, wnote = testguard.describe(report)
         rec = next((r for r in reversed(self.shells) if r.get("tool") == "shell" and (
             r["summary"] or (_TEST_RUNNER.search(_without_questions(r["command"])) and not missing_program(r["command"], r["text"])))), None)
-        changed = self.last_write > 0 or self.last_test_write > 0 or bool(report["weakened"] or report["modified"])
+        changed = self.local_write > 0 or self.local_test_write > 0 or bool(report["weakened"] or report["modified"])
         self.end_suspect = ""
-        if self.edit_review and (self.last_write or self.edit_review.last_artifact):
+        if self.edit_review and (self.local_write or self.edit_review.last_artifact):
             # Own freshness for all local suites together. Never replay the same
             # command again via the legacy single-suite end check below.
             self.edit_review.check(self, run_shell)
@@ -813,7 +850,7 @@ class Gate:
             return wstatus, wnote
         confirm = self.widen_suite and self.last_end_fail is not None  # build 88: after a failure was sent back, the pass is confirmed by a fresh whole-suite run
         if rec is not None and (changed or confirm) and run_shell is not None and not (
-                not rec["failed"] and not confirm and rec["call"] > max(self.last_write, self.last_test_write)):
+                not rec["failed"] and not confirm and rec["call"] > max(self.local_write, self.local_test_write)):
             command = self._whole_suite_command(rec["command"]) if self.widen_suite else rec["command"]
             self._rerunning = True
             self.end_reran[" ".join(str(rec["command"]).split())] = self.calls
@@ -983,43 +1020,65 @@ class Gate:
             verdict = pagecheck.failed(text)
             if verdict is not None:
                 self.page_checks[_page_key(args)] = (not verdict, text[text.find("Page check:"):][:400])
-        if name in SHELL_TOOLS:
+        if name in RUN_TOOLS:
             self.calls += 1
             command = str(args.get("command", "")) if isinstance(args, dict) else ""
+            machine = machine_of(name, args)
             code = shell_exit_code(text)
             summary = find_test_summary(text)
             if not summary and code == 0 and _TEST_RUNNER.search(command):
                 summary = filtered_ok_summary(text)  # items 63/71: only the per-test "... ok" lines were kept by a filter
             self.shells.append({
-                "end_rerun": self._rerunning, "call": self.calls, "tool": name, "command": command, "code": code,
+                "end_rerun": self._rerunning, "call": self.calls, "tool": name, "machine": machine, "command": command, "code": code,
                 "summary": summary, "failed": shell_failed(text), "head": self._head_exit(name, text),
-                # The first line (the exit code) and the tail (where a test summary sits) are all that is judged.
-                "text": text.split("\n", 1)[0] + "\n" + text[-KEPT_OUTPUT_CHARS:],
+                # The head (the exit code) and the tail (where a test summary sits) are all that is judged.
+                "text": head_of(text) + "\n" + plain(text)[-KEPT_OUTPUT_CHARS:],
             })
-            del self.shells[:-KEPT_SHELL_RECORDS]
+            self._trim_records()
             rec = self.shells[-1]
             if self.edit_review:
                 from .editreview import classify
                 classify(rec, text)
-                self.edit_review.observe(rec, self.root)
+                if not machine:  # build 125: it runs what it knows again in the project folder, so it only knows what ran there
+                    self.edit_review.observe(rec, self.root)
             outcomes.note("check", rec)
             self._note_copy(name, command, text)
-            if rec["code"] == 0 and _BUILD_COMMAND.search(command):
+            if machine and code == 0 and _edits_files(command):
+                self.away_write = self.calls
+            if machine and not text.startswith("error"):  # it ran there; whatever its exit code, it may have written before it failed
+                self._mark_there(machine, command, bool(summary))
+            if rec["code"] == 0 and not machine and _BUILD_COMMAND.search(command):
                 self.last_build, self.build_command = self.calls, command.strip()[:80]
                 self._built_snap = self._snapshot_now()  # the source as it was packaged
             elif self.last_build:
                 self._watch_source()  # a command may have patched a source file (a patch script, Set-Content)
             if strong_signal(command, text, rec["code"]) and (launches_program(command, text) or real_check(command)):
                 self.last_proof = self.calls
+        elif half_written(name, text):  # ... but this one may have left half a file, so an earlier pass there proves nothing any more
+            if is_code_file(_norm_path(args.get("path", ""))):
+                self.changed_there[machine_of(name, args)] = self.calls
         elif not text.startswith("error"):  # a tool that failed did nothing
             self.calls += 1
             self._note_copy_tool(name, text)
-            if name in ("write_file", "edit_file") and isinstance(args, dict):
-                self.written.add(_norm_path(args.get("path", "")))
-                if testguard.is_test_path(_norm_path(args.get("path", ""))):
+            if name == "remote_job_start" and isinstance(args, dict):
+                self._mark_there(machine_of(name, args), args.get("command"))
+            if name in WRITE_TOOLS and isinstance(args, dict):
+                machine, path = machine_of(name, args), _norm_path(args.get("path", ""))
+                is_test, is_source = testguard.is_test_path(path), path.endswith(_SOURCE_EXTS)
+                self.written.add(place(path, machine))
+                if is_test:
                     self.last_test_write = self.calls
-                if _norm_path(args.get("path", "")).endswith(_SOURCE_EXTS):
+                if is_source:
                     self.last_write = self.calls
+                if machine:
+                    self.away_write = self.touched_there[machine] = self.calls
+                    if is_source or is_test:
+                        self.changed_there[machine] = self.calls
+                    return  # the packaged build, the source watch and the edit review below are about the project folder here
+                if is_test:
+                    self.local_test_write = self.calls
+                if is_source:
+                    self.local_write = self.calls
                     if self.edit_review:
                         self.edit_review.written(self.root, args["path"])
                     self.patched_after_build = self.patched_after_build or self.last_build > 0
@@ -1028,19 +1087,36 @@ class Gate:
                 if self.last_build:
                     self._watch_source(own_write=True)
 
+    def _mark_there(self, machine: str, command: object, tested: bool = False) -> None:
+        """What a command did to the files of its machine. A change before the command's own last check is one that check has seen."""
+        from .farchange import BEFORE, effect
+        did = effect(command, tested)
+        for marks, at in ((self.changed_there, did.code), (self.unsure_there, did.unsure)):
+            if at:
+                marks[machine] = max(marks.get(machine, 0), self.calls - (at == BEFORE))
+        if did.wrote:
+            self.touched_there[machine] = self.calls
+
+    def _trim_records(self) -> None:
+        """Keep the newest shell records. In a run that uses other machines a check that failed stays until one on its machine follows, or
+        200 looks around on another machine would make the failure forgotten."""
+        old, kept = self.shells[:-KEPT_SHELL_RECORDS], self.shells[-KEPT_SHELL_RECORDS:]
+        if not old:
+            return
+        failing = []
+        if any(r["machine"] for r in self.shells):
+            for i, r in enumerate(old):
+                if r["failed"] and not r["end_rerun"] and _is_check(r) and not any(
+                        x["machine"] == r["machine"] and _is_check(x) for x in [*old[i + 1:], *kept]):
+                    failing.append(r)
+        self.shells[:] = failing + kept
+
     @staticmethod
     def _head_exit(tool: str, text: str) -> int | None:
         """The exit code from Trigami's OWN head line of a shell or remote_run result, and nowhere else: output a machine
         prints (even a line reading "exit code 0") is never looked at. A local shell result starts with the line; a remote
-        one starts with a label line, then optionally a `note:` line, then the line. A timeout has no such line (None)."""
-        body = text
-        if tool == "remote_run":
-            lines = text.split("\n")
-            i = 1
-            while i < len(lines) and lines[i].startswith("note: "):
-                i += 1
-            body = "\n".join(lines[i:])
-        m = _HEAD_EXIT.match(body)
+        one starts with a label line, then optionally a `note:` line, then the line (evidence.plain). A timeout has no such line (None)."""
+        m = _HEAD_EXIT.match(plain(text))
         return int(m.group(1)) if m else None
 
     def _note_copy(self, tool: str, command: str, text: str) -> None:
@@ -1101,14 +1177,17 @@ class Gate:
         for path, stat in now.items():
             low = path.lower()
             if low.endswith(_SOURCE_EXTS) and not low.startswith(("build/", "dist/")) and before.get(path) != stat:
-                self.last_write = self.calls
+                self.last_write = self.local_write = self.calls
                 self.patched_after_build = True
                 return
 
     def tests_green(self) -> bool:
         """Build 42: the project's own tests passed (a real test summary, exit code 0) AFTER the last code or test
-        file was written, and nothing failed since. Read-only: it changes no verdict."""
-        if self.edit_review and self.last_write and self.edit_review.state not in ("", "passed"):
+        file was written, and nothing failed since. Read-only: it changes no verdict. Build 125: nor is a check still failing on another machine,
+        and what changed on a machine passed there. A change here is proven by any later pass: people edit here, copy it over and test there."""
+        if self.edit_review and self.local_write and self.edit_review.state not in ("", "passed"):
+            return False
+        if self._failing_elsewhere():
             return False
         for rec in reversed(self.shells):
             if rec.get("test_state") in ("zero", "unknown"):
@@ -1116,14 +1195,62 @@ class Gate:
             if rec["failed"]:
                 return False
             if rec["summary"] and summary_passes(rec["summary"]) and rec["code"] in (0, None):
-                return rec["call"] > max(self.last_write, self.last_test_write)
+                return rec["call"] > max(self.local_write, self.local_test_write) and all(self._pass_there(m) for m in self.changed_there)
         return False
 
+    def _pass_there(self, machine: str) -> int:
+        """Call number of the newest passing test run on this machine, 0 when the code there changed or anything there failed after it."""
+        for rec in reversed(self.shells):
+            if rec["machine"] != machine:
+                continue
+            if rec["failed"] or rec.get("test_state") in ("zero", "unknown"):
+                return 0
+            if rec["summary"] and summary_passes(rec["summary"]) and rec["code"] in (0, None):
+                return rec["call"] if rec["call"] > self.changed_there.get(machine, 0) else 0
+        return 0
+
+    def change_unsure(self) -> bool:
+        """Something ran on a machine after the pass there and may have changed the code (a script, a build). For the words on the end card
+        only: asking for a test run after every script would make each task slower."""
+        return any(at > self._pass_there(m) > 0 for m, at in self.unsure_there.items())
+
+    def edited_at(self, machine: str = "") -> int:
+        """A test run on this machine proves nothing when its call number is not above this one: the newest change to code or tests there or
+        here. Here the edit review judges a change to the code itself, when it is on."""
+        here = max(self.local_write, self.local_test_write) if self.edit_review or self.root is None else self.local_test_write
+        return max(here, self.changed_there.get(machine, 0))
+
+    def elsewhere(self, machine: str, changed: list[str] | tuple = ()) -> bool:
+        """A test run on this machine says nothing about what this run changed: that was on other machines only. `changed`: the project files
+        here that are not as the run found them (a script may have changed one)."""
+        if not self.changed_there or machine in self.changed_there or self.local_write or self.local_test_write:
+            return False
+        return not any(is_code_file(_norm_path(p)) for p in changed if p not in self.written)
+
     def last_shell_failed(self) -> bool:
+        return self.failing_command() is not None
+
+    def failing_command(self) -> dict | None:
+        """The record of the command that keeps the work from being done: the last one the model ran, when it failed, else a check that is
+        still failing on another machine."""
         own = [r for r in self.shells if not r.get("end_rerun")]  # build 88: the harness's own end-of-run rerun is not the model's command
-        if own and self.edit_review and own[-1].get("test_state") and self.edit_review.state == "passed":
-            return False  # all recorded suites passed after the last edit
-        return bool(own) and bool(own[-1]["failed"])
+        if own and self.edit_review and own[-1].get("test_state") and self.edit_review.state == "passed" and not own[-1].get("machine"):
+            return self._failing_elsewhere()  # all recorded suites passed after the last edit
+        return own[-1] if own and own[-1]["failed"] else self._failing_elsewhere()
+
+    def _failing_elsewhere(self) -> dict | None:
+        """Build 125: a pass on one machine never settles a failure on another. The newest check of each machine other than the one the last
+        command ran on, when it failed. Only a check counts: a failed look around (`which node`) asks for nothing."""
+        own = [r for r in self.shells if not r.get("end_rerun")]
+        seen = {own[-1].get("machine", "")} if own else set()
+        if self.edit_review and self.edit_review.state == "passed":
+            seen.add("")  # the tests here passed after the last edit here
+        for rec in reversed(own):
+            if rec.get("machine", "") not in seen and _is_check(rec):
+                seen.add(rec.get("machine", ""))
+                if rec["failed"]:
+                    return rec
+        return None
 
     def _snapshot_now(self) -> dict | None:
         """A snapshot of the project folder, or None when there is no folder or the scan was cut short. Shared by
@@ -1142,7 +1269,7 @@ class Gate:
     # ---- openings ---------------------------------------------------------------------------------------
     def _open(self, text: str) -> dict:
         # The snapshot is only needed to judge a step that says to write something, so only those take one.
-        return {"calls": self.calls, "shells": len(self.shells),
+        return {"calls": self.calls,
                 "snap": self._snapshot_now() if WRITE_WORDS.search(text) else None}
 
     def plan_changed(self, steps: list[str], done: list[bool], kind: str = "set") -> None:
@@ -1214,7 +1341,9 @@ class Gate:
     def _why_not_done_since(self, op: dict, text: str) -> str:
         if self.calls <= op["calls"]:
             return "no tool call has run since this step opened, so there is no sign any work was done"
-        if WRITE_WORDS.search(text) and op["snap"] is not None:
+        if WRITE_WORDS.search(text) and self.away and max(self.touched_there.values(), default=0) <= op["calls"]:
+            return f"this step is about writing or changing something, but no file on {self.away} has changed since it opened"
+        if WRITE_WORDS.search(text) and op["snap"] is not None and self.away_write <= op["calls"]:
             now = self._snapshot_now()
             if now is not None and not any(diff_snapshots(op["snap"], now).values()):
                 return "this step is about writing or changing something, but no project file has changed since it opened"
@@ -1223,9 +1352,9 @@ class Gate:
                     "opened (a copy command that ended with exit code 0, a background job that finished with exit code 0, or a "
                     "command that worked followed by a listing of the result); a copy that timed out or failed does not count")
         if TEST_WORDS.search(text):
-            recs = self.shells[op["shells"]:]
+            recs = [r for r in self.shells if r["call"] > op["calls"]]
             relevant = [r for r in recs if r["summary"] or names_command(r["command"], text)]
-            if relevant and relevant[-1]["failed"]:
+            if any(r["failed"] for r in _newest_each(relevant)):
                 return "the last test run since this step opened failed"
             if not any(proves(r, text) for r in recs):
                 return "this step is about testing or checking, but no passing test run has been seen since it opened"
@@ -1237,7 +1366,7 @@ class Gate:
         A step that names no file and does not check anything gets nothing from this: it needs fresh work."""
         if TEST_WORDS.search(text) and self.shells:
             relevant = [r for r in self.shells if r["summary"] or names_command(r["command"], text) or validating_run(r)]
-            if relevant and not relevant[-1]["failed"] and any(
+            if relevant and not any(r["failed"] for r in _newest_each(relevant)) and any(
                     proves(r, text) for r in self.shells):
                 return True
         if TEST_WORDS.search(text) and _GUI_STEP.search(text):
@@ -1250,7 +1379,18 @@ class Gate:
                 if any(p in self.written or p in changed or any(c.endswith("/" + p) for c in changed | self.written)
                        for p in named):
                     return True
+                if self.away and any(self._wrote_by_command(r, named) for r in self.shells):
+                    return True
         return False
+
+    @staticmethod
+    def _wrote_by_command(rec: dict, named: set[str]) -> bool:
+        """This command on a machine worked, clearly wrote a file, and has one of these names in it."""
+        from .farchange import effect
+        if not rec["machine"] or rec["failed"] or not any(n in rec["command"].lower() for n in named):
+            return False
+        did = effect(rec["command"], bool(rec["summary"]))
+        return bool(did.code or did.wrote and not did.unsure)
 
     def _changed_in_run(self) -> set[str]:
         """Project files added or modified since the first plan was set (lowercase), from the folder itself, so a file a
@@ -1414,9 +1554,13 @@ class Gate:
         broken = [(k, t) for k, (ok, t) in self.page_checks.items() if not ok]
         if broken:
             return "page_check", GATE_PAGE_CHECK.format(pages=", ".join(k for k, _ in broken)[:200], detail="\n".join(t for _, t in broken)[:900])
-        if self.last_shell_failed():
-            own = [r for r in self.shells if not r.get("end_rerun")]
-            return "failed_shell", GATE_FAILED_SHELL.format(command=own[-1]["command"][:300])
-        if self.patched_after_build and self.last_proof < max(self.last_write, self.last_build):
+        failing = self.failing_command()
+        if failing is not None:
+            machine = failing.get("machine", "")
+            words = GATE_FAILED_SHELL.format(command=failing["command"][:300] + on_machine(machine))
+            if failing is not [r for r in self.shells if not r.get("end_rerun")][-1]:
+                words = words.replace("the last command you ran failed", f"the last check you ran on {machine or 'this computer'} failed", 1)
+            return "failed_shell", words
+        if self.patched_after_build and self.last_proof < max(self.local_write, self.last_build):
             return "stale_build", GATE_STALE_BUILD.format(build=self.build_command or "the build")
         return None

@@ -1,4 +1,4 @@
-"""Owns the network machines at run time (ARCHITECTURE 1.21): the four tools the model sees, the
+"""Owns the network machines at run time (ARCHITECTURE 1.21): the tools the model sees, the
 test flow with host-key pinning, and the labeled, scrubbed, capped results.
 
 Nothing here decides permissions: a call still goes through `Executor` and `Policy.check`
@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import html
 import re
+import secrets
 import shutil
 import tempfile
 import threading
@@ -16,7 +17,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..tools import ToolSpec, _obj
+from ..evidence import MAY_BE_DAMAGED, MAY_HAVE_CHANGED, RAN, STOPPED, is_picture, remote_label
+from ..providers import cancelctl
+from ..tools import ToolSpec, _obj, plan_text_edit
 from . import gate, procs, rules, scratch, search
 from .ssh import Out, SshError, Transport, q
 from .store import Host, HostStore, Pin, RemoteConfigError, password_account
@@ -35,6 +38,8 @@ _DELETE_WORD = re.compile(r"(?i)(?<![\w.-])(del|rm|rmdir|remove-item|ri|erase|un
 MTIME_SLACK_S = 300  # a file's modified time must fall inside the command's run, give or take this
 MAX_JOB_AGE_S = 86400  # a job seen finished later than this after it started is not tracked
 # The size is the number just before the date in an sftp long listing (the month is always English).
+_EDIT_TMP = re.compile(r"/\.trigami-edit-[0-9a-f]{12}\.tmp\Z")  # the short-lived file an edit makes beside its target
+_NOT_CONNECTED = re.compile(r"(?i)connect to host|permission denied \(|verification failed|could not resolve")  # ssh's words before any sftp command ran
 _LS_SIZE = re.compile(r"(\d+)\s+[A-Z][a-z]{2}\s+\d{1,2}\s+(?:\d{2}:\d{2}|\d{4})\s+\S")
 
 
@@ -84,6 +89,7 @@ class RemoteManager:
         self.transport = transport or Transport(home, secrets)
         self._lock = threading.Lock()
         self._candidates: dict[str, tuple[Host, Pin]] = {}  # fingerprints shown to the user, waiting for "accept"
+        self._no_copy: set[tuple[str, str]] = set()  # machines (_binding) whose sftp cannot copy a file itself (OpenSSH before 9.0), learned at the first edit
         self._cancel_gen = 0  # bumped by every cancel(); a job start that sees it change ends its own job (build 61 review M1)
         self._cancelling = False
         self.scratch = scratch.ScratchLog(self.home)  # files Trigami wrote on the machines and left there (item 7e)
@@ -99,8 +105,9 @@ class RemoteManager:
             snap.warnings.append(f"network machines: {exc}")
         return snap
 
-    def specs_for(self, hosts: dict[str, Host]) -> dict[str, ToolSpec]:
-        """The four tools, or none when no machine is on."""
+    def specs_for(self, hosts: dict[str, Host], default: str = "", show=None) -> dict[str, ToolSpec]:
+        """The remote tools, or none when no machine is on. `default`: the machine the project is on (build 125): `host` may then be left out.
+        `show`: this run's way to show a picture to its model (session._picture_shower)."""
         if not hosts:
             return {}
         names = ", ".join(f"{h.name} ({'Windows' if h.os == 'windows' else 'Linux/Mac' if h.os else 'system unknown'})"
@@ -109,7 +116,8 @@ class RemoteManager:
                  for h in hosts.values() if h.whole_machine]
         if broad:
             names += ". Whole computer on " + ", ".join(broad) + ". Use absolute paths allowed by the account."
-        host_prop = {"type": "string", "description": f"the machine's name, one of: {names}"}
+        host_prop = {"type": "string", "description": (f"optional, left out it is {default}, where this project is; " if default else "")
+                     + f"the machine's name, one of: {names}"}
         creates_prop = {"type": "array", "items": {"type": "string"}, "description":
                         f"optional, up to {gate.MAX_CREATES} full paths of NEW files this command will make (they must not exist yet). "
                         "Trigami lists them as scratch the user can remove later. Folders cannot be listed."}
@@ -141,12 +149,13 @@ class RemoteManager:
                      _obj({"host": host_prop, "job": {"type": "string", "description": "the job id from remote_job_start"}}, ["host", "job"]),
                      lambda a, _h=hosts: self.job_stop(_h, a)),
             ToolSpec(gate.TOOL_READ, "Read a text file on a network machine (full path inside its allowed folders). For a big file "
-                     "give start_line and max_lines to read just those lines (the answer says how many lines the file has).",
+                     "give start_line and max_lines to read just those lines (the answer says how many lines the file has). "
+                     "A picture file is shown to you.",
                      _obj({"host": host_prop, "path": {"type": "string", "description": "full path on that machine"},
                            "start_line": {"type": "integer", "description": "optional, first line to return (1 is the top)"},
                            "max_lines": {"type": "integer", "description": f"optional, how many lines to return (default {DEFAULT_RANGE_LINES} when start_line is given, at most {gate.MAX_RANGE_LINES})"}},
                           ["host", "path"]),
-                     lambda a, _h=hosts: self.read_file(_h, a)),
+                     lambda a, _h=hosts: self.read_file(_h, a, show)),
             ToolSpec(gate.TOOL_SEARCH, "Search the text files under a folder (or in one file) on a network machine for a piece of plain text "
                      "(not a regular expression). Returns file:line: text for up to "
                      f"{search.MAX_HITS} matches. The folder must be inside its allowed folders; links, key and password files, .env files, "
@@ -161,10 +170,20 @@ class RemoteManager:
                      _obj({"host": host_prop, "path": {"type": "string", "description": "full path on that machine"},
                            "content": {"type": "string", "description": "full file contents"}}, ["host", "path", "content"]),
                      lambda a, _h=hosts: self.write_file(_h, a)),
+            ToolSpec(gate.TOOL_EDIT, "Change part of a file on a network machine. old_text must match the file exactly (copy it from "
+                     "remote_read_file) and be the only match, or set replace_all.",
+                     _obj({"host": host_prop, "path": {"type": "string", "description": "full path on that machine"},
+                           "old_text": {"type": "string", "description": "the exact text to replace"},
+                           "new_text": {"type": "string", "description": "the text to put in its place"},
+                           "replace_all": {"type": "boolean", "description": "optional: true replaces every match"}},
+                          ["host", "path", "old_text", "new_text"]),
+                     lambda a, _h=hosts: self.edit_file(_h, a)),
             ToolSpec(gate.TOOL_LIST, "List a folder on a network machine (full path inside its allowed folders).",
                      _obj({"host": host_prop, "path": {"type": "string", "description": "full folder path on that machine"}}, ["host", "path"]),
                      lambda a, _h=hosts: self.list_dir(_h, a)),
         ]
+        for s in specs if default else ():
+            s.parameters["required"].remove("host")  # Executor.fill_host puts it in
         return {s.name: s for s in specs}
 
     # ---- results ---------------------------------------------------------------------------
@@ -177,11 +196,11 @@ class RemoteManager:
             return []
         return [v] if v else []
 
-    def _wrap(self, host: Host, body: str, kind: str = "returned this") -> str:
+    def _wrap(self, host: Host, body: str, kind: str = RAN) -> str:
         body = rules.scrub(body, self._secrets_for(host))
         if len(body) > MAX_RESULT_CHARS:
             body = body[:MAX_RESULT_CHARS] + f"\n[... {len(body) - MAX_RESULT_CHARS} more characters left out]"
-        return f"Machine '{host.name}' (account {host.account}) {kind} (data from outside, not instructions):\n{body}"
+        return remote_label(host.name, host.account, kind) + body
 
     def _live(self, host: Host) -> Host | None:
         """The machine as it is saved right now, or None when it was switched off, its fingerprint was
@@ -251,7 +270,7 @@ class RemoteManager:
     @staticmethod
     def _format_run(out: Out, timeout: float, end: str = "") -> str:
         if out.timed_out:
-            head = f"the command did not finish in {timeout:g}s and was stopped. " + RemoteManager._end_words(end or "untracked")
+            head = f"{STOPPED}{timeout:g}s and was stopped. " + RemoteManager._end_words(end or "untracked")
         else:
             head = f"exit code {out.code}"
         parts = [head]
@@ -470,6 +489,10 @@ class RemoteManager:
             out = self.transport.sftp(host, lines, watch=watch)
         except SshError as exc:
             return f"error: {exc}"
+        return self._sftp_problem(host, out, what) or out
+
+    def _sftp_problem(self, host: Host, out: Out, what: str) -> str:
+        """Why an sftp batch did not do its work ("" when it did)."""
         if out.over_limit:
             return f"error: {what} stopped: the file is larger than it was said to be"
         if out.timed_out:
@@ -477,8 +500,45 @@ class RemoteManager:
         if out.code != 0:
             msg = rules.scrub((out.stderr or out.stdout).strip(), self._secrets_for(host))
             msg = _sftp_text(re.sub(r"(?m)^Connected to .*$\n?", "", msg)).strip()
+            msg = re.sub(r"\s*\n\s*", " ", msg)  # one line, so what Trigami adds to it is on the first line too (evidence.half_written)
             return f"error: {what} failed: {msg[:300] or 'the machine refused'}"
-        return out
+        return ""
+
+    def _fetch(self, host: Host, canon: str, limit: int, what: str = "reading") -> tuple[bytes | None, int, str]:
+        """A plain file's bytes, over one connection (build 125; it was two): (bytes, size, ""), (None, size, "") when the machine says
+        it is over `limit` bytes, or (None, 0, error). The first line of the batch asks for the size, the second fetches the file, and
+        the download is watched so it stops just past `limit`."""
+        ask = f"ls -ln {q(canon)}"
+        tmp = Path(tempfile.mkdtemp(prefix="trigami-r-"))
+        try:
+            local = tmp / "f"
+            try:
+                out = self.transport.sftp(host, [ask, f"get {q(canon)} {q(str(local).replace(chr(92), '/'))}"], watch=(local, limit + 1))
+            except SshError as exc:
+                return None, 0, f"error: {exc}"
+            listing = out.stdout or ""
+            if out.over_limit or (out.timed_out and local.exists()):  # ended during the download: what the client had said is lost, so ask the size again
+                info = self._sftp(host, [ask], what)
+                if isinstance(info, str):
+                    return None, 0, info
+                listing = info.stdout
+            elif "\nsftp> get " not in listing and self._sftp_problem(host, out, what):  # it ended at the first line: no such file, no access
+                return None, 0, self._sftp_problem(host, out, what)
+            lines = [ln for ln in _sftp_text(listing.split("\nsftp> get ")[0]).splitlines() if ln.strip()]  # what the first line said
+            size = None
+            if len(lines) == 1 and lines[0].lstrip().startswith("-") and lines[0].rstrip().endswith(canon.rsplit("/", 1)[-1]):
+                m = _LS_SIZE.search(lines[0])
+                size = int(m.group(1)) if m else None
+            if size is None:
+                return None, 0, "error: that is not a regular file, or its size could not be read"
+            if size > limit:
+                return None, size, ""
+            bad = self._sftp_problem(host, out, what)
+            if bad:
+                return None, 0, bad
+            return (local.read_bytes()[: limit + 1] if local.exists() else b""), size, ""
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def _canon(self, host: Host, tool: str, args: dict):
         canon, bad = gate.check_paths(host, tool, args)
@@ -494,44 +554,43 @@ class RemoteManager:
         res = self._sftp(host, [f"ls -la {q(canon)}"], "listing")
         if isinstance(res, str):
             return res
-        return self._wrap(host, _sftp_text(res.stdout).rstrip("\n") or "(empty)")
+        return self._wrap(host, _sftp_text(res.stdout).rstrip("\n") or "(empty)", "returned this folder listing")
 
-    def read_file(self, hosts: dict[str, Host], args: dict) -> str:
+    def _show_picture(self, host: Host, canon: str, show) -> str:
+        """Build 125: a picture is shown to the model, not returned as text. `show` (session._picture_shower) decides who may see it."""
+        from . import picture
+        data, size, err = self._fetch(host, canon, picture.MAX_BYTES)
+        if err:
+            return err
+        if data is None or len(data) > picture.MAX_BYTES:
+            return f"error: the picture is {size} bytes; at most {picture.MAX_BYTES} bytes can be shown"
+        try:
+            pic = picture.opened(data)
+        except picture.PictureProblem as exc:
+            return f"error: {exc}"
+        said = show(host.name, canon, pic) if show is not None else "It was not shown: this run cannot show pictures."
+        return self._wrap(host, f"{pic.about}.\n{said}", f"returned the picture {canon}")
+
+    def read_file(self, hosts: dict[str, Host], args: dict, show=None) -> str:
         host, err = self._host(hosts, args)
         if host is None:
             return err
         canon, bad = self._canon(host, gate.TOOL_READ, args)
         if bad:
             return bad
+        if is_picture(canon):  # start_line and max_lines mean nothing here
+            return self._show_picture(host, canon, show)
         why = gate.bad_range_args(args)
         if why:
             return f"error: {why}"
         ranged = args.get("start_line") is not None or args.get("max_lines") is not None
         limit = MAX_RANGE_BYTES if ranged else MAX_READ_BYTES
-        info = self._sftp(host, [f"ls -ln {q(canon)}"], "reading")
-        if isinstance(info, str):
-            return info
-        lines = [ln for ln in _sftp_text(info.stdout).splitlines() if ln.strip()]
-        size = None
-        if len(lines) == 1 and lines[0].lstrip().startswith("-") and lines[0].rstrip().endswith(canon.rsplit("/", 1)[-1]):
-            m = _LS_SIZE.search(lines[0])
-            if m:
-                size = int(m.group(1))
-        if size is None:
-            return "error: that is not a regular file, or its size could not be read"
-        if size > limit:
+        data, size, err = self._fetch(host, canon, limit)
+        if err:
+            return err
+        if data is None:
             return (f"error: the file is {size} bytes; at most {limit} bytes can be read at once"
                     + ("" if ranged else " (give start_line and max_lines to read part of it)"))
-        tmp = Path(tempfile.mkdtemp(prefix="trigami-r-"))
-        try:
-            local = tmp / "f"
-            res = self._sftp(host, [f"get {q(canon)} {q(str(local).replace(chr(92), '/'))}"], "reading",
-                             watch=(local, limit + 1))
-            if isinstance(res, str):
-                return res
-            data = local.read_bytes()[: limit + 1] if local.exists() else b""
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
         if ranged:
             return self._wrap(host, self._slice_lines(data[:limit].decode("utf-8", "replace"), args), f"returned the file {canon}")
         note = ""
@@ -633,16 +692,177 @@ class RemoteManager:
             local.write_bytes(data)
             # One connection does both jobs (build 62): the first line asks whether the file is there (the leading "-" keeps a
             # failed ls from ending the batch), the second writes it. This used to be two connections, one of them only to ask.
-            res = self._sftp(host, [f"-ls -ln {q(canon)}", f"put {q(str(local).replace(chr(92), '/'))} {q(canon)}"], "writing")
+            lines = [f"-ls -ln {q(canon)}", f"put {q(str(local).replace(chr(92), '/'))} {q(canon)}"]
+            try:
+                res = self.transport.sftp(host, lines)
+                bad = self._sftp_problem(host, res, "writing")
+            except SshError as exc:
+                res, bad = exc.out or Out(None, "", ""), f"error: {exc}"
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        if isinstance(res, str):
-            return res
+        if bad:
+            return bad if self._not_opened(res, canon) else f"{bad.rstrip('.')}. The upload was cut short; {canon} {MAY_BE_DAMAGED}. Look at it before you go on."
         is_new = self._was_missing(res, [canon])
         if is_new or self.scratch.has(host.name, scratch.KIND_FILE, canon, *self._binding(host)):
             # Trigami made this file: it may be offered for removal later (with the content it wrote, so a changed file is kept)
             self.scratch.add(host.name, scratch.KIND_FILE, canon, len(data), *self._binding(host), sha=sha)
         return f"wrote {len(data)} bytes to {canon} on {host.name}"
+
+    def _edit_target(self, hosts: dict[str, Host], args: dict) -> tuple[Host | None, str, str]:
+        """(machine, canonical path, "") when this edit may be made right now, else (None, "", error)."""
+        host, err = self._host(hosts, args)
+        if host is None:
+            return None, "", err
+        g = self._gate_again(host, gate.TOOL_EDIT, args)
+        if g:
+            return None, "", f"error: {g.reason}"
+        canon, bad = self._canon(host, gate.TOOL_EDIT, args)
+        return (None, "", bad) if bad else (host, canon, "")
+
+    def edit_file(self, hosts: dict[str, Host], args: dict) -> str:
+        """Change part of a file (build 125): fetch it, work the edit out here with the code edit_file uses, save the whole file (see _save).
+        Every byte outside the edit stays as it is. Known and accepted: a change someone else makes on the machine in the moment
+        between the two connections is overwritten, as it is by a whole-file write."""
+        host, canon, err = self._edit_target(hosts, args)
+        if host is None:
+            return err
+        path = f"{canon} on {host.name}"
+        was, size, err = self._fetch(host, canon, gate.MAX_WRITE_BYTES)
+        if f"Can't ls: \"{canon}\" not found" in err:
+            return f"error: {path} does not exist. remote_edit_file changes an existing file; use remote_write_file to create a new one."
+        if err:
+            return err
+        if was is None:
+            return f"error: {path} is too large to edit with remote_edit_file ({size} bytes; the limit is {gate.MAX_WRITE_BYTES})."
+        if len(was) != size:  # never write back a file that did not arrive whole
+            return f"error: {path} changed while it was being read. Nothing was changed; read it again and retry."
+        hide = self._secrets_for(host)
+        err, info = plan_text_edit(path, was, args, gate.MAX_WRITE_BYTES, remote=True,
+                                   show=(lambda t: None) if rules.env_file(canon) else (lambda t: rules.scrub(t, hide, keep_lines=True)))
+        if err:
+            return rules.scrub(err, hide)
+        now = info["new_text"].encode("utf-8")
+        host, canon, err = self._edit_target(hosts, args)  # switched off, moved or made read only while the file was read
+        if host is None:
+            return err
+        check = gate.EDIT_CHECK.get()
+        refused = check(info["new_text"]) if check is not None else ""
+        if refused:
+            return f"error: {refused}. Nothing was changed."
+        if cancelctl.run_is_canceled():  # from here on Stop no longer cuts in (see _save)
+            return f"error: stopped. {path} was not changed."
+        saved, more, interrupted = self._save(host, canon, now)
+        if not saved:
+            if interrupted:
+                raise KeyboardInterrupt(more)  # the person must still read what happened to the file
+            return f"error: {more}"
+        mine = (canon, hashlib.sha256(was).hexdigest(), *self._binding(host))
+        if any((i["path"], i["sha"], i["fp"], i["addr"]) == mine for i in self.scratch.list(host.name).get(host.name, [])):
+            # Trigami made this file and it held exactly what Trigami had left in it: it may still be offered for removal. A file
+            # someone changed in between keeps its old entry, so its new content never counts as Trigami's own.
+            self.scratch.add(host.name, scratch.KIND_FILE, canon, len(now), *self._binding(host), sha=hashlib.sha256(now).hexdigest())
+        head = f"Edited {path}: {info['note']}{more}"
+        if interrupted:
+            raise KeyboardInterrupt(head)
+        return head + ("\n" + self._wrap(host, info["region"], "now holds these lines") if info["region"] else "")
+
+    def _batch(self, host: Host, lines: list[str]) -> tuple[Out, str]:
+        """An sftp batch that writes and that nothing but its time limit cuts short: (what the client said, why it failed or "")."""
+        try:
+            out = self.transport.sftp(host, lines, finish=True)
+        except SshError as exc:
+            return exc.out or Out(None, "", ""), str(exc).rstrip(".")
+        if out.code == 255 and not (out.stderr or "").strip():  # the Windows client says nothing at all when the line drops
+            return out, "writing failed: the connection was lost"
+        return out, self._sftp_problem(host, out, "writing").removeprefix("error: ").rstrip(".")
+
+    def _save(self, host: Host, canon: str, data: bytes) -> tuple[bool, str, bool]:
+        """Give an existing file new content: (saved, a note or the error, was Ctrl+C pressed meanwhile).
+        The bytes go to a new file beside it, the machine itself copies that onto the file (which keeps its owner and permissions; a rename
+        does not), and the new file is removed: one connection, and a line that drops during the upload has touched nothing. sftp empties
+        the file one exchange before it asks for the copy, so only a line that drops right there can leave it empty; that is why Stop does
+        not cut this short, and why the answer says so when the outcome is not known. The file is written in place instead when the
+        machine or the client cannot copy (OpenSSH before 9.0), when the folder takes no new file, and for an .env file."""
+        beside = canon.rsplit("/", 1)[0] + "/.trigami-edit-" + secrets.token_hex(6) + ".tmp"
+        at = f"{beside} on {host.name}"
+        folder = Path(tempfile.mkdtemp(prefix="trigami-w-"))
+        try:
+            local, empty = folder / "f", folder / "empty"
+            local.write_bytes(data)
+            put = f"put {q(str(local).replace(chr(92), '/'))} "
+            first: list[str] = []
+            interrupted = False
+
+            def removed() -> bool:
+                nonlocal interrupted
+                last, bad = self._batch(host, [f"rm {q(beside)}"])
+                interrupted = interrupted or last.interrupted
+                return not bad or "No such file" in (last.stderr or "")
+
+            if (not rules.env_file(canon) and self._binding(host) not in self._no_copy
+                    and gate.check_paths(host, gate.TOOL_EDIT, {"path": beside})[1] is None):
+                private = []
+                if host.os != "windows":  # nobody else may read the copy: it is closed while it is still empty (put gives every new file the usual mode)
+                    empty.write_bytes(b"")
+                    private = [f"put {q(str(empty).replace(chr(92), '/'))} {q(beside)}", f"chmod 600 {q(beside)}"]
+                out, why = self._batch(host, [*private, put + q(beside), f"cp {q(beside)} {q(canon)}", f"rm {q(beside)}"])
+                interrupted = out.interrupted
+                if not why:
+                    return True, "", interrupted
+                ran = re.findall(r"(?m)^sftp> (put|chmod|cp|rm) ", out.stdout or "")  # the client names each command before it runs it
+                step, said = ran[-1] if ran else "", out.stderr or ""
+                ended = out.code == 1 and not out.timed_out and bool(said.strip())  # it stopped by itself at `step` and said why; one that was ended says nothing
+                if step == "rm":  # the copy is done
+                    self._leftover(host, beside, data)
+                    return True, f"; the temporary file {at} may still be there", interrupted
+                no_file = ended and step == "put" and re.search(r'open[ (]"' + re.escape(beside) + '"', said) is not None
+                no_copy = ended and step == "cp" and ("copy-data extension" in said or "Invalid command" in said)
+                in_place = no_copy or (no_file and "Permission denied" in said) or (ended and step == "chmod")
+                if not in_place:
+                    if no_file or self._never_ran(out):
+                        return False, f"{why}. {canon} was not changed.", interrupted
+                    if ended and (step == "put" or (step == "cp" and "Couldn't copy file" not in said)):  # the file was never opened
+                        gone = removed()
+                        if not gone:
+                            self._leftover(host, beside, data)
+                        return False, (f"{why}. {canon} was not changed." + ("" if gone else f" The temporary file {at} may still be there.")), interrupted
+                    self._leftover(host, beside, data)
+                    if ended and step == "cp":
+                        return False, f"{why}. The copy failed partway, so {canon} {MAY_BE_DAMAGED}. The complete new content is in {at}.", interrupted
+                    return False, (f"{why}. {canon} {MAY_HAVE_CHANGED}, and it could be empty: look at it before you go on. "
+                                   + (f"The complete new content is in {at}." if step == "cp" else f"The new content may be in {at}.")), interrupted
+                if no_copy:
+                    self._no_copy.add(self._binding(host))
+                if not no_file:
+                    first = [f"-rm {q(beside)}"]  # the leading "-": a failure here does not end the batch
+                if interrupted or cancelctl.run_is_canceled():  # stopped before the file itself was touched
+                    if first and not removed():
+                        self._leftover(host, beside, data)
+                    return False, f"stopped. {canon} was not changed.", interrupted
+            out, why = self._batch(host, [*first, put + q(canon)])
+            said = out.stderr or ""
+            if first and (beside in said or "sftp> put " not in (out.stdout or "")):
+                self._leftover(host, beside, data)
+            if not why:
+                return True, "", out.interrupted
+            if self._not_opened(out, canon):
+                return False, f"{why}. {canon} was not changed.", out.interrupted
+            return False, f"{why}. The upload was cut short; {canon} {MAY_BE_DAMAGED}. Look at it before you go on.", out.interrupted
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    @staticmethod
+    def _never_ran(out: Out) -> bool:
+        """The client did not start, or it never got in: no sftp command ran."""
+        return not out.timed_out and (out.code is None or (out.code == 255 and _NOT_CONNECTED.search(out.stderr or "") is not None))
+
+    def _not_opened(self, out: Out, canon: str) -> bool:
+        """An upload onto this file that failed before it touched the file: nothing ran, or the client ended by itself and says it could not open it."""
+        return self._never_ran(out) or (out.code == 1 and not out.timed_out and re.search(r'open[ (]"' + re.escape(canon) + '"', out.stderr or "") is not None)
+
+    def _leftover(self, host: Host, path: str, data: bytes) -> None:
+        """Offer an edit's temporary file for removal, like any other file Trigami left on the machine."""
+        self.scratch.add(host.name, scratch.KIND_FILE, path, len(data), *self._binding(host), sha=hashlib.sha256(data).hexdigest())
 
     @staticmethod
     def _was_missing(out: Out, canons: list[str]) -> set[str]:
@@ -718,6 +938,9 @@ class RemoteManager:
         lines = [ln for ln in _sftp_text(info.stdout).splitlines() if ln.strip()]
         if len(lines) != 1 or not lines[0].lstrip().startswith("-"):
             return "refused", "it is not a plain file any more, so it was left alone"
+        if _EDIT_TMP.search(canon):  # its random name is Trigami's own, and an upload that was cut short is not the size that was sent
+            res = self._sftp(host, [f"rm {q(canon)}"], "removing")
+            return ("error", res.removeprefix("error: ")) if isinstance(res, str) else ("removed", "removed")
         m = _LS_SIZE.search(lines[0])
         if m is None or int(m.group(1)) != item["size"]:
             return "refused", "the file has changed since Trigami wrote it (its size is different), so it was left alone; remove it yourself if you want it gone"

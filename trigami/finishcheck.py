@@ -414,14 +414,20 @@ def _runs_name(rec: dict, name: str, file_rel: str, last_test_write: int, lines:
 
 def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
     """The evidence menu from the gate's shell records and the test files this run wrote or changed."""
-    from .evidence import summary_passes
+    from .evidence import on_machine, summary_passes
     from .gate import is_test_command
     menu = Menu()
     # On reviewed runs a late source edit invalidates the named tests and
     # command evidence together, including evidence carried over on resume.
     last_edit = gate.last_test_write
-    if getattr(gate, "edit_review", None) and isinstance(getattr(gate, "last_write", None), int):
+    # (build 125: nor in a project on another machine, where no edit review runs: `root` is None there)
+    if (getattr(gate, "edit_review", None) or root is None) and isinstance(getattr(gate, "last_write", None), int):
         last_edit = max(last_edit, gate.last_write)
+    # Build 125: when code changed on another machine each run is judged for the machine it ran on (Gate.edited_at, Gate.elsewhere).
+    away = isinstance(getattr(gate, "changed_there", None), dict) and bool(gate.changed_there)
+
+    def edited(rec: dict) -> int:
+        return gate.edited_at(rec.get("machine", "")) if away else last_edit
     prior = getattr(gate, "prior_shells", None)
     prior = list(prior) if isinstance(prior, (list, tuple)) else []  # build 95: runs from the segment before an automatic resume
     recs = [r for r in prior + list(gate.shells) if r.get("tool") in ("shell", "remote_run")][-T.FINISH_MENU_ITEMS:]
@@ -432,6 +438,7 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
         if r.get("test_state") in ("zero", "unknown"):
             ok = False
         cmd = " ".join(str(r.get("command") or "").split())[:100]
+        on = on_machine(r.get("machine", ""))
         code = r.get("code")
         tail = f" | {summary[:60]}" if summary else ""
         test_run = bool(r.get("test_state") or summary or is_test_command(str(r.get("command") or "")))
@@ -439,18 +446,22 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
         # A rewritten test already loses its T-id. Its old E-id must not
         # certify the replacement either, including after a resumed run.
         stale = test_run and (bool(r.get("pre_write")) or
-                              (bool(last_edit) if before else r["call"] <= last_edit))
+                              (bool(edited(r)) if before else r["call"] <= edited(r)))
+        wrong_place = ok and test_run and not stale and (
+            bool(r.get("elsewhere")) if before else away and gate.elsewhere(r.get("machine", ""), changed))
         if stale:
-            tail += (" (before source change, no longer evidence)" if last_edit > gate.last_test_write else
+            tail += (" (before source change, no longer evidence)" if edited(r) > gate.last_test_write else
                      " (before test change, no longer evidence)")
+        elif wrong_place:
+            tail += " (not where the change was made)"
         at = f"earlier step {r['call']}" if before else f"step {r['call']}"
-        menu.lines.append(f"{ident} | {at} | exit {code if code is not None else '?'}{'' if ok else ' (failed)'} | {cmd}{tail}")
-        ok = ok and not stale
-        words = f"command `{cmd[:70]}` ran ok ({at})" + (f": {summary[:50]}" if summary else "")
-        menu.items[ident] = Item(ident, ok, menu.lines[-1], words, test_run=test_run, key=f"E:{'p' if before else ''}{r['call']}:{cmd}")
+        menu.lines.append(f"{ident} | {at} | exit {code if code is not None else '?'}{'' if ok else ' (failed)'} | {cmd}{on}{tail}")
+        ok = ok and not stale and not wrong_place
+        words = f"command `{cmd[:70]}`{on} ran ok ({at})" + (f": {summary[:50]}" if summary else "")
+        menu.items[ident] = Item(ident, ok, menu.lines[-1], words, test_run=test_run, key=f"E:{'p' if before else ''}{r['call']}:{cmd}{on}")
         menu.by_key[menu.items[ident].key] = menu.items[ident]
     # Build 95: an earlier segment's run counts for a test only when no test file was written since (here or before the carry).
-    usable = [r for r in prior if not r.get("pre_write")] if not last_edit else []
+    usable = [r for r in prior if not r.get("pre_write") and not edited(r)]
     split = {id(r): str(r.get("text") or "").splitlines() for r in [*gate.shells, *usable]}  # each record's text split once, not once per test
     seen: set[str] = set()
     files = [p for p in changed if testguard.is_test_path(p)]
@@ -475,7 +486,7 @@ def build_menu(gate, root: Path | None, changed: list[str]) -> Menu:
                 break
             t_n += 1
             ident = f"T{t_n}"
-            hit = next((r for r in [*reversed(gate.shells), *reversed(usable)] if _runs_name(r, name, key, last_edit, split.get(id(r)))), None)
+            hit = next((r for r in [*reversed(gate.shells), *reversed(usable)] if _runs_name(r, name, key, edited(r), split.get(id(r)))), None)
             label = {"value": "checks a value", "other": "checks something", "load_only": "only checks the page loads",
                      "status_only": "only checks the status code", "assert_true": "assert True", "no_assert": "asserts nothing"}[kind]
             state = f"passed ({'earlier ' if hit.get('prior') else ''}step {hit['call']})" if hit is not None else "not shown passing"
@@ -584,7 +595,7 @@ class FinishCheck:
             return "not used for this kind of run"      # no evidence store, or a measurement run (Rig Score keeps its scores comparable)
         if step <= 1 or not a._work_calls:
             return "a one-step answer"
-        changed = gate.last_write > 0 or gate.last_test_write > 0
+        changed = gate.last_write > 0 or gate.last_test_write > 0 or bool(getattr(gate, "changed_there", None))
         if not changed:
             try:
                 rep = testguard.compare(gate.tests_before, gate.root)
@@ -692,8 +703,7 @@ class FinishCheck:
             changed = a._changed_files()
         except Exception:
             changed = []
-        root = a.gate.root or getattr(a.executor.toolbox, "root", None)
-        menu = build_menu(a.gate, root, changed)
+        menu = build_menu(a.gate, a.local_root(), changed)
         self.request = task
         self.quality = self.quality_now = quality_message(menu.tests, task + "\n" + str(context or ""))
         user = (self._request_text(task, context) + "\n\n<evidence_menu>\n" + ("\n".join(menu.lines) or "(nothing was run and no test was written)")
@@ -799,8 +809,7 @@ class FinishCheck:
             changed = a._changed_files()
         except Exception:
             changed = []
-        root = a.gate.root or getattr(a.executor.toolbox, "root", None)
-        menu = build_menu(a.gate, root, changed)
+        menu = build_menu(a.gate, a.local_root(), changed)
         quality = quality_message(menu.tests, task + "\n" + str(context or ""))
         self.quality_now = quality
         self.quality = self.quality or quality
@@ -837,7 +846,8 @@ class FinishCheck:
         except Exception:
             return
         if recs and recs[-1].get("failed"):
-            cmd = " ".join(str(recs[-1].get("command") or "").split())[:100]
+            from .evidence import on_machine
+            cmd = " ".join(str(recs[-1].get("command") or "").split())[:100] + on_machine(recs[-1].get("machine", ""))
             self.cap_note = f"The last command in the finish-check round failed: {cmd}"
 
     # -- the report

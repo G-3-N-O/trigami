@@ -26,6 +26,7 @@ class Check:
     targets: frozenset = frozenset()    # what it names, as path parts; empty means everything the runner finds
     narrow: frozenset = frozenset()     # options that leave tests out (-k, -m, --ignore)
     extra: tuple = ()                   # everything else that has to match word for word
+    machine: str = ""                   # build 125: where it runs, "" for this computer: no run settles one on another machine
 
     def scratch(self) -> bool:
         """It runs files of .scratch, the model's throwaway folder, and nothing else."""
@@ -164,8 +165,10 @@ def _segment_check(words: list[str], root) -> dict:
     return {"runner": program, "extra": tuple(rest)}
 
 
-def checks(command: str, root: str | Path | None = None) -> tuple[Check, ...]:
-    """The test runs in a command, in order. () when it has none, or when it cannot be read."""
+def checks(command: str, root: str | Path | None = None, machine: str = "") -> tuple[Check, ...]:
+    """The test runs in a command, in order. () when it has none, or when it cannot be read. For a command on another `machine` the project
+    folder here says nothing, so it is not looked at."""
+    root = None if machine else root
     folder, setup, out = "", [], []
     try:
         for segment in _split_segments(command):
@@ -184,7 +187,7 @@ def checks(command: str, root: str | Path | None = None) -> tuple[Check, ...]:
             elif program not in _READS and (is_test_command(segment) or words[:2] == ["node", "--test"]):
                 got = _segment_check(words, _folder(root, _parts(folder, root)))
                 extra = (*setup, *got.pop("before", ()), *got.pop("extra", ()))
-                out.append(Check(folder=_parts(folder, root), extra=extra, **got))
+                out.append(Check(folder=_parts(folder, root), extra=extra, machine=machine, **got))
     except Exception:
         return ()
     return tuple(out)
@@ -252,8 +255,9 @@ def _unittest_finds(base: tuple, target: tuple, here: Path | None) -> bool:
 
 
 def _within(earlier: Check, later: Check, root) -> bool:
-    if (later.runner, later.folder, later.extra) != (earlier.runner, earlier.folder, earlier.extra):
+    if (later.runner, later.folder, later.extra, later.machine) != (earlier.runner, earlier.folder, earlier.extra, earlier.machine):
         return False
+    root = None if later.machine else root
     if later.narrow and later.narrow != earlier.narrow:
         return False
     same = later.targets == earlier.targets

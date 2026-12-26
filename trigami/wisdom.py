@@ -31,7 +31,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import tokens as tkn
-from . import pending_signal, runlock
+from . import evidence, pending_signal, runlock
 from . import wisdom_tuning as T  # build 69: every threshold, floor and ranking weight for matching and showing
 from .wisdom_caps import caps_for
 from .wisdom_retrieve import MAX_ANSWER_TOKENS, extend_synonyms, merge_versions, search_before_answer, version_ok, versions_in
@@ -490,7 +490,7 @@ def signature_of(text: object) -> str:
         text = harness_free(text)
     except Exception:
         pass
-    for line in str(text or "").splitlines():
+    for line in evidence.plain(text).splitlines():
         if _ERRORISH.search(line) and not line.lower().startswith("exit code") and not harness_wording(line, True):
             s = re.sub(r"[a-z]:\\\S+|/[\w./-]{3,}", " ", line.lower())
             s = re.sub(r"[\"'`].*?[\"'`]", " ", s)
@@ -3779,7 +3779,7 @@ def attach(session, agent, origin: str = "") -> WisdomRun | None:
             session.provider.untrusted_sink = run.note_untrusted  # the fallback model's words count as untrusted (review H1d)
         tiny = bool(run.caps.get("tiny"))
         if tiny:  # a tiny window has no room for tools beyond the basics: no recall, no remember_picture (see wisdom_caps)
-            for name in ("recall", "remember_picture", "view_document", "edit_file", "make_spreadsheet", "make_document", "make_slides"):  # build 72: view_document too; build 81: edit_file too (a small window keeps write_file only)
+            for name in ("recall", "remember_picture", "view_document", "edit_file", "remote_edit_file", "make_spreadsheet", "make_document", "make_slides"):  # build 72: view_document too; build 81: edit_file too (a small window keeps write_file only)
                 session.toolbox.specs.pop(name, None)
             rf = session.toolbox.specs.get("read_file")
             props = (rf.parameters or {}).get("properties", {}) if rf is not None else {}

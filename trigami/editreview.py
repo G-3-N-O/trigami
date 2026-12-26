@@ -382,7 +382,7 @@ class EditReview:
                    and covers(checks(c, root), wanted, root) for c, r in self.latest.items())
 
     def _check(self, gate, run_shell):
-        wrote = max(gate.last_write, gate.last_test_write, self.last_artifact)
+        wrote = max(gate.local_write, gate.local_test_write, self.last_artifact)  # build 125: this review is about the project folder here
         self.state, self.detail = "", ""
         self.evidence = ""
         issue, note = self._scan(gate.root)
@@ -460,7 +460,7 @@ class EditReview:
         elif issue and self.state != "failed":
             self.state, self.detail = issue, note
         elif not self.state:
-            if not self.partial and not gate.last_write and self.artifacts and not todo:
+            if not self.partial and not gate.local_write and self.artifacts and not todo:
                 self.state = "passed"
             elif self.partial or not self.latest or requested_checks.difference(self.latest):
                 self.state, self.detail = "unknown", "Review incomplete." if self.partial else "No project test result for these edits."

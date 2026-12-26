@@ -485,10 +485,12 @@ _WISDOM_WHOLE = ("Rung 2 of 6, Wisdom", "Wisdom is checked first, and it has som
 def _scrub_wisdom_text(text: str) -> str:
     """Build 69 (S1): a Wisdom lesson note (`wisdom.TAG` or any line starting "[Wisdom"), the pinned lessons block and the held-call or
     ladder note Wisdom adds never go to a model that is not on your own hardware."""
-    from . import wisdom
+    from . import history, track, wisdom, workplace
     low = text.lower()
     if any(w.lower() in low for w in _WISDOM_WHOLE):
         return WISDOM_REMOVED  # the whole message is Wisdom's note (a held call, or the stuck ladder's second rung)
+    # Build 125: what this computer is called and where the work is stay here as well, and so do the notes of an earlier run.
+    text = track.without_where(history.without_notes(workplace.without_place(text)))
     text = re.sub(r"(?:\n\n)?(?:" + re.escape(wisdom.TAG) + r"|(?i:\[Wisdom))[^\n]*" + _WISDOM_BLOCK_END, "", text)
     text = re.sub(r"(?:\n\n)?(?i:" + re.escape(wisdom.LABEL) + r")" + _WISDOM_BLOCK_END, "", text)
     # build 69 (F6): a lesson line that lost its tag line (cut, reordered or pasted) is still a lesson line

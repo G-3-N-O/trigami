@@ -376,7 +376,7 @@ class ProjectState:
         keep = sorted(i for _m, i in sorted(stamped, reverse=True)[:RECENT_FILES_LIMIT])
         return [rows[i] for i in keep]
 
-    def render(self, input_budget: int | None = None) -> str:
+    def render(self, input_budget: int | None = None, files: bool = True) -> str:
         """The block that goes after the system prompt, or "" when there is nothing to send. At most a quarter of
         the model's input window (a default window when unknown). Newest decisions win; the map is cut with a
         count of the files not shown."""
@@ -384,7 +384,7 @@ class ProjectState:
         cap = cap_tokens * CHARS_PER_TOKEN
         plan = _data(self._read(PLAN_FILE)).strip()
         decisions = [_data(ln) for ln in self._read(DECISIONS_FILE).splitlines() if ln.strip()]
-        all_rows = self._map_rows()
+        all_rows = self._map_rows() if files else []
         if not plan and not decisions and not all_rows:
             return ""
         rows = [_data(r) for r in self._recent_first(all_rows)]

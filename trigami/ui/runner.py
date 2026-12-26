@@ -15,17 +15,17 @@ from ..config import ConfigError, audit_log_path, banner_lines
 from ..agent import MAX_AUTO_RESUMES
 from ..gate import asks_the_user, plan_key, reports_budget_out, says_finished
 from ..greenrun import last_milestone
-from ..history import call_path
+from ..history import call_path, without_notes
 from ..runcard import build_card
 from . import mcp_api, remote_api
-from ..session import PROTECTED_TOOLS, effective_settings, make_agent, memory_block, open_session, tune_session
+from ..session import PROTECTED_TOOLS, _in_cloud, effective_settings, make_agent, memory_block, open_session, tune_session
 from ..runlock import RunLock
 from ..track import DEFAULT_COMPACT_AT
 from ..tuning import tuning_line
 from ..job.packet import MAX_NOTE
-from .. import outcomes
+from .. import outcomes, redact
 from ..providers import cancelctl
-from .. import growth, proctrack
+from .. import growth, proctrack, workplace
 from . import procsweep
 from .store import ApiError
 
@@ -305,6 +305,7 @@ class _Resume(NamedTuple):
     run: str
     chat: str | None
     steps: list
+    place: tuple[str, str] | None = None  # build 125: the machine and folder the run worked on (("", "") = this computer); None = not compared
 
 
 class _Built(NamedTuple):
@@ -473,6 +474,8 @@ class Runner:
                         or (app.last_run or {}).get("run") != _resume.run
                         or (_resume.chat is not None and self._chat_key() != _resume.chat)):
                     raise ApiError(409, "The automatic follow-up no longer belongs to the active task.")
+                if _resume.place is not None and workplace.chosen(app.home, app.workspace) != _resume.place:
+                    raise ApiError(409, "Works on was changed during the run, so it does not continue by itself. Send a message to go on.")
                 context = app.chats.context()
             elif pre_start is not None:
                 got = pre_start()
@@ -497,6 +500,8 @@ class Runner:
             self._register_run_scope(b.run_id)  # build 71: the run owns its scope from the moment it exists (a Cancel before the thread starts finds it)
             rec = app.chats.record
             self._run_chat_id = str(rec.get("id") or "") if rec else None  # build 89 review: the chat this run belongs to, read now, not at its end
+            place = getattr(getattr(b.session, "executor", None), "place", None)
+            self._run_place = (place.machine, place.folder) if place is not None else ("", "")  # build 125: where this run works, for its follow-up
             app.broker.set_scope(rec["id"] if rec else "")
             self._thread = threading.Thread(
                 target=self._run, name=f"trigami-run-{b.run_id}", daemon=True,
@@ -607,6 +612,8 @@ class Runner:
         line (the job reports for itself), the page is shown `display` instead of the long milestone task, the
         milestones go into PLAN.md, and the return value is the summary the loop judges."""
         app = self.app
+        if context and _in_cloud(entry):
+            context = without_notes(context)  # build 125: every run of a chat comes through here, whoever started it and whatever wrote the notes
         raw_origin = origin  # before the typed-task mapping below: the summary says who really asked
         cancel = cancel if cancel is not None else self._cancel_requested  # this run's own Event, never the next run's
         status, final, steps = "error", "The run stopped unexpectedly.", 0
@@ -637,7 +644,8 @@ class Runner:
                 "run": run_id, "task": clean(display or task), "model": entry.name, "workspace": str(ws),
                 "resume_from": resume_from,
                 "tuning_line": clean(tuning_line(tuning)), "chat": str(getattr(app, "plan_chat", "") or "")})
-            if not job:
+            here = getattr(session.executor, "place", None) is None  # build 125: False: the project is on a machine, so nothing here looks at the copy on this computer
+            if not job and here:
                 context = self._chat_stack(run_id, task, context, ws, session.audit, cancel)
                 self._still_mine(run_id)
             try:  # build 64: an earlier turn of this chat used Memory (past chats, reference pictures): its text rides along in the
@@ -711,7 +719,7 @@ class Runner:
             if cancel.is_set():
                 agent.cancel()
             self._still_mine(run_id)
-            files_before, files_t0 = self._files_start(ws)
+            files_before, files_t0 = self._files_start(ws) if here else (None, 0)
             self._progress_clear()  # build 81: the last run's step count never shows on this one
             self._live_files_start(ws, run_id, files_before, files_t0)
             stop_watching = self._free_while_asking(run_id, session.provider)
@@ -811,6 +819,8 @@ class Runner:
                     resume = None
             summary["pending_resume"] = resume is not None
             outcomes.finish(review_token, status, final, agent, bool(kind_))
+            if not job:
+                self._leave_notes(summary, agent)
             app.end_run(summary, pending_resume=resume is not None, run_id=run_id)
             try:
                 notifier = getattr(app, "notifier", None)  # build 44 (part B): in-app notice + push channels
@@ -896,6 +906,7 @@ class Runner:
     _goldfish_done = False
     _deadline = None
     _run_chat_id = None
+    _run_place = None
     _task_files: tuple = ()  # build 58 (replaced per instance in __init__)
     _run_audit = None
     MAX_AUTO_RESUMES = MAX_AUTO_RESUMES  # build 76 (item 164): a hard ceiling of 10 per task; the usual stop is "no progress twice in a row"
@@ -998,7 +1009,7 @@ class Runner:
         self.app._seg_carry = None  # build 94: a user's new turn is a new run for last_run
         self._resume_progress.pop(key, None)
         self.__dict__.setdefault("_resume_files", {}).pop(key, None)  # build 75
-        self._task_passed, self._new_passes = frozenset(), False
+        self._task_passed, self._new_passes, self._task_made = frozenset(), False, frozenset()
         self._task_completed = frozenset()
         self._carry = None
         self._desktop_carry = (False, False)
@@ -1136,6 +1147,8 @@ class Runner:
 
     _new_passes = False  # build 75: the run that just ended had a check pass for the first time in this task
     _task_passed: frozenset = frozenset()
+    _task_made: frozenset = frozenset()  # build 125: what this task changed so far on the machine its project is on
+    _place = None  # build 125: that machine (workplace.Place)
     _task_completed: frozenset[str] = frozenset()
 
     # Read-only aliases of the growth constants (growth.workspace_content_map reads its own; setting these changes nothing).
@@ -1181,6 +1194,10 @@ class Runner:
             new = set(agent.passed_commands) - set(self._task_passed)  # build 75: checks newly passing
             self._new_passes = bool(new)
             self._task_passed = frozenset(set(self._task_passed) | new)
+            self._place = getattr(agent, "place", None)
+            if self._place is not None:  # build 125: files on the project's machine are not read again to compare them
+                made = agent.changes_there() - self._task_made
+                self._new_passes, self._task_made = self._new_passes or bool(made), self._task_made | made
             files = agent.task_files()
             for f in files:
                 f = str(f).replace("\\", "/")
@@ -1194,6 +1211,9 @@ class Runner:
         files = list(self._task_files)
         shown = ", ".join(files[:RESUME_FILES_SHOWN]) + (f" and {len(files) - RESUME_FILES_SHOWN} more" if len(files) > RESUME_FILES_SHOWN else "")
         have = f" Files written or changed so far in this task: {shown}." if files else ""
+        if self._place is not None:
+            return (have + f" Look at what is already there on {self._place.machine} first. Do not rewrite files that already work; continue from "
+                    "what is there.")
         return (have + " Check the workspace first: look at what is already there. Do not rewrite files that already work; "
                 "continue from what is there. For a long file, write the first part, then send every later part with "
                 "append=true (without it the file is replaced).")
@@ -1276,7 +1296,7 @@ class Runner:
     def _launch_resume(self, app, summary: dict, plan: dict, resume: dict) -> None:
         """Build 58: start the scheduled follow-up (`app.pending_resume` is already set, so `running` stayed true)."""
         task, why, n = resume["task"], resume["why"], resume["n"]
-        source = _Resume(str(summary.get("run") or ""), self._run_chat_id, list(plan.get("steps") or ()))
+        source = _Resume(str(summary.get("run") or ""), self._run_chat_id, list(plan.get("steps") or ()), self._run_place)
         app.bus.publish("agent", {"run": summary.get("run"), "kind": "warning", "data": {
             "message": f"resuming on its own (resume {n + 1}): {why}"}})
 
@@ -1475,6 +1495,7 @@ class Runner:
             if entry is None:
                 raise ApiError(400, f"unknown model '{clean(name)[:80]}'")
             try:
+                workplace.no_job(app.home, ws)
                 ws.mkdir(parents=True, exist_ok=True)
                 settings = effective_settings(ws, app.home)
                 _remote_gui_check(app, settings)
@@ -1704,6 +1725,12 @@ class Runner:
                 return None
             return {"title": str(wait.get("title", "")), "index": wait.get("index", 0), "total": wait.get("total", 0)}
 
+    def _leave_notes(self, summary: dict, agent) -> None:
+        """Build 125: a run that ends without finishing leaves its newest summary for its chat turn, with secrets taken out. It is not part of
+        `summary`, which the page, the add-ons and the phone get."""
+        notes = "" if summary.get("status") == "done" else getattr(agent, "newest_summary", "")
+        self.app.run_notes = (summary.get("run"), redact.scrub(clean(notes)) if isinstance(notes, str) else "")
+
     def force_end(self) -> bool:
         """Cancel did not end the run in time (its thread is stuck in a call that ignores the flag). Free the app anyway:
         the run is recorded as canceled, the run lock is released, and the stuck thread's late cleanup is skipped. True
@@ -1723,9 +1750,14 @@ class Runner:
             self._runlock.release()
         except Exception:
             pass
+        toolbox = getattr(getattr(self._agent, "executor", None), "toolbox", None)
         summary = {"run": run_id, "status": "canceled", "final": self._stopped_words(self._agent, forced=True),
+                   # build 125: the turn can hold notes now, so it carries the same marks as the turn of a run that ended by itself
+                   "used_memory": bool(getattr(getattr(toolbox, "memory_used", None), "any", False)),
+                   "desktop_read": bool(getattr(toolbox, "desktop_read", False)),
                    "steps": int((self._stop_stats or {}).get("tools", 0)), "model": "", "timing": None, "pending_resume": False,
                    "stopped": True, "forced": True}
+        self._leave_notes(summary, self._agent)
         app.end_run(summary, pending_resume=False, run_id=run_id)
         app.bus.publish("run_end", summary)
         return True
@@ -1926,6 +1958,10 @@ class Runner:
             same = False
         if not same:
             raise ApiError(409, "the active project changed while the job was running; switch back to the job's project and resume it")
+        try:
+            workplace.no_job(self.app.home, self.app.workspace)  # build 125: the project was moved to a machine in the meantime
+        except ConfigError as exc:
+            raise ApiError(409, clean(exc)) from None
 
     @staticmethod
     def _job_label(loop, task: str) -> str:

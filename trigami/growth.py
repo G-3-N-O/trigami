@@ -312,14 +312,17 @@ def call_wrote_new_content(written: set, last_write: dict, tool: str, args: dict
     does (the tool refuses old_text == new_text), and a full write counts unless it sends the same content as the last write of that
     path. Going back to an older version (A, B, A) is a change; the same bytes twice is not. An append counts unless the identical
     (path, content, append) call was already made. `written` (keys of (path, hash, mode)) and `last_write` (path -> hash of the last
-    full write) are updated in place. Paths are compared lower-cased. Any other tool returns False."""
+    full write) are updated in place. Paths are compared lower-cased. Any other tool returns False. Build 125: the same two calls on another
+    machine count the same way, each machine's files apart (evidence.place)."""
+    machine = evidence.machine_of(tool, args)
+    tool = evidence.LOCAL_NAME.get(tool, tool)
     if tool == "edit_file":
-        path = str(args.get("path", "")).lower()
+        path = evidence.place(str(args.get("path", "")).lower(), machine)
         last_write.pop(path, None)  # the file holds new bytes: writing an older version back is a change
         written.add((path, hash((str(args.get("old_text", "")), str(args.get("new_text", "")))), "edit"))
         return True
     if tool == "write_file":
-        path = str(args.get("path", "")).lower()
+        path = evidence.place(str(args.get("path", "")).lower(), machine)
         digest = hash(str(args.get("content", "")))
         key = (path, digest, args.get("append") is True)
         if args.get("append") is not True:
@@ -335,11 +338,13 @@ def call_wrote_new_content(written: set, last_write: dict, tool: str, args: dict
     return False
 
 
-def passed_new_check(passed_cmds: set, command: str, text: str) -> bool:
-    """Definition 1, checks. True the first time in this run that `command` passes: its output has a test summary that passes, or (no
-    summary) it exited 0 and its name looks like a check (CHECK_COMMAND). `passed_cmds` is updated in place. Judged on the output only."""
+def passed_new_check(passed_cmds: set, command: str, text: str, machine: str = "") -> bool:
+    """Definition 1, checks. True the first time in this run that `command` passes (on this `machine`): its output has a test summary that
+    passes, or (no summary) it exited 0 and its name looks like a check (CHECK_COMMAND). `passed_cmds` is updated in place. Judged on the
+    output only."""
     summary = evidence.find_test_summary(text or "")
     passed = evidence.summary_passes(summary) if summary else (evidence.shell_exit_code(text or "") == 0 and bool(CHECK_COMMAND.search(command)))
+    command += evidence.on_machine(machine)
     if passed and command not in passed_cmds:
         passed_cmds.add(command)
         return True
@@ -351,10 +356,10 @@ def run_made_progress(written: set, last_write: dict, passed_cmds: set, tool: st
     a result starting with "error") or has no argument dict is never progress. Otherwise see `call_wrote_new_content` and `passed_new_check`."""
     if status != "ok" or (text or "").startswith("error") or not isinstance(args, dict):
         return False
-    if tool in ("edit_file", "write_file"):
+    if tool in evidence.WRITE_TOOLS:
         return call_wrote_new_content(written, last_write, tool, args)
-    if tool in ("shell", "remote_run"):
-        return passed_new_check(passed_cmds, str(args.get("command", "")).strip(), text)
+    if tool in evidence.RUN_TOOLS:
+        return passed_new_check(passed_cmds, str(args.get("command", "")).strip(), text, evidence.machine_of(tool, args))
     return False
 
 
@@ -407,6 +412,12 @@ def workspace_moved(before: dict, after: dict) -> bool:
     """Definition 3: between two `workspace_content_map` results, did a file become new or get different CONTENT? Rewriting the same bytes
     does not count (only the digest is compared, not size or time), and a file that disappeared does not count."""
     return any(k not in before or v[2] != before[k][2] for k, v in after.items())
+
+
+def _sent_hash(args: dict) -> str:
+    """What a write to another machine put in the file, as a hash: the whole content of a full write, the two texts of an edit."""
+    sent = [args["content"]] if isinstance(args.get("content"), str) else [str(args.get("old_text")), str(args.get("new_text"))]
+    return hashlib.sha256("\0".join(sent).encode("utf-8", "replace")).hexdigest()
 
 
 class EvidenceJudge(Hook):
@@ -494,21 +505,27 @@ class EvidenceJudge(Hook):
                 h = self._hash(rel)
                 if h:
                     self._hist[rel] = [h]  # the content before any write: writing it back later is a repeat
-        elif ctx.name in ("write_file", "edit_file") and not text.startswith("error"):
-            rel = self._rel(args.get("path"))
+        elif ctx.name in evidence.WRITE_TOOLS and not text.startswith("error"):
+            machine = evidence.machine_of(ctx.name, args)
+            # Build 125: a file on another machine is known by what the call sent; nothing is read back for it.
+            path = str(args.get("path") or "").strip()
+            rel = ("" if not path or _is_noise(path) else evidence.place(path, machine)) if machine else self._rel(args.get("path"))
             if rel:
                 self._by_other.add(rel)
-                self.wrote_new_content(rel, self._hash(rel))
-        elif ctx.name in ("shell", "remote_run"):
-            self._shell(" ".join(str(args.get("command") or "").split()), text, str(args.get("command") or "").strip())
+                self.wrote_new_content(rel, _sent_hash(args) if machine else self._hash(rel))
+        elif ctx.name in evidence.RUN_TOOLS:
+            self._shell(" ".join(str(args.get("command") or "").split()), text, str(args.get("command") or "").strip(), evidence.machine_of(ctx.name, args))
 
-    def _shell(self, cmd: str, text: str, raw: str = "") -> None:
+    def _shell(self, cmd: str, text: str, raw: str = "", machine: str = "") -> None:
+        """`cmd` with its machine is what every record below is kept under, so a pass on one machine never answers for another."""
         if not cmd:
             return
+        raw, on = raw or cmd, evidence.on_machine(machine)
         summary = evidence.find_test_summary(text)
         # Only a command that runs a test runner, a test script or a smoke/import check is a check: printed text alone
         # ("echo 5 passed in 0.1s") is not (review H1).
         is_check = _test_command(cmd)
+        cmd += on
         # What the command itself wrote is not work when it is a check (its reports, caches and databases: review H2), or when
         # the same command runs again with no other project file changed since its last run. Other commands (a generator, a
         # formatter, a script) count.
@@ -519,12 +536,12 @@ class EvidenceJudge(Hook):
         wide_check = bool(is_check or summary or score is not None)
         self._quiet = wide_check
         try:
-            self._pick_up_shell_changes(credit=not (is_check or rerun), tests=only_tests(raw or cmd))
+            self._pick_up_shell_changes(credit=not (is_check or rerun), tests=only_tests(raw))
         finally:
             self._quiet = False
         self._cmd_files[cmd] = self._files
         if wide_check:
-            self._note_check(cmd, raw or cmd, text, summary, score)
+            self._note_check(cmd, raw, text, summary, score, on)
         if evidence.shell_exit_code(text) is None and not summary:
             return  # a background start or a result that says nothing about how it ended
         failed = evidence.shell_failed(text) or bool(summary and not evidence.summary_passes(summary))
@@ -567,19 +584,20 @@ class EvidenceJudge(Hook):
             pass
 
     # ---- build 94: the stale check ------------------------------------------------------------------------------
-    def _note_check(self, cmd: str, raw: str, text: str, summary: str, score: float | None) -> None:
-        """One record per distinct check command: how often it ran, the change counter at its last run, and how that run ended."""
+    def _note_check(self, cmd: str, raw: str, text: str, summary: str, score: float | None, on: str = "") -> None:
+        """One record per distinct check command: how often it ran, the change counter at its last run, and how that run ended. `on` names the
+        machine it ran on (" on box"), for the words of a hold."""
         failed = bool(evidence.shell_failed(text) or (summary and not evidence.summary_passes(summary)) or (score is not None and score < 100))
-        lines = [ln.strip() for ln in str(text).splitlines() if ln.strip() and not ln.startswith("exit code")]
+        lines = [ln.strip() for ln in evidence.plain(text).splitlines() if ln.strip() and not ln.startswith("exit code")]
         detail = summary or (lines[-1] if lines else "")
         self._seq += 1
         rec = self._seen.setdefault(cmd, {"n": 0})
         passed, total = evidence.stated_test_count(text)  # build 97: only what this run's own output states
-        rec.update(n=rec["n"] + 1, chg=self._chg, seq=self._seq, raw=raw, failed=failed, detail=detail[:160], passed=passed, total=total)
+        rec.update(n=rec["n"] + 1, chg=self._chg, seq=self._seq, raw=raw, on=on, failed=failed, detail=detail[:160], passed=passed, total=total)
         from .gate import is_test_command
         rec["test"] = is_test_command(raw)
         if rec["test"]:
-            self._suite_at.update(dict.fromkeys(suites(raw), self._chg))
+            self._suite_at.update(dict.fromkeys((kind + on for kind in suites(raw)), self._chg))
         if failed and rec["test"] and self._chg:
             self.failed_states.add(self._chg)
 
@@ -669,6 +687,11 @@ class EvidenceJudge(Hook):
         rec = max(self._seen.values(), key=lambda r: r["seq"])
         files = sorted(rel for rel, n in self._chg_at.items() if n > rec["chg"])
         return (str(rec["raw"]), files) if files else None
+
+    @property
+    def newest_check_on(self) -> str:
+        """Where the newest check ran: " on box", or "" for this computer."""
+        return max(self._seen.values(), key=lambda r: r["seq"])["on"] if self._seen else ""
 
     def check_after(self, cmd: str, seq: int) -> dict | None:
         """The record of `cmd` (normalized) when it ran after check-run number `seq`, else None."""

@@ -779,6 +779,7 @@ def _project_row(app, proj: dict, counts: dict | None = None, *, full: bool = Fa
         own = _projects.norm_path(path)
         row["instructions"] = proj["instructions"]
         row["max_instructions"] = MAX_INSTRUCTIONS
+        row.update(machine=proj.get("machine", ""), machine_folder=proj.get("machine_folder", ""), machines=_machine_rows(app, proj.get("machine", "")))
         row["extra_roots"] = [{"path": r["path"], "mode": r["mode"]} for r in
                               (effective_roots(s, Path(path)) if s is not None else [])
                               if r["path"] != "*" and _projects.norm_path(r["path"]) != own]
@@ -911,6 +912,8 @@ def put_project_one(app, req, pid):
                                 "sites you are signed in to, and a malicious page could try to trick it)")
         fields["browser_profile"] = choice
         fields["browser_profile_set"] = True   # build 52: the person chose it, so the automatic "my browser" default leaves it alone
+    if "machine" in b or "machine_folder" in b:
+        fields.update(_check_machine(app, b, before))
     new_path = _check_dir(app, b["path"]) if "path" in b else None
     if new_path is not None:
         # change_folder is the step that can still fail (409 during a run, a folder used by another
@@ -922,6 +925,25 @@ def put_project_one(app, req, pid):
         app.projects.update(pid, **fields)
     _changed(app, "project")
     return 200, {"ok": True, "project": _full_row(app, pid)}
+
+
+def _check_machine(app, b: dict, before: dict) -> dict:
+    """Build 125: the two fields that put a project on a network machine. The machine must already be on and may read the folder: saving them
+    switches nothing on and allows nothing. The machine itself is not asked. A run that is going keeps what it started with."""
+    machine = _projects.clean_text_field(b.get("machine", before.get("machine", "")), 64, "The machine")
+    folder = _projects.clean_text_field(b.get("machine_folder", before.get("machine_folder", "")), _projects.MAX_MACHINE_FOLDER, "The folder on the machine")
+    if machine:
+        from .. import workplace
+        why = workplace.problem(app.home, _remote.manager(app).snapshot().hosts, machine, folder)
+        if why:
+            raise ApiError(400, f"Not saved: {why}.")
+    return {"machine": machine, "machine_folder": folder if machine else ""}
+
+
+def _machine_rows(app, chosen: str) -> list[dict]:
+    """The machines a project can be on: the ones that are switched on, and the project's own one also while it is off. Names only."""
+    on = set(_remote.manager(app).snapshot().hosts)
+    return [{"name": n, "on": n in on} for n in sorted(on | ({chosen} if chosen else set()))]
 
 
 def delete_project_one(app, req, pid):

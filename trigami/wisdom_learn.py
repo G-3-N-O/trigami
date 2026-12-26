@@ -19,6 +19,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import wisdom as W
+from .evidence import plain
 
 # The real tool names (trigami/tools.py, memory.py, projmem.py, track.py, wisdom.py) that stay on this computer and bring in no
 # outside text. There is no list_dir or search_files tool in this build: listing and searching are shell calls, judged below.
@@ -1093,7 +1094,7 @@ _STRONG_ERROR = re.compile(r"^\s*(?:ERROR\b|error(?:\[\w+\])?:|fatal\b|(?:\w+\.)
 def error_signature(text: object) -> str:
     """The error signature for a lesson: the first real error line of what the program printed (a Python exception, `ERROR: ...`,
     `error: ...`), else the first line that looks like an error; never a note Trigami added. "" when there is none."""
-    clean = harness_free(text)
+    clean = plain(harness_free(text))
     for line in clean.splitlines():
         if _STRONG_ERROR.search(line) and not line.lower().startswith("exit code"):
             sig = W.signature_of(line)

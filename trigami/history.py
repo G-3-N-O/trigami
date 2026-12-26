@@ -4,7 +4,9 @@ A saved session is a short record of what was asked and answered, NOT the raw mo
 messages: for each run the task, the final answer, the status and the names of the tools
 used. That keeps secrets out (tool output and file contents are never stored) and makes
 resuming work in any tool mode. A resumed run gets the earlier turns as background in its
-first message, under the untrusted-summary label (Agent.run(context=...)).
+first message, under the untrusted-summary label (Agent.run(context=...)). Build 125: a run
+that ended without finishing also leaves its newest summary (`notes`, secrets taken out), so
+what it learned is not lost.
 
 Files live in `<config home>/sessions/<id>.json`. The config home is in the hard-deny set,
 so the model's tools can neither read nor plant a session. Reads validate every field;
@@ -28,6 +30,7 @@ MAX_SESSIONS = 200
 MAX_TURNS = 200
 MAX_TEXT = 4000
 MAX_CONTEXT_CHARS = 12000
+MAX_NOTES = 2000
 _ID = re.compile(r"[0-9a-f]{12}")
 
 
@@ -37,6 +40,29 @@ def sessions_path(home: Path | str) -> Path:
 
 def _text(value: object, limit: int = MAX_TEXT) -> str:
     return value[:limit] if isinstance(value, str) else ""
+
+
+OMITTED = "[earlier turns omitted]"
+NOTES_HEAD = "NOTES FROM THAT RUN, which ended before it was finished:"
+NOTES_END = "(end of the notes)"
+_NOTES = re.compile(rf"\n?{re.escape(NOTES_HEAD)}.*?(?:{re.escape(NOTES_END)}|\Z)", re.S)
+
+
+def without_notes(text: str) -> str:
+    """The text of `context_for` without the saved notes. They say where the work is and what was seen there, so a model that is not on the
+    user's own hardware never gets them, also when the run that wrote them had a model on this computer."""
+    text = _NOTES.sub("", text)
+    before, omitted, rest = text.partition(f"{OMITTED}\n")
+    # A long text is cut at its front, so the notes can have lost their first lines: then they start where the text does.
+    return before + omitted + rest[rest.index(NOTES_END) + len(NOTES_END):] if NOTES_END in rest else text
+
+
+def clean_notes(value: object) -> str:
+    """The notes of a run that ended early, at most MAX_NOTES characters, cut at the end of a line when there is one."""
+    text = value.strip() if isinstance(value, str) else ""
+    if len(text) <= MAX_NOTES:
+        return text
+    return text[:MAX_NOTES + 1].rpartition("\n")[0].rstrip() or text[:MAX_NOTES]
 
 
 _TIMING_KEYS = ("wall_secs", "model_secs", "prefill_secs", "decode_secs", "model_other_secs", "first_wait_secs", "tail_secs",
@@ -144,6 +170,7 @@ def _clean_turn(raw: object) -> dict | None:
         # build 64: the run that made this turn, so thumbs and Save correction work on older answers (old records have none)
         **({"memory": True} if raw.get("memory") is True else {}),  # build 64: this turn used Memory; the next run counts it as carried
         **({"desktop": True} if raw.get("desktop") is True else {}),  # build 69: this turn read the screen; the next run counts it as read (old readers ignore it)
+        **({"notes": clean_notes(raw.get("notes"))} if clean_notes(raw.get("notes")) else {}),  # build 125: see the top of this file
         **({"run_id": raw["run_id"]} if isinstance(raw.get("run_id"), str) and _ID.fullmatch(raw["run_id"]) else {}),
     }
 
@@ -195,12 +222,12 @@ def new_record(model: str, workspace: str) -> dict:
 
 def add_turn(record: dict, task: str, final: str, status: str, steps: int, tools: list[str], timing: dict | None = None,
              card: dict | None = None, model: str = "", run_id: str = "", memory: bool = False, desktop: bool = False,
-             call_paths: list[str] | None = None, files: dict | None = None) -> None:
+             call_paths: list[str] | None = None, files: dict | None = None, notes: str = "") -> None:
     """Append one finished run (with where its time went, build 42). The first task names the session."""
     record["turns"].append(_clean_turn({"task": task, "final": final, "status": status, "steps": steps,
                                         "tools": list(dict.fromkeys(tools)), "calls": list(tools), "timing": timing, "card": card, "model": model,
                                         "run_id": run_id, "memory": memory, "desktop": desktop,
-                                        "call_paths": call_paths, "files": files}))
+                                        "call_paths": call_paths, "files": files, "notes": notes}))
     record["turns"] = record["turns"][-MAX_TURNS:]
     record["updated"] = time.time()
     if not record["title"]:
@@ -218,16 +245,20 @@ def branch(record: dict, upto: int) -> dict:
 
 
 def context_for(record: dict) -> str:
-    """Earlier turns as plain text for Agent.run(context=...), newest turns kept when long."""
+    """Earlier turns as plain text for Agent.run(context=...), newest turns kept when long. Of the saved notes only the newest: a later
+    run's summary was written with the earlier notes in front of it."""
     parts = []
+    noted = next((t for t in reversed(record["turns"]) if t.get("notes")), None)
     for t in record["turns"]:
         line = f"USER: {t['task']}\nASSISTANT ({t['status'] or 'done'}): {t['final']}"
         if t["tools"]:
             line += f"\n(tools used: {', '.join(t['tools'])})"
+        if t is noted:
+            line += f"\n{NOTES_HEAD}\n{t['notes'].replace(NOTES_END, '').replace(NOTES_HEAD, '')}\n{NOTES_END}"
         parts.append(line)
     text = "\n\n".join(parts)
     if len(text) > MAX_CONTEXT_CHARS:
-        text = "[earlier turns omitted]\n" + text[-MAX_CONTEXT_CHARS:]
+        text = f"{OMITTED}\n" + text[-MAX_CONTEXT_CHARS:]
     return text
 
 

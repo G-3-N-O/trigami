@@ -174,12 +174,15 @@ class FakeTransport:
         return Out(0, self.reply, "")
 
     def sftp(self, host, lines, timeout=60.0, watch=None):
-        if lines[0].startswith("ls -ln"):
-            name = lines[0].rsplit("/", 1)[-1].rstrip('"')
-            return Out(0, f"sftp> {lines[0]}\n-rw-r--r--    1 0        0          {len(self.file_bytes)} Jan  1 00:00 {name}\n", "")
-        m = re.match(r'get "[^"]*" "([^"]*)"', lines[0])
-        Path(m.group(1)).write_bytes(self.file_bytes)
-        return Out(0, "", "")
+        said = ""
+        for line in lines:
+            said += f"sftp> {line}\n"
+            if line.startswith("ls -ln"):
+                name = line.rsplit("/", 1)[-1].rstrip('"')
+                said += f"-rw-r--r--    1 0        0          {len(self.file_bytes)} Jan  1 00:00 {name}\n"
+            else:
+                Path(re.match(r'get "[^"]*" "([^"]*)"', line).group(1)).write_bytes(self.file_bytes)
+        return Out(0, said, "")
 
     def kill_all(self):
         return 0

@@ -468,10 +468,11 @@ def replay_note(command: str, output: str, root: object, state: DigestState | No
 
 # ---- the Tracker's three calls --------------------------------------------------------------------------------------------------------
 
-def tracker_note(tr, key: str, cmd: str, text: str) -> str:
-    """Called by Tracker._note_failure for a failing check. Never raises."""
+def tracker_note(tr, key: str, cmd: str, text: str, here: bool = True) -> str:
+    """Called by Tracker._note_failure for a failing check. `here`: it ran on this computer. The files a check on another machine names are
+    not the ones in the project folder here, so none is read for it. Never raises."""
     try:
-        fc = getattr(tr, "file_context", None)
+        fc = getattr(tr, "file_context", None) if here else None
         root, _paths, guard = fc() if fc is not None else (None, [], None)
         state = getattr(tr, "_digest", None)
         if state is None:
@@ -493,10 +494,11 @@ def on_tool_result(tr, ctx, res):
     state = getattr(tr, "_digest", None)
     if state is not None and state.key and ctx.name in ("shell", "remote_run") and ctx.status == "ok":
         try:
-            from .evidence import shell_exit_code, shell_failed
+            from .evidence import machine_of, shell_exit_code, shell_failed
             args = ctx.args if isinstance(ctx.args, dict) else {}
             cmd = " ".join(str(args.get("command") or "").split())
-            if state.key in (tr._streak_key(cmd), tr._score_key(cmd)) and shell_exit_code(str(ctx.text)) == 0 and not shell_failed(str(ctx.text)):
+            where = machine_of(ctx.name, args)
+            if state.key in (tr._streak_key(cmd, where), tr._score_key(cmd, where)) and shell_exit_code(str(ctx.text)) == 0 and not shell_failed(str(ctx.text)):
                 state.reset()  # the check passed (a scored check at or above its target is a pass too: it fails through _note_failure)
         except Exception:
             pass

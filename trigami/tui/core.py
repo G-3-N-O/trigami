@@ -23,6 +23,7 @@ from ..cli import clean
 from ..history import HistoryStore, add_turn, branch, call_path, new_record
 from ..ui.api import Raw, Request, dispatch
 from ..ui.broker import ConflictError
+from ..ui.chats import notes_of
 from ..ui.state import GuiApp, check_phrase
 from ..ui.store import ApiError
 
@@ -301,7 +302,7 @@ class Backend:
                 return
             add_turn(rec, self._task, str(summary.get("final", "")), str(summary.get("status", "")),
                      int(summary.get("steps") or 0), self._tools, None, summary.get("card"), "", str(summary.get("run") or ""),
-                     summary.get("used_memory") is True, summary.get("desktop_read") is True, self._paths)
+                     summary.get("used_memory") is True, summary.get("desktop_read") is True, self._paths, notes=notes_of(self.app, summary))
             rec["model"] = self.app.model or rec["model"]
             self._task = ""
             try:  # build 64: the Memory chat index (task and answer, redacted); Private mode indexes nothing. Before the save.

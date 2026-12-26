@@ -333,7 +333,7 @@ class Unit(unittest.TestCase):
     def test_file_context_filters_before_the_cut(self):
         root, guard = self.make_project()
         agent = types.SimpleNamespace(gate=types.SimpleNamespace(root=root), executor=types.SimpleNamespace(toolbox=types.SimpleNamespace(root=root, guard=guard)),
-                                      _tracker=types.SimpleNamespace(edited_paths=[".scratch/other.py"] * 0), _written=set())
+                                      _tracker=types.SimpleNamespace(edited_paths=[".scratch/other.py"] * 0), _written=set(), local_root=lambda: root)
         hs = HelpSteps.__new__(HelpSteps)
         hs.agent = agent
         hs.recent_paths = ["minisql/btree.py"] + [f".scratch/p{i}.py" for i in range(30)]

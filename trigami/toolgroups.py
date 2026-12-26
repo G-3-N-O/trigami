@@ -7,7 +7,8 @@ the whole run, so the tool list stays byte-identical from step to step and the p
 as the packaging help, agent.py `_PACKAGING_TASK`).
 
 When unsure, the group is in: the patterns are generous on purpose, a job (milestones, the worker) always gets every group,
-and a call to a tool that was left out still runs (the executor and the policy are unchanged; only the list sent is smaller).
+and a call to a tool that was left out still runs (the executor and the policy are unchanged; only the list sent is smaller). The one
+exception is a project on another machine (build 125): there the executor refuses the tools of this computer.
 Nothing here touches the network or the disk.
 """
 

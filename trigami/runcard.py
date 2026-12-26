@@ -165,7 +165,7 @@ def build_card(status: str, steps: int, seconds: float, model_card: dict | None 
     if facts.get("verification_gap"):
         not_verified.insert(0, _clean_line(facts["verification_gap"], 160))
     if facts.get("tests") == "passed":
-        verified.append("Tests passed (the project's own tests, after the last change)")
+        verified.append("Tests passed (the project's own tests" + (")" if facts.get("tests_unsure") else ", after the last change)"))
     elif facts.get("tests") == "failed":
         line = _clean_line(facts.get("tests_line"), 140).rstrip(".")
         not_verified.insert(0, ("Not finished: " + line) if line else "The project's tests do not pass")
@@ -247,6 +247,8 @@ def build_card(status: str, steps: int, seconds: float, model_card: dict | None 
     tests_known = facts.get("tests") in ("passed", "failed") or bool(facts.get("tests_seen"))
     if (wrote or scratch_left or scratch_hidden or scratch_old) and not tests_known and not any(isinstance(i, dict) and i.get("state") == "done" for i in (live if isinstance(live, list) else [])):
         not_verified.append("The changes were not checked by running tests")
+    if facts.get("checks_not_run"):  # build 125: a project on another machine
+        not_verified.append(_clean_line(facts["checks_not_run"], 220))
     # Build 97: the finish check's requirements with no evidence are the same list the final text prints ("Not verified:"), so the card
     # and the text agree. When the combined list is cut, the last line says how many more there are.
     not_verified += [_clean_line(s, 140) for s in _strs(facts.get("finish_check_missing"))]

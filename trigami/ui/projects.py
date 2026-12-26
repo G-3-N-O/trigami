@@ -25,10 +25,13 @@ from ..config import ConfigError, Settings, project_policy_path, save_settings
 from .store import ApiError, atomic_write_text, protected_problem, read_json_file
 
 PROJECTS_FILE = "projects.json"
+DAMAGED = ("The project list projects.json is damaged, so Trigami does not know which computer each project works on. Repair the file or remove it, "
+           "then start Trigami again")
 MAX_NAME = 80
 MAX_DESCRIPTION = 500
 MAX_INSTRUCTIONS = 4000
 MAX_PROJECTS = 100
+MAX_MACHINE_FOLDER = 1024  # remote/rules.MAX_PATH
 _ID = re.compile(r"[0-9a-f]{12}")
 # Which browser profile the browse tool uses for the project (build 36): Trigami's own fresh one, or the user's own.
 BROWSER_PROFILES = ("own", "edge", "chrome")
@@ -132,6 +135,8 @@ def _clean_project(raw: object) -> dict | None:
             "updated": num("updated"), "browser_profile": profile if valid_browser_profile(profile) else "own",
             "browser_profile_set": raw.get("browser_profile_set") is True,
             "model": text("model", 64),  # build 46: the project's pinned model ("" = none)
+            # build 125: the network machine this project is on ("" = this computer) and its folder there, as it was typed
+            "machine": text("machine", 64), "machine_folder": text("machine_folder", MAX_MACHINE_FOLDER) if text("machine", 64) else "",
             # build 69: "Start this as its own project?" was shown for this project (once, ever). An older version drops the key on its
             # next save, which only means the offer can show once more after a rollback.
             "new_app_offered": raw.get("new_app_offered") is True}
@@ -169,7 +174,22 @@ class ProjectStore:
         active = data.get("active") if isinstance(data.get("active"), str) else ""
         return {"active": active if active in seen else "", "projects": projects[:MAX_PROJECTS]}
 
+    def damaged(self) -> bool:
+        """Build 125: the list is there and cannot be used, on a computer where network machines were set up: which project works on a machine is
+        then not known, so no run may start and nothing may write over the file. Without machines an unusable list is replaced, as before."""
+        from ..remote.store import hosts_path
+        if not hosts_path(self.path.parent).exists() or not self.exists():
+            return False
+        data = read_json_file(self.path)
+        saved = data.get("projects") if isinstance(data, dict) else None
+        return not isinstance(saved, list) or (bool(saved) and not any(_clean_project(p) for p in saved))
+
+    def damaged_text(self) -> str:
+        return f"{DAMAGED}: {self.path}"
+
     def _save(self, data: dict) -> None:
+        if self.damaged():
+            raise ApiError(409, self.damaged_text())
         atomic_write_text(self.path, json.dumps({"version": 1, **data}, indent=2) + "\n")
 
     # -- reads -----------------------------------------------------------------------------------
@@ -186,6 +206,12 @@ class ProjectStore:
     def find_path(self, raw: object) -> dict | None:
         want = norm_path(raw)
         return next((p for p in self.all() if norm_path(p["path"]) == want), None)
+
+    def nearest(self, raw: object) -> dict | None:
+        """The project of this folder, else of the nearest folder above it that is one."""
+        saved = {norm_path(p["path"]): p for p in reversed(self.all())}
+        here = Path(norm_path(raw))
+        return next((saved[str(f)] for f in (here, *here.parents) if str(f) in saved), None)
 
     def active_id(self) -> str:
         with self._lock:

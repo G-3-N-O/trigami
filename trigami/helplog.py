@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from . import run_tuning as T
+from .evidence import shell_exit_code
 
 _lock = threading.Lock()
 _SCHEMA = """CREATE TABLE IF NOT EXISTS help (
@@ -108,7 +109,7 @@ def resolve(home, run: str, results_seen: int, ok: bool) -> None:
 def tool_ok(status: str, text: object) -> bool:
     """Did a tool step work: status ok, no error line, no non-zero exit code."""
     t = str(text or "")
-    return status == "ok" and not t.startswith("error") and not re.match(r"exit code (?!0\b)-?\d+", t)
+    return status == "ok" and not t.startswith("error") and not shell_exit_code(t)
 
 
 def rows(home, run: str) -> list[dict]:
