@@ -1,10 +1,10 @@
 {
-  "build": "124",
-  "date": "2026-12-25",
+  "build": "125",
+  "date": "2026-12-26",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.2.3\n\n- A long job no longer stops with \"the conversation no longer fits the model's memory\" when the model opens several long files or logs in a row. Trigami now leaves out the middle of the longest results, the ones the model has already seen first, tells the model what is missing, and goes on.\n",
-  "sha256": "6333f1b5269312c6290321fbee32e5c4082bd314453a23e78a45bb803889b794",
-  "size": 84021136,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.2.3.exe",
-  "version": "2.2.3"
+  "notes": "New in Trigami 2.3.0\n\n- A project can now be on another computer on your network. Choose the machine under \"Works on\" and give the folder there. Tasks then work on that machine only.\n- Work on another computer counts like work here: failed commands, changed files and passed tests there are seen and shown with the machine's name.\n- The model can change part of a file on another computer without sending the whole file again.\n- A model that can see pictures can look at one on another computer. Not in Private mode, and never with a model in the cloud.\n- What the model learned early in a long job is kept when the conversation is shortened.\n- If you go back to an older version, it forgets \"Works on\", and the project then works on the copy on this computer.\n",
+  "sha256": "3dfd451d69f69401c3801492473500f961cf48805f60a2e6d64cf4e1cc85832f",
+  "size": 84176360,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.3.0.exe",
+  "version": "2.3.0"
 }
