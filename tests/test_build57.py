@@ -31,8 +31,8 @@ def tc(step, name, args, text="out", status="ok"):
 
 class VersionTests(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, "2.2.2")
-        self.assertEqual(brand.BUILD, "123")
+        self.assertEqual(__version__, "2.2.3")
+        self.assertEqual(brand.BUILD, "124")
 
 
 # ---- 1. the stall rule -----------------------------------------------------------------------------------------------

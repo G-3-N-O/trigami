@@ -2,6 +2,11 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.2.3 build 124 (2026-12-25)
+
+### Fixes
+- A long job no longer stops with "the conversation no longer fits the model's memory" when the model opens several long files or logs in a row. Trigami now leaves out the middle of the longest results, the ones the model has already seen first, tells the model what is missing, and goes on.
+
 ## 2.2.2 build 123 (2026-12-24)
 
 ### Fixes

@@ -2235,7 +2235,7 @@
         }
         if (window.TrigamiActivity && window.TrigamiActivity.isBudgetWarning(m)) break;   /* the meter already says it */
         if (kind === "warning" && /^Nothing to compact yet/i.test(m) && CTXUI) CTXUI.setPending(false);
-        if (kind === "warning" && /^(Switching models|Machines: Note:)/i.test(m)) {   /* build 46: an ordinary note, not a warning; build 75: the machines notice is one too */
+        if (kind === "warning" && /^(Switching models|Machines: Note:|Shortened long results)/i.test(m)) {   /* build 46: an ordinary note, not a warning; build 75: the machines notice is one too */
           addMsg("system", clip(m, 300)); note(clip(m, 300), false, true);
           break;
         }

@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from trigami import cli, textmode
+from trigami import cli, speed, textmode
 from trigami.agent import Agent
 from trigami.calibrate import PROMPTS, needle_probe, run_calibration
 from trigami.executor import Executor
@@ -369,13 +369,15 @@ class PreSendBudgetTests(StubBase):
         self.assertIn("compaction", events)
         self.assertEqual(len(self.stub.requests), 4)
 
-    def test_stops_with_context_overflow_when_compaction_cannot_help(self):
+    def test_long_reads_in_the_kept_turns_are_shortened_when_compaction_cannot_help(self):  # build 124: this used to stop the run
         agent = self._entry_agent(input_budget=3800, keep_turns=3)  # build 99: +100 for the measure-don't-tune sentence (bare Agent, no window, so it is carried); build 85: +100 for read_file start_line/end_line; build 81: +100 for the edit_file tool line (bare Agent, no session, so no small-window drop; see the test above); build 76: +50 for item 165 and item 172 (the absolute scratch path; temp workspaces are long); build 60: +200 for the habits and bot-check lines; the prompt grew with write_file append, view_page, browse and the GUI-proof line (build 51: +200 for the test-running lines)
-        self.stub.queue(OPENAI_PATH, self.read("b.txt"), self.read("c.txt"), oa_text("never reached"))
+        self.stub.queue(OPENAI_PATH, self.read("b.txt"), self.read("c.txt"), oa_text("both read"))
         res = agent.run("read b then c")
-        self.assertEqual(res.status, "context_overflow")
-        self.assertIn("input budget of 3800", res.final)
-        self.assertEqual(len(self.stub.requests), 2)  # nothing was sent that would be cut
+        self.assertEqual(res.status, "done", res.final)
+        self.assertEqual(len(self.stub.requests), 3)
+        sent = self.stub.requests[-1]["body"]["messages"]
+        self.assertIn(speed.RESULT_CUT, json.dumps(sent))
+        self.assertLessEqual(agent._estimate(sent, None), 3800)  # nothing was sent that the server would cut
 
     def test_task_alone_too_big_stops_before_any_request(self):
         agent = self._entry_agent(input_budget=500)

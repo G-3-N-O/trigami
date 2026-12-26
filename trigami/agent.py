@@ -1076,7 +1076,8 @@ class Agent:
             payload = self._payload(messages, anchor, tools)
             if self.input_budget:
                 # Never let the server silently truncate. Build 93 order: the floored trim already tried in `_payload` above (it is made
-                # when it frees enough and makes an over-budget request fit), then compaction, then a plain forced trim, then a clear stop.
+                # when it frees enough and makes an over-budget request fit), then compaction, then a plain forced trim, then (build 124)
+                # the middle of long results is left out, then a clear stop.
                 if self._estimate(payload, tools) > self.input_budget:
                     if self._compact(messages, goal, hooks):
                         prompt_tokens = None
@@ -1084,6 +1085,9 @@ class Agent:
                         payload = self._payload(messages, anchor, tools)
                     if self._estimate(payload, tools) > self.input_budget:
                         payload = self._payload(messages, "", tools, force_elide=True)
+                    if self._estimate(payload, tools) > self.input_budget and self._shorten_results(messages, tracker, payload, tools):
+                        prompt_tokens = None
+                        payload = self._payload(messages, "", tools)
                     if self._estimate(payload, tools) > self.input_budget:
                         msg = (f"the request (about {self._estimate(payload, tools)} tokens) does not fit the "
                                f"model's input budget of {self.input_budget} tokens, even after compacting. "
@@ -3430,6 +3434,27 @@ class Agent:
         self._elide_cut = 0
         hooks.on_compaction(CompactionCtx(before, len(new), method, tokens_before, estimate_tokens(messages), manual))
         if self.track_cfg.context_window:  # the meter drops now, not a step later
+            self._emit("context_pct", context_event(estimate_tokens(messages), self.track_cfg))
+        return True
+
+    def _shorten_results(self, messages: list[dict], tracker: Tracker, payload: list[dict], tools) -> bool:
+        """Build 124: the request is over the budget with only the last turns left whole. Leave out the middle of their long results:
+        first of those the model has already seen, and of the newest ones only when that is not enough. Down to TRIM_AT of the
+        budget, so the next step has room. Changes the history. True when something was cut."""
+        self._continuity.clear()  # as in a compaction: optional text goes before real results
+        before = est = self._estimate(payload, tools)
+        for unread in (False, True):
+            if est <= self.input_budget:
+                break
+            need = int((est - TRIM_AT * self.input_budget) * CHARS_PER_TOKEN / (1.1 * max(1.0, self._ratio)))
+            if speed.shorten_results(messages, need, unread=unread):
+                est = self._estimate(self._payload(messages, "", tools), tools)
+        if est == before:
+            return False
+        tracker.results_shortened()
+        self._emit("warning", {"message": f"Shortened long results to make room (about {before:,} tokens before, {est:,} after)."})
+        self._audit_event("shortened", messages=len(messages), est_before=before, est_after=est, budget=self.input_budget)
+        if self.track_cfg.context_window:
             self._emit("context_pct", context_event(estimate_tokens(messages), self.track_cfg))
         return True
 

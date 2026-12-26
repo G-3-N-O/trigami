@@ -2108,6 +2108,10 @@ class Tracker(Hook):
             data.update(tokens_before=ctx.tokens_before, tokens_after=ctx.tokens_after, manual=ctx.manual)
         self._emit("compaction", data)
 
+    def results_shortened(self) -> None:
+        """Build 124: the middle of long results was left out, so no file's lines count as still above."""
+        self._readnudge.forget_context()
+
     def on_budget_exhausted(self, ctx: ModelCallCtx) -> str:
         return self._stop_text(f"step limit reached (budget of {self.max_steps} model calls)")
 

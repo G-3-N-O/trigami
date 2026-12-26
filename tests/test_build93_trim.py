@@ -265,7 +265,8 @@ class RescueOrderTests(Stuck):
         self.assertEqual(self.kinds(), ["elision"])  # no compaction came after the forced trim
 
     def test_the_stop_is_still_there_when_nothing_helps(self):
-        res = self.run_loop(jump=10, keep=60, compact=lambda *a: False)
+        with mock.patch.object(Agent, "_shorten_results", lambda *a: False):  # build 124: the big read alone would now be shortened to fit
+            res = self.run_loop(jump=10, keep=60, compact=lambda *a: False)
         self.assertEqual(res.status, "context_overflow")
         self.assertEqual(self.elisions(), [])
 

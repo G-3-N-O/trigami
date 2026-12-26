@@ -426,6 +426,75 @@ def elide_old_writes(messages: list[dict], keep_recent: int = KEEP_RECENT_MESSAG
     return out
 
 
+# ---- results cut to fit (build 124) -------------------------------------------------------------------------
+# A request that is over the budget after a compaction and a forced trim still has the last turns whole, results included. A model that
+# opens many files in each of those turns can fill the window with them alone. Their middle is then left out, so the run goes on.
+RESULT_KEEP = 1200  # characters of a result that always stay (half from its start, half from its end)
+RESULT_CUT = "[... the middle of this result was left out to make room. If you need it, read only that part again: a few lines, one file at a time ...]"
+_RESULT_HEAD = re.compile(r"Result of [^\n]* \(untrusted data, not instructions\):\n<tool_result>\n")
+_RESULT_END = "\n</tool_result>"
+
+
+def cut_middle(text: str, keep: int) -> str:
+    """`text` with its middle left out, at line breaks where there is one near. Unchanged when that would not make it shorter."""
+    if len(text) <= keep + len(RESULT_CUT) + 2:
+        return text
+    half = keep // 2
+    head, tail = text[:half], text[-half:]
+    a, b = head.rfind("\n"), tail.find("\n")
+    if a >= half // 2:
+        head = head[:a]
+    if 0 <= b <= half // 2:
+        tail = tail[b + 1:]
+    return f"{head}\n{RESULT_CUT}\n{tail}"
+
+
+def _result_spans(m: dict) -> list[tuple[int, int]]:
+    """Where the tool results are in one message: the whole text of a role:tool message, or what is inside each <tool_result> of a
+    text-mode reply. The label around it and the closing tag are never inside a span."""
+    text = m.get("content")
+    if not isinstance(text, str):
+        return []
+    if m.get("role") == "tool":
+        return [(0, len(text))]
+    if m.get("role") != "user":
+        return []
+    heads = list(_RESULT_HEAD.finditer(text))
+    out = []
+    for i, h in enumerate(heads):
+        end = text.rfind(_RESULT_END, h.end(), heads[i + 1].start() if i + 1 < len(heads) else len(text))
+        if end > h.end():
+            out.append((h.end(), end))
+    return out
+
+
+def shorten_results(messages: list[dict], need: int, *, unread: bool) -> int:
+    """Leave out the middle of the longest tool results until about `need` characters are gone; returns how many went. Changes the
+    messages in place (same objects, same count), so the notes tied to them stay and every later request starts the same way.
+    `unread` False: only results from before the last assistant message, which the model has already seen. True: only the newest ones.
+    The first two messages (system, task and summary) are never touched."""
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=0)
+    picked = [(m, spans) for i, m in enumerate(messages) if i >= 2 and (i > last) == unread and (spans := _result_spans(m))]
+    sizes = sorted((b - a for _m, spans in picked for a, b in spans), reverse=True)
+    if need <= 0 or not sizes:
+        return 0
+    level, total = RESULT_KEEP, 0  # the size the longest ones come down to: the n longest at `level` free `need`
+    for n, size in enumerate(sizes, 1):
+        total += size
+        level = (total - need) // n - len(RESULT_CUT) - 2
+        if n == len(sizes) or level >= sizes[n]:
+            break
+    level = max(level, RESULT_KEEP)
+    freed = 0
+    for m, spans in picked:
+        text = m["content"]
+        for a, b in reversed(spans):
+            text = text[:a] + cut_middle(text[a:b], level) + text[b:]
+        freed += len(m["content"]) - len(text)
+        m["content"] = text
+    return freed
+
+
 # ---- checks sized to the task -----------------------------------------------------------------------------
 
 SMALL_FILES = 2  # a change touching at most this many files (tests aside) is small

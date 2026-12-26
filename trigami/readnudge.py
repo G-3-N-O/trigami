@@ -10,8 +10,8 @@ burst of looks at ONE file. Two cases get one short line in that tool result's n
 
 At most once per file and three times per run (MAX_NOTES), and at most one (b) note per run so the burst note (a) keeps room. It never blocks a call, has no setting, and costs one dict update per look.
 
-What "still above" means: nothing trims a tool RESULT in this harness (speed.elide_old_writes shortens only the text of old write_file and
-edit_file calls); only a compaction rewrites old results, so on_compaction forgets the regions. A region also ends when the file may have
+What "still above" means: only a compaction and speed.shorten_results (build 124, a request that fits no other way) change old tool
+results (speed.elide_old_writes shortens only the text of old write_file and edit_file calls), and both forget the regions. A region also ends when the file may have
 changed: a write_file/edit_file to it, or any shell command that is not a look and not a plain test or status run (a scratch script can
 patch any file). A region is only known when the lines are known: read_file with a range or a whole file that was not cut, and shell
 slices whose range is in the command (sed -n 'a,bp', head -n, -Skip/-First, [a:b], show.py FILE a b).
@@ -164,7 +164,7 @@ class ReadNudge:
         self._again_notes = 0
 
     def forget_context(self) -> None:
-        """A compaction rewrote the old results: nothing counts as still above any more."""
+        """Old results were rewritten or shortened: nothing counts as still above any more."""
         self._spans.clear()
 
     def observe(self, step: int, name: str, args: object, text: object, ok: bool = True, say: bool = True) -> str:
