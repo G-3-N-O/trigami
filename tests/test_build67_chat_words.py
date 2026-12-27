@@ -186,7 +186,7 @@ class FailedRun(unittest.TestCase):
 
     def test_try_again_goes_through_the_normal_send_path(self):
         s = block(APP, "  function send(again) {", "  function autosize")
-        self.assertIn('withCostlyConfirm(function (conf) { return api("POST", "/api/run", conf ? Object.assign({}, body, { confirm: true }) : body); }', s)
+        self.assertIn('withCostlyConfirm(function (conf) { return postStart(conf ? Object.assign({}, body, { confirm: true }) : body); }', s)
         self.assertIn("var retry = typeof again === \"string\"", s)
         self.assertIn("if (!retry) { box.value", s)          # the draft in the box is left alone
         self.assertIn("addEventListener(\"submit\", function (e) { e.preventDefault(); send(); }", APP)

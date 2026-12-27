@@ -28,10 +28,13 @@ def remove_network_block(home: Path) -> str:
     and only when the filters are present."""
     if sys.platform != "win32":
         return "network block: not applicable on this system"
-    from . import sandbox_net
+    from . import sandbox_net, uacwatch
+    if uacwatch.running_elevated():  # build 126: the remembered "start as administrator" answer goes too, with no prompt
+        from .ui import windows_admin
+        windows_admin.forget_all_of_this_user()
     if sandbox_net.installed() is not True:
         return "network block: not installed"
-    ok, msg = sandbox_net.run_elevated("remove")
+    ok, msg = sandbox_net.run_elevated("uninstall")  # removes the block and, being elevated, that answer
     return "network block: removed" if ok else f"network block: NOT removed ({msg}); turn it off in Settings first"
 
 

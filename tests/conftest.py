@@ -60,6 +60,32 @@ def _tests_run_as_a_normal_user(monkeypatch):
         return real(checker) if checker is not None else False
 
     monkeypatch.setattr(uacwatch, "running_elevated", _normal_user)
+    state = uacwatch.elevation  # build 126: the administrator box reads this one; a real True reads as False too
+
+    def _normal_state():
+        return None if state() is None else False
+
+    monkeypatch.setattr(uacwatch, "elevation", _normal_state)
+
+
+@pytest.fixture(autouse=True)
+def _never_the_real_admin_start_key_or_box(monkeypatch):
+    """Build 126: even from an elevated token, a test must not read or write HKLM or draw the "start as administrator" box.
+    The code takes a failure here as "ask" or "No", so a reach is also recorded and fails the test at its end."""
+    from trigami.ui import windows_admin
+    reached = []
+
+    def _refuse(what):
+        def refuse(*_args):
+            reached.append(what)
+            raise OSError(f"a test reached the real {what}")
+        return refuse
+
+    monkeypatch.setattr(windows_admin, "_winreg", _refuse("registry"))
+    monkeypatch.setattr(windows_admin, "_task_dialog", _refuse("task dialog"))
+    monkeypatch.setattr(windows_admin, "_local_confirmation", _refuse("message box"))
+    yield
+    assert not reached, f"a test reached the real {', '.join(reached)}"
 
 
 @pytest.fixture(autouse=True)

@@ -100,6 +100,7 @@ def _http_error_text(status: int, text: str) -> ProviderError:
 class ChatGptProvider:
     supports_stream = False
     schema_ok = False
+    left_pictures_out = True  # build 126: the prompt is plain text, so no picture reaches the model as a picture
 
     def __init__(self, entry, *, trust_env: bool = True, auth: ChatGptAuth | None = None):
         self.entry = entry

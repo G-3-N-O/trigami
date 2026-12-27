@@ -380,6 +380,10 @@ def _cli(action: str, out_path: str = "") -> int:
             install(sandbox.NET_MARKER_SID)
         elif action == "remove":
             remove()
+        elif action == "uninstall":
+            from .ui import windows_admin
+            windows_admin.forget_all_of_this_user()  # build 126; never raises
+            remove()
         else:
             raise NetError("unknown action")
         msg, rc = "ok", ERR_OK
@@ -397,13 +401,13 @@ def _cli(action: str, out_path: str = "") -> int:
 
 
 def run_elevated(action: str, timeout: float = 180.0) -> tuple[bool, str]:
-    """Run install or remove in an administrator process (one UAC prompt). Returns (ok, message). The prompt
+    """Run install, remove or uninstall in an administrator process (one UAC prompt). Returns (ok, message). The prompt
     shows the Python program of this install; declining it returns (False, ...)."""
     import os
     import tempfile
     if not IS_WINDOWS:
         return False, "Windows only"
-    if action not in ("install", "remove"):
+    if action not in ("install", "remove", "uninstall"):
         raise ValueError(action)
     import ctypes
     from ctypes import wintypes as w

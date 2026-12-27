@@ -321,6 +321,7 @@ class CliProvider:
     supports_stream = False
     schema_ok = False
     protocol = ""
+    left_pictures_out = True  # build 126: the prompt is plain text, so no picture reaches the model as a picture
 
     def __init__(self, entry, *, trust_env: bool = True):
         self.entry = entry

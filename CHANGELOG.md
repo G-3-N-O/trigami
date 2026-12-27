@@ -2,6 +2,19 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.3.1 build 126 (2026-12-27)
+
+### Work on another computer
+- A task no longer starts when the project's folder is not on the other computer. Trigami looks for it first, which takes about a second the first time, and tells you what to correct. Before, the model could spend minutes looking for the folder. If the other computer does not answer, the task starts as before.
+- When starting a task takes longer than a moment, the Cancel button is there from the start.
+
+### Windows administrator
+- The question "Start the network dashboard as administrator?" has a new tick box, "Don't ask again on this computer". It is off until you tick it, it can only be ticked on that computer's own screen, and it counts only together with Yes. Trigami then starts as administrator after every restart and update without asking, so anyone who can sign in to the dashboard could change the whole computer. The question comes back when the Windows user, the Trigami folder or the address changes, after a No, and after you turn off Braveheart or the administrator option. Only a numeric address can be remembered, not a computer name. To undo it, choose "Ask again next time" under Settings > Safety.
+- The question now shows the address and the Trigami folder it is about.
+
+### Pictures
+- When you ask what is in a picture and the model looked at it, the answer is no longer listed as "Not verified", and the model no longer spends extra steps on trying to prove it. A picture never counts as proof that code works or that a file is right.
+
 ## 2.3.0 build 125 (2026-12-26)
 
 ### Work on another computer

@@ -127,11 +127,13 @@ def start_instance(*, host: str = "127.0.0.1", port: int = 0, models: str | None
     # Loopback: a fresh random token per launch. Only a non-loopback bind uses the configured one.
     token = configured if (not is_loopback_host(host) and _TOKEN_OK.fullmatch(configured)) else secrets.token_urlsafe(32)
     from . import windows_admin
-    if not is_loopback_host(host) and not windows_admin.allow_network_start():
+    if not is_loopback_host(host) and not windows_admin.allow_network_start(home, host, plain_http):
         raise LaunchError("Starting a network dashboard with administrator privileges requires approval on this PC.")
     app = GuiApp(home=home, models_arg=models, model=model, workspace=workspace, trust_env=trust_env, token=token,
                  windows_admin_control=sys.platform == "win32")
     app.bind_host = host
+    if not is_loopback_host(host):
+        app.admin_remembered = windows_admin.remembered_date(home, host, plain_http)
     if getattr(app, "notifier", None) is not None:
         app.notifier.attach_broker()  # build 44: approval notices
     try:

@@ -17,6 +17,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..audit import AuditLog
+from ..config import audit_log_path
 from ..evidence import MAY_BE_DAMAGED, MAY_HAVE_CHANGED, RAN, STOPPED, is_picture, remote_label
 from ..providers import cancelctl
 from ..tools import ToolSpec, _obj, plan_text_edit
@@ -37,6 +39,9 @@ _COPY_WORD = re.compile(r"(?i)(?<![\w.-])(cp|copy|copy-item|cpi|xcopy|robocopy|r
 _DELETE_WORD = re.compile(r"(?i)(?<![\w.-])(del|rm|rmdir|remove-item|ri|erase|unlink|rd)(?![\w-])")
 MTIME_SLACK_S = 300  # a file's modified time must fall inside the command's run, give or take this
 MAX_JOB_AGE_S = 86400  # a job seen finished later than this after it started is not tracked
+CHECK_TIMEOUT_S = 10  # build 126: the look for a project's folder before a run
+# The only answers that mean there is no such folder (a whole line each). Anything else is not a clear answer.
+_NO_FOLDER = re.compile(r"(?:stat remote|Couldn't stat remote file): No such file or directory|Can't change directory: \".*\" is not a directory")
 # The size is the number just before the date in an sftp long listing (the month is always English).
 _EDIT_TMP = re.compile(r"/\.trigami-edit-[0-9a-f]{12}\.tmp\Z")  # the short-lived file an edit makes beside its target
 _NOT_CONNECTED = re.compile(r"(?i)connect to host|permission denied \(|verification failed|could not resolve")  # ssh's words before any sftp command ran
@@ -92,6 +97,7 @@ class RemoteManager:
         self._no_copy: set[tuple[str, str]] = set()  # machines (_binding) whose sftp cannot copy a file itself (OpenSSH before 9.0), learned at the first edit
         self._cancel_gen = 0  # bumped by every cancel(); a job start that sees it change ends its own job (build 61 review M1)
         self._cancelling = False
+        self._found: set[tuple] = set()  # build 126: project folders a machine had (_binding, account, path); never a missing one
         self.scratch = scratch.ScratchLog(self.home)  # files Trigami wrote on the machines and left there (item 7e)
         self._jobs: dict[str, dict[str, dict]] = {}  # machine name -> job id -> {command, started}; this run of the app only
         self._made: dict[tuple[str, str], tuple[list[str], list[str], float]] = {}  # (machine, job id) -> files the job was said to make
@@ -555,6 +561,38 @@ class RemoteManager:
         if isinstance(res, str):
             return res
         return self._wrap(host, _sftp_text(res.stdout).rstrip("\n") or "(empty)", "returned this folder listing")
+
+    def folder_missing(self, host: Host, folder: str) -> str:
+        """Build 126: why a run may not work in this folder; "" unless the machine itself says that there is no such folder. No connection, no
+        access, a time-out and words that are not known are "" too. A folder that was found is not asked about again."""
+        try:
+            live = self._live(host)
+            if live is None:
+                return ""
+            canon, bad = self._canon(live, gate.TOOL_LIST, {"path": folder})
+            if bad:
+                return ""
+            key = (*self._binding(live), live.account, canon)
+            with self._lock:  # never held while the machine is asked: cancel() needs it
+                if key in self._found:
+                    return ""
+            try:
+                out = self.transport.sftp(live, [f"cd {q(canon)}"], timeout=CHECK_TIMEOUT_S)
+            except SshError:
+                out = None
+            answered = out is not None and not out.timed_out
+            answer = "no clear answer"
+            if answered and out.code == 0:
+                answer = "found"
+                with self._lock:
+                    self._found.add(key)
+            elif answered and out.code == 1 and any(_NO_FOLDER.fullmatch(ln.strip()) for ln in (out.stderr or "").split("\n")):
+                answer = "missing"
+            AuditLog(audit_log_path(self.home)).record("remote_folder_check", {"host": live.name, "path": folder, "answer": answer},
+                                                      verdict="allow", auto_allowed=False, reason="looked for the project's folder before the run")
+            return f"there is no folder {folder} on it. Correct the folder on the project page" if answer == "missing" else ""
+        except Exception:
+            return ""  # the look is a help: its own trouble never stops a run
 
     def _show_picture(self, host: Host, canon: str, show) -> str:
         """Build 125: a picture is shown to the model, not returned as text. `show` (session._picture_shower) decides who may see it."""

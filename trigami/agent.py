@@ -436,6 +436,7 @@ class Agent:
         self._err_text = ""  # the last error line a tool returned, as written (for the look-up nudge)
         self._plan_open = False  # the plan has steps that are not done
         self._pictures: list[tuple[str, str]] = []  # (note, data URL) from view_page/browse, sent with the next model call only
+        self._shown_pending: list[tuple[list, dict]] = []  # build 126: (queued pictures, record) until a model call has carried them
         self._sticky: list[tuple[str, str]] = []  # build 46: pictures the user attached, sent with every call of the run
         self._stop: tuple[str, str] | None = None
         self._nudges: list[str] = []  # from any hook; shown once in the next trailing anchor
@@ -936,6 +937,7 @@ class Agent:
         self._run_id = self.run_id or uuid.uuid4().hex[:12]
         self.helpsteps.start(self._run_id)  # build 69 (A11): the user's no-progress setting, the help record, the harness search
         self._fc.reset()  # build 74: the finish check starts over (its settings come from helpsteps.tuning, loaded just above)
+        self._shown_pending = []
         self._green.reset()
         self._fresh.reset()
         self._fc_context = context
@@ -1193,6 +1195,7 @@ class Agent:
                         t_call = time.monotonic()  # the backoff is engine wait (counted by _engine_back), not model time
                 t_done = _LAST_ANSWER[key] = time.monotonic()
                 self._model_ok = True
+                self._record_shown()
                 self._pictures = []
                 if self._down_since is not None:
                     self._engine_back()
@@ -1207,6 +1210,7 @@ class Agent:
                 if (self._pictures or self._sticky) and _PICTURE_REFUSED.search(str(exc)):
                     # The server would not take the picture: go on with the text description alone.
                     self._pictures = []
+                    self._shown_pending = []
                     self._sticky = []
                     self._nudges.append("The picture could not be sent to the model, so rely on the text description of it.")
                     self._charge = -1
@@ -2461,7 +2465,9 @@ class Agent:
         gate = self.gate
         if gate is None:
             return
-        gate.prior_shells = [dict(r) for r in (getattr(self, "shell_carry", None) or ()) if isinstance(r, dict) and "call" in r]
+        carried = [dict(r) for r in (getattr(self, "shell_carry", None) or ()) if isinstance(r, dict) and "call" in r]
+        gate.prior_shells = [r for r in carried if r.get("tool") != "picture"]
+        gate.pictures = [r for r in carried if r.get("tool") == "picture"]  # build 126
         self.shell_carry = None
 
     def shell_records_for_carry(self) -> list[dict]:
@@ -2476,7 +2482,8 @@ class Agent:
             at = gate.edited_at(machine)
             out.append(dict(r, prior=True, pre_write=bool(r.get("pre_write")) or (at > 0 if before else int(r.get("call", 0)) <= at),
                             elsewhere=bool(r.get("elsewhere")) if before else gate.elsewhere(machine, changed)))
-        return out[-24:]
+        # build 126: the pictures that were shown ride along, beside the shell records and not counted among them
+        return out[-24:] + [dict(r, prior=True) for r in gate.pictures[-run_tuning.FINISH_MENU_ITEMS:]]
 
     def _start_gate(self) -> None:
         """Wire the gate to this run: fresh evidence, the executor's untruncated results, the audit log, the event
@@ -3824,9 +3831,11 @@ class Agent:
             self._note_progress(ran, status, said, given, kind)
             images = (list(res.images) or ([res.image] if res.image else [])) if not tc.parse_error else []
             image = images[0] if images else ""
+            before = len(self._pictures)
             text += self._queue_picture(images, tc.name)
             if not tc.parse_error:
                 text += self._queue_data_pictures(res.pictures, tc.name)
+                self._await_shown(tc.name, tc.arguments, before, len(images) + len(res.pictures))
             shown = res.shown_args if not tc.parse_error and res.shown_args is not None else redact_browse_args(tc.name, tc.arguments)
             self._emit("tool", {"name": tc.name, "args": shown, "status": status, "output": text,
                                 **({"image": image} if image else {}), **({"images": images} if len(images) > 1 else {})})
@@ -3852,7 +3861,9 @@ class Agent:
         self._note_build(ran, given, res.status)
         self._note_progress(ran, res.status, said, given, getattr(res, "kind", ""))
         images = list(getattr(res, "images", ()) or ([res.image] if res.image else []))
+        before = len(self._pictures)
         left_out = self._queue_picture(images, tool) + self._queue_data_pictures(getattr(res, "pictures", ()), tool)
+        self._await_shown(tool, args, before, len(images) + len(getattr(res, "pictures", ())))
         if left_out:
             res = dataclasses.replace(res, text=str(res.text) + left_out)
         shown = res.shown_args if res.shown_args is not None else redact_browse_args(tool, args)
@@ -4027,6 +4038,26 @@ class Agent:
         are those of _queue_picture."""
         return self._queue([(note, url) for note, url in items or ()
                             if isinstance(note, str) and isinstance(url, str) and url.startswith("data:image/")])
+
+    def _await_shown(self, tool: str, args: object, before: int, made: int) -> None:
+        """Build 126: note a picture of a file that now waits for the next model call, for the finish check. `before`: how many were
+        queued before this call, `made`: how many it made. A call with a picture left out leaves no note. Only a file that is itself a
+        picture: a page of a document (view_document) says nothing about the rest of it."""
+        queued = self._pictures[before:]
+        if tool != "remote_read_file" or not queued or len(queued) != made or self.gate is None or not isinstance(args, dict):
+            return
+        self._shown_pending.append((queued, {"tool": "picture", "call": self.gate.calls, "machine": evidence.machine_of(tool, args),
+                                             "path": str(args.get("path") or "")}))
+
+    def _record_shown(self) -> None:
+        """Build 126: a model call came back. The noted pictures it carried were shown, unless the provider left pictures out of it."""
+        pending, self._shown_pending = self._shown_pending, []
+        if getattr(self.provider, "left_pictures_out", False) is True:
+            return
+        sent = {id(p) for p in self._pictures}
+        for queued, record in pending:
+            if all(id(p) in sent for p in queued):
+                self.gate.pictures.append(record)
 
     def attach_references(self, items: list[tuple[str, str]], note: str) -> None:
         """Build 64: the user's saved reference pictures (memory_pictures), sent with the FIRST model call only, after the

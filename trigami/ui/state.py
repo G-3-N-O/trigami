@@ -136,6 +136,7 @@ class GuiApp:
         self._registry_override: Path | None = None
         saved = self.config.load()
         self.admin_standalone = saved.get("windows_admin") is True
+        self.admin_remembered = ""  # build 126: set at start and when removed, never read from the registry per request
         self.projects = ProjectStore(self.home)
         self.private_skip = ""  # chat id with "don't ask again" ticked on a private-mode card; "" when none
         self.chats = ChatBook(self)
@@ -335,7 +336,7 @@ class GuiApp:
 
     def set_braveheart(self, on: bool) -> None:
         with self.lock:
-            self.braveheart = on
+            was_on, self.braveheart = self.braveheart, on
             if on:  # the "turned off when Trigami restarted" notice is stale once it is on again
                 self.integrity = [x for x in self.integrity if not x.startswith(BRAVEHEART_RESTART_NOTICE)]
             else:
@@ -345,6 +346,8 @@ class GuiApp:
         except AttributeError:
             pass
         self._write_braveheart_flag()
+        if was_on and not on:
+            windows_admin.drop_remembered(self)  # build 126
         self.publish_banner()
 
     def _write_braveheart_flag(self) -> None:

@@ -1062,7 +1062,7 @@
     if (!on && window.TrigamiRunFiles && typeof LF !== "undefined" && LF) { LF.live = null; lfRefresh(); }
     if (typeof PROG !== "undefined" && PROG) { if (!on) { PROG.step = PROG.limit = PROG.wrap = 0; } progPaint(); }   /* build 81: the step count goes with the run */
     if (!on || !cancelPoll.pressed) cancelReset();
-    $("#btn-cancel").hidden = !on;
+    $("#btn-cancel").hidden = !on && !S.startSlow;
     $("#btn-send").disabled = false;   /* build 60: a message sent while it works waits in the queue */
     $("#btn-send").textContent = on ? "Add to queue" : "Send";
     if ($("#btn-hint")) $("#btn-hint").hidden = !on;   /* build 61 (9a) */
@@ -3039,7 +3039,7 @@
     $("#btn-send").disabled = true;
     var urls = pics.map(function (p) { return p.url; });
     S.sendPics = urls;
-    withCostlyConfirm(function (conf) { return api("POST", "/api/run", conf ? Object.assign({}, body, { confirm: true }) : body); }, askConfirm, modelLabel(body.model) || "this model").then(function (r) {
+    withCostlyConfirm(function (conf) { return postStart(conf ? Object.assign({}, body, { confirm: true }) : body); }, askConfirm, modelLabel(body.model) || "this model").then(function (r) {
       if (r && r.canceled) { S.sendPics = []; $("#btn-send").disabled = false; return; }
       if (r && (r.queued || r.checkin)) {
         S.sendPics = []; if (!retry) { box.value = ""; autosize(); clearPics(); } $("#btn-send").disabled = false;
@@ -3065,6 +3065,19 @@
       if (e && (e.status === 413 || (e.status === 400 && /picture|image|attachment/i.test(e.message || ""))) && pics.length) { toast(picErrorText(e.status, e.message), true); return; }
       fail(e);
     });
+  }
+
+  /* build 126: the answer to a start can take a while (a project on another machine is looked at first), and until it comes no run is
+     "going". Cancel shows when it takes longer than half a second, and Esc works; either sends the usual cancel. */
+  function postStart(body) {
+    if (S.running) return api("POST", "/api/run", body);   /* a message for the queue: the run's own Cancel is there */
+    S.starting = true;
+    var timer = setTimeout(function () {
+      if (S.running) return;
+      S.startSlow = true; cancelReset(); $("#btn-cancel").hidden = false;
+    }, 500);
+    function answered() { clearTimeout(timer); S.starting = S.startSlow = false; $("#btn-cancel").hidden = !S.running; }
+    return api("POST", "/api/run", body).then(function (r) { answered(); return r; }, function (e) { answered(); throw e; });
   }
 
   /* The run was refused because this page is reachable over the network while automatic actions are on for the
@@ -3196,6 +3209,7 @@
     refreshState().then(function () { if (S.running) setRunning(false); });
   }
   function cancelRun() {
+    if (S.starting && !S.running) { api("POST", "/api/cancel", {}).catch(fail); return; }   /* build 126: nothing to watch or force yet; the start's own answer says it did not start */
     var b = $("#btn-cancel");
     if (b && b.getAttribute("data-force") === "1") {   /* second press: end it now */
       if (Date.now() - cancelPoll.at < 1200) return;   /* a double click is still the first press */
@@ -7880,6 +7894,17 @@
     S.polPre = { url: url, t: Date.now(), p: p };
   }
 
+  /* build 126: the remembered "Don't ask again on this computer". The page can only take it back. */
+  function adminRememberedRow(since, redraw) {
+    var again = h("button", { type: "button", cls: "btn", text: "Ask again next time" });
+    again.addEventListener("click", function () {
+      again.disabled = true;
+      api("DELETE", "/api/windows-admin/remembered").then(redraw).catch(function (e) { again.disabled = false; fail(e); });
+    });
+    return h("div", {}, h("p", { cls: "hint", text: "Starts as administrator on this computer without asking (since " + since + ")." }),
+      h("div", { cls: "row" }, again));
+  }
+
   function secSafety(box) {
     var workspace = (S.st && S.st.workspace) || "";
     clear(box);
@@ -7921,6 +7946,9 @@
             }).then(function () { renderSettings({ tab: "safety" }); });
           }).catch(function (e) { adminToggle.disabled = false; fail(e); });
         });
+        if (admin.remembered) adminPanel.appendChild(adminRememberedRow(admin.remembered, function () {
+          return refreshState().then(function () { renderSettings({ tab: "safety" }); });
+        }));
         box.appendChild(adminPanel);
       }
       // braveheart
@@ -9012,7 +9040,7 @@
         if (closeTips()) { e.preventDefault(); return; }
         var top = dialogs[dialogs.length - 1];
         if (top) { if (top.closable) { e.preventDefault(); closeDialog(top); } return; }
-        if (S.running && !typing) { e.preventDefault(); cancelRun(); }
+        if ((S.running || S.starting) && !typing) { e.preventDefault(); cancelRun(); }
         return;
       }
       if (!mod && !e.altKey && !typing && S.confirmDlg && dialogs[dialogs.length - 1] === S.confirmDlg) {

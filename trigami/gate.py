@@ -748,6 +748,7 @@ class Gate:
         self.calls = 0  # executed tool calls that did real work (not plan, decide, remember, forget)
         self.shells: list[dict] = []  # one record per shell call: command, code, summary, failed, text
         self.prior_shells: list[dict] = []  # build 95: shell records of the segment before an automatic resume; only the finish-check menu reads them
+        self.pictures: list[dict] = []  # build 126: pictures the model was shown (call, machine, path); only the finish-check menu reads them
         self.steps: list[str] = []
         self.done: list[bool] = []
         self.openings: dict[str, dict] = {}

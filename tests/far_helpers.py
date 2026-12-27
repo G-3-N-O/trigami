@@ -39,6 +39,8 @@ class FarBox(FakeMachine):
         return Out(code, text, ""), ""
 
     def sftp(self, host, lines, *args, **kw):
+        if lines[0].startswith("cd "):  # build 126: the look for the project's folder before a run; it is there, and not counted here
+            return Out(0, "", "")
         self.hosts.append(host.name)
         return super().sftp(host, lines, *args, **kw)
 

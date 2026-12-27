@@ -15,6 +15,7 @@ def app(tmp_path, monkeypatch):
     a.windows_admin_control = True
     monkeypatch.setattr(wa, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(uacwatch, "running_elevated", lambda: False)
+    monkeypatch.setattr(wa, "AdminStartKey", lambda: SimpleNamespace(delete=lambda name: None))
     yield a
     a.shutdown()
 
@@ -113,12 +114,19 @@ def test_no_prompt_or_block_on_other_os(app, monkeypatch):
 
 def test_network_launch_requires_host_consent_when_elevated(app, monkeypatch):
     decisions = []
-    monkeypatch.setattr(wa, "_local_confirmation", lambda msg: decisions.append(msg) or False)
-    assert wa.allow_network_start() and not decisions
-    monkeypatch.setattr(uacwatch, "running_elevated", lambda: True)
-    assert not wa.allow_network_start() and len(decisions) == 1
-    monkeypatch.setattr(wa, "_local_confirmation", lambda msg: True)
-    assert wa.allow_network_start()
+
+    def box():
+        decisions.append(1)
+        return False, False
+
+    def ask(dialog):
+        return wa.allow_network_start(app.home, "0.0.0.0", False, registry=SimpleNamespace(), dialog=lambda details, tick: dialog())
+
+    assert ask(box) and not decisions
+    monkeypatch.setattr(uacwatch, "elevation", lambda: True)
+    monkeypatch.setattr(wa, "_user_sid", lambda: "S-1-5-21-1")
+    assert not ask(box) and len(decisions) == 1
+    assert ask(lambda: (True, False))
 
 
 def test_remote_state_marks_control_unavailable(app, monkeypatch):

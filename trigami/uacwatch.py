@@ -93,6 +93,11 @@ def running_elevated(checker: Callable[[], bool] | None = None) -> bool:
             return bool(checker())
         except Exception:
             return False
+    return elevation() is True
+
+
+def elevation() -> bool | None:
+    """Like running_elevated, but None when Windows did not say (build 126: then the administrator box asks)."""
     if sys.platform != "win32":
         return False
     try:
@@ -105,18 +110,18 @@ def running_elevated(checker: Callable[[], bool] | None = None) -> bool:
         adv.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
         tok = w.HANDLE()
         if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(tok)):  # TOKEN_QUERY
-            return False
+            return None
         try:
             elev = w.DWORD(0)
             got = w.DWORD(0)
             # TokenElevation = 20
             if not adv.GetTokenInformation(tok, 20, ctypes.byref(elev), ctypes.sizeof(elev), ctypes.byref(got)):
-                return False
+                return None
             return bool(elev.value)
         finally:
             k32.CloseHandle(tok)
     except Exception:
-        return False
+        return None
 
 
 ELEVATED_WARNING = "Trigami is running as administrator; close it and start it normally."

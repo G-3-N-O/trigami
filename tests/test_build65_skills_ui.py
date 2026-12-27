@@ -415,7 +415,7 @@ class CommandTests(Base):
     def test_the_chat_box_and_the_terminal_view_intercept_it_before_the_run(self):
         app = (STATIC / "app.js").read_text(encoding="utf-8")
         i = app.index("window.TrigamiSkills.isSlash(task)")
-        self.assertLess(i, app.index('withCostlyConfirm(function (conf) { return api("POST", "/api/run", conf ?', i))
+        self.assertLess(i, app.index('withCostlyConfirm(function (conf) { return postStart(conf ?', i))
         self.assertIn("return;", app[i:i + 400])
         js = (STATIC / "skillsui.js").read_text(encoding="utf-8")
         self.assertIn("/api/skills/add", js)

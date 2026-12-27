@@ -342,6 +342,12 @@ def put_windows_admin(app, req):
     return 200, windows_admin.set_standalone(app, _body(req), work_busy=work_busy)
 
 
+def delete_windows_admin_remembered(app, req):
+    """Build 126: take back "Don't ask again on this computer". There is no route that sets it."""
+    from . import windows_admin
+    return 200, windows_admin.forget_remembered(app)
+
+
 def post_braveheart(app, req):
     _bh_local(app, localaccess.strict("braveheart", "on"))
     b = _body(req)
@@ -1335,6 +1341,7 @@ _route("POST", r"/api/job/stop", post_job_stop)
 _route("POST", r"/api/job/resume", post_job_resume)
 _route("POST", r"/api/confirm", post_confirm)
 _route("PUT", r"/api/windows-admin", put_windows_admin)
+_route("DELETE", r"/api/windows-admin/remembered", delete_windows_admin_remembered)
 _route("POST", r"/api/braveheart", post_braveheart)
 _route("DELETE", r"/api/braveheart", delete_braveheart)
 _route("GET", r"/api/braveheart/lines", get_bh_lines)

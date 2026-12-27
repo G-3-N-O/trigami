@@ -955,11 +955,12 @@ class FallbackProvider:
         cancel = kw.get("cancel")
         # build 64: what ask_for_help may send later never holds a picture (the user's or a saved reference)
         self._last_messages = _for_handoff(messages, self.local)
+        self.left_pictures_out = False  # build 126: the finish check asks whether this call's answer saw the pictures
         if _has_pictures(messages):
             # A page picture (view_page, browse) is for the main model only: it is never handed to the fallback model.
             plain = _without_pictures(messages)
             if self._stuck() or self._force_handoff:  # a hand-off is due: it goes through the path below, with no pictures
-                messages = plain
+                messages, self.left_pictures_out = plain, True
                 self._last_messages = _for_handoff(messages, self.local)
         if _has_pictures(messages):
             try:
@@ -969,7 +970,7 @@ class FallbackProvider:
             except ProviderError:
                 if cancel is not None and cancel.is_set():
                     raise
-            messages = plain
+            messages, self.left_pictures_out = plain, True
             self._last_messages = _for_handoff(messages, self.local)
         if self._force_handoff and self.main_local:
             self._force_handoff = ""  # build 90: no step by the fallback model on a run on own hardware (the ladder no longer arms one)

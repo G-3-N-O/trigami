@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import evidence, steer
 from .config import ConfigError
+from .providers import cancelctl
 
 LABEL = "Where you work: "  # the paragraph is one line, so `without_place` can find it whole
 _HERE = "This is from this computer"
@@ -75,6 +76,16 @@ def find(home: Path, workspace: Path, hosts: dict, tools_off=()) -> Place | None
     if why:
         raise CannotStart(f"This project works on {machine}, but {why}, or set this project to This computer.")
     return Place(machine, folder, hosts[machine].os)
+
+
+def check_folder(remote, host, place: Place) -> None:
+    """Build 126: before anything is started, the machine is asked whether the project's folder is there (`RemoteManager.folder_missing`).
+    Stop during the question ends it, and the task does not start."""
+    why = remote.folder_missing(host, place.folder)
+    if cancelctl.run_is_canceled():
+        raise CannotStart("Stopped. The task was not started.")
+    if why:
+        raise CannotStart(f"This project works on {place.machine}, but {why}, or set this project to This computer.")
 
 
 def no_job(home: Path, workspace: Path) -> None:

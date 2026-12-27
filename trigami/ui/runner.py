@@ -555,19 +555,23 @@ class Runner:
             settings = effective_settings(ws, app.home)
             _remote_gui_check(app, settings)
             _note_run_remote_problem(app, settings)
-            session = open_session(
-                entry=entry, registry=registry, reg_path=reg_path, workspace=ws, home=app.home,
-                settings=settings, confirm=confirm, trust_env=app.trust_env, braveheart=app.braveheart,
-                tools_off=tuple(off), mcp=mcp_api.manager(app), remote=remote_api.manager(app),
-                reasoning=app.config.reasoning_for(entry.name, adv),
-                project_name=str((app.projects.active() or {}).get("name") or ""),
-                broker=getattr(app, "model_broker", None),
-                on_look=lambda d: app.bus.publish("agent", {"run": run_id, "kind": "look", "data": d}),
-                recall=recall,
-                login_context=self._login_context(app, run_id, origin),
-                desktop=self._desktop_context(app, run_id, entry, origin),
-                **_private_scope(app),
-            )
+            look = cancelctl.bind(cancel)  # build 126: Stop ends the look for a project's folder on another machine
+            try:
+                session = open_session(
+                    entry=entry, registry=registry, reg_path=reg_path, workspace=ws, home=app.home,
+                    settings=settings, confirm=confirm, trust_env=app.trust_env, braveheart=app.braveheart,
+                    tools_off=tuple(off), mcp=mcp_api.manager(app), remote=remote_api.manager(app),
+                    reasoning=app.config.reasoning_for(entry.name, adv),
+                    project_name=str((app.projects.active() or {}).get("name") or ""),
+                    broker=getattr(app, "model_broker", None),
+                    on_look=lambda d: app.bus.publish("agent", {"run": run_id, "kind": "look", "data": d}),
+                    recall=recall,
+                    login_context=self._login_context(app, run_id, origin),
+                    desktop=self._desktop_context(app, run_id, entry, origin),
+                    **_private_scope(app),
+                )
+            finally:
+                cancelctl.unbind(look)
         except (ConfigError, ValueError, OSError) as exc:
             raise ApiError(400, clean(exc)) from None
         ref.executor = session.executor

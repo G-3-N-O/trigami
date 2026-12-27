@@ -174,9 +174,16 @@ def open_session(
         from .remote.manager import RemoteManager
         from .remote.secrets import LazySecrets
         remote, remote_owned = RemoteManager(home, LazySecrets(home)), True
-    snap = remote.snapshot() if remote is not None else None
     from . import workplace
-    place = workplace.find(home, workspace, snap.hosts if snap is not None else {}, tools_off)
+    try:
+        snap = remote.snapshot() if remote is not None else None
+        place = workplace.find(home, workspace, snap.hosts if snap is not None else {}, tools_off)
+        if place is not None:  # build 126: and its folder has to be there
+            workplace.check_folder(remote, snap.hosts[place.machine], place)
+    except BaseException:
+        if remote_owned:
+            remote.shutdown()
+        raise
     if on_banner is not None:
         on_banner(settings)
 
