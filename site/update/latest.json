@@ -1,10 +1,10 @@
 {
-  "build": "125",
-  "date": "2026-12-26",
+  "build": "126",
+  "date": "2026-12-27",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.3.0\n\n- A project can now be on another computer on your network. Choose the machine under \"Works on\" and give the folder there. Tasks then work on that machine only.\n- Work on another computer counts like work here: failed commands, changed files and passed tests there are seen and shown with the machine's name.\n- The model can change part of a file on another computer without sending the whole file again.\n- A model that can see pictures can look at one on another computer. Not in Private mode, and never with a model in the cloud.\n- What the model learned early in a long job is kept when the conversation is shortened.\n- If you go back to an older version, it forgets \"Works on\", and the project then works on the copy on this computer.\n",
-  "sha256": "3dfd451d69f69401c3801492473500f961cf48805f60a2e6d64cf4e1cc85832f",
-  "size": 84176360,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.3.0.exe",
-  "version": "2.3.0"
+  "notes": "New in Trigami 2.3.1\n\n- If a project works on another computer and its folder is not there, the task now stops at once and tells you. Before, the model could spend minutes looking for it.\n- Windows: the question \"Start the network dashboard as administrator?\" has a new tick box, \"Don't ask again on this computer\". It is off until you tick it on that computer's own screen. To undo it, choose \"Ask again next time\" under Settings > Safety.\n- When you ask what is in a picture and the model looked at it, the answer is no longer listed as \"Not verified\".\n",
+  "sha256": "b21f3f3b2d5cbf6098328e3339e593102cb13ec79bdfef47c5465a62119997ec",
+  "size": 84214104,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.3.1.exe",
+  "version": "2.3.1"
 }
