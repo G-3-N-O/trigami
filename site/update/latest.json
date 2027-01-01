@@ -1,10 +1,10 @@
 {
-  "build": "126",
-  "date": "2026-12-27",
+  "build": "127",
+  "date": "2026-12-31",
   "min_version": "1.19.0",
-  "notes": "New in Trigami 2.3.1\n\n- If a project works on another computer and its folder is not there, the task now stops at once and tells you. Before, the model could spend minutes looking for it.\n- Windows: the question \"Start the network dashboard as administrator?\" has a new tick box, \"Don't ask again on this computer\". It is off until you tick it on that computer's own screen. To undo it, choose \"Ask again next time\" under Settings > Safety.\n- When you ask what is in a picture and the model looked at it, the answer is no longer listed as \"Not verified\".\n",
-  "sha256": "b21f3f3b2d5cbf6098328e3339e593102cb13ec79bdfef47c5465a62119997ec",
-  "size": 84214104,
-  "url": "https://trigami.dev/download/Trigami-Setup-2.3.1.exe",
-  "version": "2.3.1"
+  "notes": "New in Trigami 2.4.0\n\n- \"Build with a team\", in the + menu: up to three models on your own hardware take turns to plan, build and check one job, with an optional extra model for a third opinion and a second check. It is off unless you pick it for a project.\n- A team is only for very long or hard projects that one model struggles with. It takes longer than one model. It asks by the same rules as a plain job.\n- Every job, also with one model, now runs its steps' tests once more at the end and says which one does not pass.\n- Fixed: on Windows, Python tests could hang on temporary folders, and a job's second try could be unable to edit the job's own files.\n- Fixed: a step's test that Windows PowerShell could not read no longer ends the job.\n- Fewer false alarms about quoted text such as \"mean: 2.67\".\n- Safer: undo stays inside the project, and the project's Git files are better protected.\n",
+  "sha256": "83bdb767d3665308710228a2117f75acb3e76804370268e2ff61fe3728f37879",
+  "size": 84416688,
+  "url": "https://trigami.dev/download/Trigami-Setup-2.4.0.exe",
+  "version": "2.4.0"
 }
