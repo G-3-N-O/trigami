@@ -11,6 +11,7 @@ from .browser import redact_browse_args
 from . import preflight, steer, workplace
 from .nextstep import add_next
 from .policy import ALLOW, CONFIRM, DENY, Decision, Policy
+from .projectrule import is_project_command
 from .remote.gate import EDIT_CHECK, REMOTE_TOOLS, THIS_COMPUTER_NOTE, drop_local_host, local_equivalent
 from .tools import Toolbox, validate_args
 
@@ -24,7 +25,7 @@ ConfirmFn = Callable[[str, dict, str], bool]
 # Shell calls that run without a click and are therefore guarded (protect.py): they cannot change the files git,
 # editors and Python run by themselves. A command the person approved, or one allowed by a blanket setting they chose
 # (Braveheart, Trusted machine, "allow all"), keeps its own rule name and is not guarded.
-GUARDED_RULES = frozenset({"shell.project_rule", "job.acceptance"})
+GUARDED_RULES = frozenset({"shell.project_rule", "job.acceptance", "team.check"})
 
 # The prompts a job's own acceptance command may skip (see Executor.run, harness_command).
 HARNESS_WAIVED_RULES = frozenset({"shell.not_allowlisted", "shell.unsafe_characters", "shell.unusual_flag"})
@@ -76,6 +77,10 @@ class Executor:
         max_output_chars: int = 8000,
         audit=None,
     ):
+        self.only: frozenset[str] | None = None  # build 127: the only tool names that may run; None: every tool in the toolbox
+        # build 127: a team job's ideas and check turns and checker's tests put no question to anyone. What is set here answers
+        # where a question would have been put, without ever showing one (an automatic yes of the person's own, or no). None: ask.
+        self.silent: ConfirmFn | None = None
         self.policy = policy
         self.toolbox = toolbox
         if getattr(policy, "own_file", False) is None and hasattr(toolbox, "is_task_file"):
@@ -146,6 +151,20 @@ class Executor:
             if v.verdict == CONFIRM:
                 return ask(f"the extension '{v.source}' asks you first: {v.reason}")
         return decision
+
+    def _runs_the_project(self, args: dict, decision: Decision) -> bool:
+        """The check turn of a team job: a command that only runs the project's own files or tests (`is_project_command`, inside
+        the sandbox) needs no question, network block or not: the milestone tests run that code unasked already."""
+        s = self.policy.settings
+        if not (decision.verdict == CONFIRM and not decision.locked and decision.rule in HARNESS_WAIVED_RULES and s.shell != "ask"
+                and s.sandbox == "on"):
+            return False
+        return is_project_command(args.get("command"), self.policy.root,
+                                  lambda part: self.policy._shell_allowlist_check(part).verdict == ALLOW, own_file=self.policy.own_file)
+
+    @staticmethod
+    def _nobody(decision: Decision) -> Decision:
+        return replace(decision, reason=f"nobody was asked, this run puts no question: {decision.reason}")
 
     def _whole_veto(self, args: dict, asked: Decision, whole: str) -> str:
         """Build 125: what the extensions say to the whole file a remote edit leaves, asked just before it is written ("" = go on). A question
@@ -220,6 +239,8 @@ class Executor:
         ordinary approval prompt for it is waived, but a deny and every locked rule still apply."""
         if not isinstance(name, str):
             return ToolResult("invalid", "error: tool name must be a string", "bad_name")
+        if self.only is not None and name not in self.only:  # build 127: a read-only turn of a team job: no other name runs
+            return ToolResult("invalid", f"error: unknown tool '{name[:80]}'", "unknown_tool")
         self.fill_host(name, args)
         elsewhere = self.refusal(name, args) if name in self.toolbox.specs else ""
         if elsewhere:
@@ -252,6 +273,9 @@ class Executor:
             # Only "this program is not on the allowlist" kinds of prompt: a command the person set to be asked about
             # ("shell: ask"), a secret file, a recursive flag and every locked rule still stop for an answer.
             decision = Decision(ALLOW, decision.reason, auto_allowed=True, rule="job.acceptance")
+        if self.silent is not None and name == "shell" and self._runs_the_project(args, decision):
+            decision = Decision(ALLOW, "runs the project's own files or tests, inside the project folder (OS sandbox on)",
+                                auto_allowed=True, rule="team.check")
         if (name in ("write_file", "edit_file", "make_spreadsheet", "make_document", "make_slides") and decision.verdict == CONFIRM
                 and not decision.locked and decision.rule == "file.overwrite" and getattr(self.toolbox, "created_by_this_run", lambda _a: False)(args)):
             # Safe-project rule, files: a file this task (or an earlier run of the same job) created and that still holds
@@ -285,12 +309,15 @@ class Executor:
                 if skill_mark:
                     from .skills_retrieve import card_line
                     reason = reason + "\n" + card_line(skill_mark)
-                approved = bool(self.confirm(name, card, reason))
+                approved = bool((self.silent or self.confirm)(name, card, reason))
             except Exception:
                 approved = False
+            if self.silent is not None and not approved:
+                approved = None  # nobody said no
         if name == "browse" and approved and decision.rule == "browse.ask":
             self.policy.browse_asked = True  # one yes per session: later browse calls in it do not ask again
-        logged = self._audit(name, args, decision, approved, skill_mark)
+        as_logged = self._nobody(decision) if decision.verdict == CONFIRM and approved is None else decision
+        logged = self._audit(name, args, as_logged, approved, skill_mark)
         if decision.verdict == DENY:
             return ToolResult("denied", f"DENIED: {decision.reason}", shown_args=shown)
         if decision.verdict == CONFIRM and not approved:
@@ -345,10 +372,13 @@ class Executor:
         decision = Decision(CONFIRM, reason, rule="sandbox.blocked")
         self.last_decision = decision
         try:
-            approved = bool(self.confirm(name, args, reason))
+            approved = bool((self.silent or self.confirm)(name, args, reason))
         except Exception:
             approved = False
-        self._audit(name, args, decision, approved)
+        if self.silent is not None and not approved:
+            self._audit(name, args, self._nobody(decision), None)
+        else:
+            self._audit(name, args, decision, approved)
         if not approved:
             return out + chr(10) + "The user did not allow it to run without the sandbox."
         rerun = Decision(ALLOW, "run once without the sandbox, allowed by the user", auto_allowed=False,

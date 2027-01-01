@@ -36,7 +36,7 @@ def run_script(name):
             oa_text(f"Wrote {name}."), oa_text(f"Wrote {name}; plain script."), oa_text("PASS")]
 
 
-UNPLANNABLE = [oa_text("not json"), oa_text("still not json")]  # two bad replies: the job fails before any work (build 31)
+UNPLANNABLE = [oa_text("not json"), oa_text("still not json"), oa_text("no")]  # three bad replies: the job fails before any work
 PLAN2 = json.dumps({"milestones": [{"title": "First file", "task": "write a.py", "test": "echo ok"},
                                    {"title": "Second file", "task": "write b.py", "test": "echo ok"}]})
 # a good plan, the first milestone, the planner's "no change" after it, the second milestone
@@ -157,20 +157,20 @@ class CliRunTests(CliCase):
                                      "--quiet", confirm=lambda *a: True, trust_env=False)
         self.assertEqual(code, 0, "resuming a finished job is a no-op")
 
-    def test_a_planner_that_returns_junk_twice_fails_the_job_before_any_work(self):
+    def test_a_planner_that_keeps_returning_junk_fails_the_job_before_any_work(self):
         save_settings(project_policy_path(self.ws, self.home), Settings(sandbox="off"))
         self.stub.queue(OPENAI_PATH, *UNPLANNABLE)
         code, out, err = self.run_cli("job", "--workspace", str(self.ws), "start", "make a.py", "--models", str(self.models),
                                       "--model", "stub", "--quiet", confirm=lambda *a: True, trust_env=False)
         self.assertEqual(code, 1)
-        self.assertIn("did not produce a milestone list after two tries", err)
+        self.assertIn("did not produce a milestone list after three tries", err)
         self.assertFalse((self.ws / "a.py").exists())
         packet = pk.load(self.ws)  # the file on disk, not a leftover "planning"
         self.assertEqual(packet.state, "failed")
-        self.assertIn("did not produce a milestone list after two tries, so the job stopped before any work", packet.reason)
+        self.assertIn("did not produce a milestone list after three tries, so the job stopped before any work", packet.reason)
         self.assertIn("(stub-model)", packet.reason)
         self.assertEqual(packet.milestones, [])
-        self.assertEqual(len(self.stub.requests), 2, "two tries, no run")
+        self.assertEqual(len(self.stub.requests), 3, "three tries, no run")
 
     def test_planner_flag_is_parsed_and_passed_to_the_planner(self):
         save_settings(project_policy_path(self.ws, self.home), Settings(sandbox="off"))
@@ -289,12 +289,12 @@ class WorkerJobTests(unittest.TestCase):
         self.assertEqual((st["state"], st["planner"]["kind"]), ("done", "local"), st)
         self.assertTrue(any("this job's own model" in n for n in st["notes"]), st["notes"])
 
-    def test_a_planner_that_returns_junk_twice_fails_the_job(self):
+    def test_a_planner_that_keeps_returning_junk_fails_the_job(self):
         self.env.stub.queue(OPENAI_PATH, *UNPLANNABLE)
         out = self.eng.start_job("make a.py", "demo")
         st = self.wait(out["job_id"])
         self.assertEqual(st["state"], "failed", st)
-        self.assertIn("did not produce a milestone list after two tries", st["reason"])
+        self.assertIn("did not produce a milestone list after three tries", st["reason"])
         self.assertEqual(st["milestones"], [])
 
     def test_bad_input_and_busy(self):

@@ -91,4 +91,6 @@ def post_wake(app, req):
     if app.model is None and not body.get("model"):
         raise ApiError(400, "no model selected")
     entry = _entry(app, body)
+    if getattr(getattr(app, "runner", None), "team_job_active", False):  # build 127: say how it stands; loading it now would push out the team's model
+        return 200, _with_progress(entry, _answer(entry, False))
     return 200, _with_progress(entry, _answer(entry, True, body.get("select") is True))

@@ -2,6 +2,29 @@
 
 Trigami's version number is shared by every way it is delivered, and the build number counts every build handed out. This changelog is written in plain words for people who use the app. Earlier internal development builds are summarized under 1.3.0, because they were never released to the public as separate versions.
 
+## 2.4.0 build 127 (2026-12-31)
+
+### Build with a team
+- A new item in the + menu, "Build with a team": up to three models on your own hardware take turns on one job. One drafts a proposal, one gives its opinion on it, one builds, and one checks the finished work. The same model may be picked more than once. An optional extra model gives a third opinion on the plan and checks the finished work a second time.
+- It is off unless you pick it for a project. It is only for very long or hard projects that one model struggles with, and it takes longer than one model, because each switch can add up to about two minutes.
+- A problem the check names is fixed only when Trigami itself sees its small test fail. A team job asks by the same rules as a plain job, and a longer job has more steps that can ask. What would need your yes in the planning and checking turns is declined instead.
+- From a terminal: `trigami job start "the goal" --model BUILDER --plan-with PLANNER --check-with CHECKER`, and `--extra NAME` for the extra model.
+
+### Jobs
+- Every job, also with one model, runs its steps' tests once more at the end and says which one does not pass. These runs ask nothing; a test that would need your yes is not run and is named.
+- The planner is told how long a step's test may be and gets three tries instead of two.
+- A step's test that Windows PowerShell cannot read no longer ends the job. The work is kept and the planner is asked for another test.
+- After a step is undone and tried again, the job can still edit the files it made itself.
+- A link or folder link in the project that leads outside it is left out of saving and undo. If Git already tracks files behind it, the job does not run and says which folder. Files you changed are copied aside before a resumed job puts the project back.
+
+### Windows sandbox
+- Python tests that use temporary folders work. Before, they could fail or never end.
+- A Python program can read what another program it starts prints. Node programs still cannot in the sandbox.
+
+### Safety
+- Fewer false alarms: quoted text that is only compared or printed, such as "mean: 2.67", is no longer read as a file name in the common cases.
+- The project's Git folder and editor settings folders are better protected.
+
 ## 2.3.1 build 126 (2026-12-27)
 
 ### Work on another computer

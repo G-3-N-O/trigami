@@ -275,7 +275,15 @@ def get_job(app, req):
 def post_job_start(app, req):
     b = _body(req)
     _models.check_costly(app, b.get("model"), b.get("confirm"))
-    return 200, app.runner.start_job(b.get("goal"), b.get("model"))
+    return 200, app.runner.start_job(b.get("goal"), b.get("model"), **({"team": b["team"]} if "team" in b else {}))
+
+
+def get_job_team(app, req):
+    return 200, app.runner.team_choices()
+
+
+def post_job_team_forget(app, req):
+    return 200, app.runner.forget_team()
 
 
 def post_job_stop(app, req):
@@ -1337,6 +1345,8 @@ _route("POST", r"/api/queue/remove", post_queue_remove)
 _route("POST", r"/api/queue/send-now", post_queue_send_now)
 _route("GET", r"/api/job", get_job)
 _route("POST", r"/api/job/start", post_job_start)
+_route("GET", r"/api/job/team", get_job_team)
+_route("POST", r"/api/job/team/forget", post_job_team_forget)
 _route("POST", r"/api/job/stop", post_job_stop)
 _route("POST", r"/api/job/resume", post_job_resume)
 _route("POST", r"/api/confirm", post_confirm)

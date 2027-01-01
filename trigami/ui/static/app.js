@@ -1733,6 +1733,7 @@
   /* ---- jobs (build 27): a long goal as milestones; the Job block sits above the plan ---- */
   var JOB_WORDS = { planning: "Planning", running: "Running", waiting: "Waiting for you", done: "Done", failed: "Failed", stopped: "Stopped" };
   var JOB_LIVE = { planning: true, running: true, waiting: true };
+  var TURN_WORDS = { waiting: "waiting", running: "working", done: "done", skipped: "skipped" };   /* build 127: a team job's turns */
   function jobSpent(j) {
     var s = j.spent || {}, c = j.caps || {}, lim = j.limits || {};   /* build 79: the limits a job has earned, else its own caps */
     var maxSteps = lim.steps || c.max_total_steps, maxMin = lim.minutes || c.max_minutes;
@@ -1749,12 +1750,20 @@
     box.appendChild(h("div", { cls: "plan-head" }, h("span", { text: "Job" }), h("span", { cls: "plan-count", text: passed + "/" + ms.length }),
       h("span", { cls: "job-state", text: JOB_WORDS[j.state] || j.state })));
     if (j.goal) box.appendChild(h("div", { cls: "job-goal", text: j.goal }));
+    if (j.turns && j.turns.length) {
+      var turns = h("div", { cls: "job-turns", attrs: { role: "list", "aria-label": "Turns" } });   /* not a ul: the plan's check boxes are for steps */
+      j.turns.forEach(function (t) {
+        turns.appendChild(h("div", { cls: "job-turn " + t.state, attrs: { role: "listitem" } },
+          h("span", { text: t.name + ": " + t.label }), h("span", { cls: "job-tag", text: TURN_WORDS[t.state] || t.state })));
+      });
+      box.appendChild(turns);
+    }
     box.appendChild(h("div", { cls: "meters meters-host job-meters", hidden: true }));
     var ol = h("ol", { cls: "job-ms" });
     ms.forEach(function (m, i) {
-      var cls = m.state === "passed" ? "done" : (m.state === "failed" ? "failed" : (m.state === "running" ? "running" : ""));
+      var cls = m.state === "passed" ? "done" : (m.state === "failed" || m.state === "not_fixed" ? "failed" : (m.state === "running" ? "running" : ""));
       var li = h("li", { cls: cls }, h("span", { text: m.title }));
-      var tag = m.state + (m.tries ? ", " + m.tries + (m.tries === 1 ? " try" : " tries") : "");
+      var tag = String(m.state).replace("_", " ") + (m.tries ? ", " + m.tries + (m.tries === 1 ? " try" : " tries") : "");
       li.appendChild(h("span", { cls: "job-tag", text: tag }));
       ol.appendChild(li);
     });
@@ -3303,6 +3312,56 @@
         });
     });
   }
+  /* "Build with a team" (build 127): up to three models on the person's own hardware take turns on one job, and an optional
+     Extra model that is another one than the Plan and Check models. */
+  var TEAM_ROLES = [["plan", "Plan with"], ["build", "Build with"], ["check", "Check with"], ["extra", "Extra model (optional)"]];
+  var TEAM_EXTRA_HINT = "Gives a third opinion on the plan and checks the finished project a second time.";
+  var TEAM_WHEN_HINT = "For long or hard projects that one model struggles with. Takes longer than one model.";
+  function teamDialog() {
+    api("GET", "/api/job/team").then(function (r) {
+      var input = $("#task-input"), typed = input ? input.value : "", models = r.models || [], picks = {}, rec;
+      var goal = h("textarea", { id: "team-goal", rows: 4 });
+      goal.value = typed.replace(/^\s*\/job(\s|$)/, "").trim();
+      var fields = TEAM_ROLES.map(function (role) {
+        var extra = role[0] === "extra";
+        var options = (extra ? [{ name: "", label: "None" }] : []).concat(models);
+        var sel = picks[role[0]] = h("select", { id: "team-" + role[0], attrs: extra ? { "aria-describedby": "team-extra-hint" } : {},
+          on: { change: freeExtra } }, options.map(function (m) { return h("option", { value: m.name, text: m.label }); }));
+        sel.value = r.pick[role[0]] || "";
+        return h("div", { cls: "field" }, h("label", { cls: "lab", for: "team-" + role[0], text: role[1] }), sel,
+          extra ? h("p", { cls: "hint", id: "team-extra-hint", text: TEAM_EXTRA_HINT }) : null);
+      });
+      /* a model that plans or checks already is no extra pair of eyes: it cannot be picked there */
+      function freeExtra() {
+        if (!picks.extra) return;
+        var taken = [picks.plan.value, picks.check.value];
+        [].forEach.call(picks.extra.options, function (o) { o.disabled = !!o.value && taken.indexOf(o.value) >= 0; });
+        if (picks.extra.value && taken.indexOf(picks.extra.value) >= 0) picks.extra.value = "";
+      }
+      freeExtra();
+      var err = h("p", { cls: "status-bad", attrs: { role: "alert" } });
+      var start = h("button", { type: "button", cls: "btn primary", text: "Start", disabled: !models.length, on: { click: go } });
+      function go() {
+        if (!goal.value.trim()) { err.textContent = "Say what to build first."; goal.focus(); return; }
+        start.disabled = true; err.textContent = "";
+        var team = { plan: picks.plan.value, build: picks.build.value, check: picks.check.value, extra: picks.extra.value };
+        api("POST", "/api/job/start", { goal: goal.value, model: team.build, team: team }).then(function () {
+          closeDialog(rec);
+          if (input && input.value === typed) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); }
+        }).catch(function (e) { start.disabled = false; err.textContent = (e && e.message) || "Something went wrong"; });
+      }
+      var forget = r.saved ? h("button", { type: "button", cls: "btn ghost", text: "Stop using a team here", on: { click: function () {
+        api("POST", "/api/job/team/forget", {}).then(function () { closeDialog(rec); toast("/job uses the picked model again in this project"); }).catch(fail);
+      } } }) : null;
+      var note = models.length ? "Models take turns, so each switch adds up to about two minutes." : "No model on your own hardware is set up. Add one on the Models screen.";
+      rec = openDialog({ title: "Build with a team", cls: "narrow",
+        body: h("div", null, h("p", { cls: "hint", id: "team-when-hint", text: TEAM_WHEN_HINT }), h("div", { cls: "field" }, h("label", { cls: "lab", for: "team-goal", text: "What to build" }), goal), fields, h("p", { cls: "hint", text: note }), err),
+        foot: h("div", { cls: "dialog-foot" }, forget, h("button", { type: "button", cls: "btn", text: "Cancel", on: { click: function () { closeDialog(rec); } } }), start),
+        focus: function () { return goal; } });
+    }).catch(fail);
+  }
+  TRI.composerMenu.push({ id: "team", label: "Build with a team", onClick: teamDialog });
+
   /* build 69 (A0): the composer's "+" menu, built from Trigami.composerMenu (hidden while nothing is registered). It reuses the pin menu's look. */
   function renderComposerMenu() {
     var host = $("#composer-extra");

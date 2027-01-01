@@ -148,12 +148,15 @@ def open_session(
     recall: bool = True,
     login_context=None,
     desktop=None,
+    only: frozenset[str] | None = None,
 ) -> Session:
     """Apply the safety checks and build the policy, tools, executor and provider.
 
     `braveheart` must only be True after the typed phrase was seen. Raises ConfigError
     when the settings are unsafe (remote with auto-allow, config inside a root).
     `on_banner` gets the final settings once the checks passed, before anything is built.
+    `only` (build 127) is the allowlist of a team job's read-only turns: no other tool runs and no MCP server is started. Extensions
+    load only when the turn may run commands.
     """
     from .bhlines import PROTECT_KEYS
     bh_lines = None  # build 84: the Braveheart restriction lines this run starts with (the GUI's broker supplies them through `confirm`)
@@ -217,13 +220,17 @@ def open_session(
         toolbox.specs.pop("web_search", None)  # search reads the web through the same machinery: one switch
     _attach_memory(home, workspace, policy, toolbox, tools_off)
     pstate = _attach_project_state(workspace, toolbox, tools_off) if project_state else None
-    ext, ext_warnings = _attach_extensions(home, workspace, policy, toolbox, tools_off)
+    # build 127: a turn that can run commands keeps the extensions that hold commands back; `only` keeps their tools out
+    ext, ext_warnings = ((None, ()) if only is not None and "shell" not in only
+                         else _attach_extensions(home, workspace, policy, toolbox, tools_off))
     _attach_desktop(home, policy, toolbox, tools_off, desktop)  # after the extensions: the reserved name is theirs to lose
     if recall:  # build 72: Microsoft Graph tools, only while signed in, and never in a job or MCP-worker run (their answers may go to a cloud model: the same switch as `recall`)
         _attach_graph(home, policy, toolbox, tools_off)
     mcp_owned = False
     mcp_warnings: tuple[str, ...] = ()
-    if mcp is None and _mcp_configured(home):
+    if only is not None:
+        mcp = None
+    elif mcp is None and _mcp_configured(home):
         from .mcp import McpManager
         mcp, mcp_owned = McpManager(home, lambda: policy.rootset_paths()), True
     if mcp is not None:
@@ -242,6 +249,9 @@ def open_session(
     })
     executor = Executor(policy, toolbox, confirm, max_output_chars=max_output, audit=audit)
     executor.place = place
+    if only is not None and settings.private_mode:
+        only = only - {"web_search", "fetch_url"}  # Private mode: a team's ideas turn reads the project only
+    executor.only = only
     _attach_tool_folders(home, workspace, project_name, policy, toolbox, audit, hard)
     if ext is not None:
         ext.bind(executor)

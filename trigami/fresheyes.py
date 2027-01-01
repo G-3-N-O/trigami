@@ -171,8 +171,8 @@ def asserted(output: str, root: Path) -> bool:
 class Kept:
     """The project's files as they were before the test ran."""
 
-    def __init__(self, root: Path) -> None:
-        self.root = root
+    def __init__(self, root: Path, kept: str = KEPT) -> None:
+        self.root, self.kept = root, kept
         self.files, self.complete = snapshot(root, GATE_SKIP_DIRS)
         self.folders = self._folders() if self.complete else set()
         self.saved: dict[str, tuple[bytes, int]] = {}  # content and mode
@@ -214,9 +214,9 @@ class Kept:
         """A copy of what is at `path` now, before anything is done to it: the person may have saved it while the test ran. No later run
         clears that folder. An OSError means there is no good copy, so the file has to stay as it is."""
         if not self.place:
-            if (self.root / KEPT).resolve() != self.root.resolve() / KEPT:
+            if (self.root / self.kept).resolve() != self.root.resolve() / self.kept:
                 raise OSError("a link leads somewhere else")
-            place = now = f"{KEPT}/{time.strftime('%Y%m%d-%H%M%S')}"
+            place = now = f"{self.kept}/{time.strftime('%Y%m%d-%H%M%S')}"
             n = 1
             while (self.root / place).exists():
                 n += 1
@@ -270,7 +270,7 @@ class Kept:
         elif self.place:  # every copy failed
             shutil.rmtree(self.root / self.place, ignore_errors=True)
             try:
-                (self.root / KEPT).rmdir()
+                (self.root / self.kept).rmdir()
             except OSError:
                 pass  # it holds the files of an earlier run
         return changed
@@ -282,6 +282,56 @@ class Kept:
         where = f" (the other versions are kept in {self.place}/)" if self.copies else ""
         out = [f"{PUT_BACK}{where}: {names(self.back)}"] if self.back else []
         return out + [NOT_PUT_BACK + names(self.left)] if self.left else out
+
+
+def clear(root: Path, folder: str = FOLDER) -> bool:
+    """Remove a small test's folder. False when it is still there, or is a link."""
+    path = root / folder
+    if not os.path.lexists(path):
+        return True
+    if path.resolve() != root.resolve() / folder:
+        return False  # a link, in the folder or on the way to it
+    shutil.rmtree(path, ignore_errors=True)
+    return not path.exists()
+
+
+def program_for(language: str, commands) -> str:
+    """The Python the project's own tests used (a project's virtual environment holds what the code imports), else the usual name.
+    `commands` are the shell commands to look in, the newest first."""
+    if language == "python":
+        for command in commands:
+            used = _PYTHON.search(command) if is_test_command(command) else None
+            if used:  # a path from the project folder is one from the test's folder now
+                return UP + used[1] if re.match(r"[^~/\\:]+[/\\]", used[1]) else used[1]
+    return LANGUAGES[language].program
+
+
+def run_test_file(root: Path, folder: str, kept_folder: str, name: str, content: str, program: str, call, seen: dict) -> str:
+    """One run of a small test in `folder` (two levels below the project): its output, "" when it did not run. `call(tool, args)` goes
+    through the executor and its policy. The folder is there only while the test runs, and what the test changed in the project is put
+    back: `seen["meddled"]` says whether it did, `seen["notes"]` what the person has to know about those files."""
+    new_scratch, kept = not (root / SCRATCH_DIR).exists(), None
+    if not clear(root, folder):  # left behind by a run that was cut off
+        return ""
+    try:
+        wrote = call("write_file", {"path": f"{folder}/{name}", "content": content + "\n"})
+        if wrote.status != "ok" or wrote.text.startswith("error:"):
+            return ""
+        kept = Kept(root, kept_folder)
+        if not kept.complete:
+            return ""
+        res = call("shell", {"command": f"cd {folder}; {program} {name}"})
+        return res.text if res.status == "ok" else ""
+    finally:
+        if kept is not None and kept.complete:
+            seen["meddled"] = kept.put_back()
+            seen.setdefault("notes", []).extend(kept.words())
+        clear(root, folder)
+        if new_scratch:
+            try:
+                (root / SCRATCH_DIR).rmdir()
+            except OSError:
+                pass  # never made, or something else lies in it
 
 
 class FreshEyes:
@@ -413,65 +463,37 @@ class FreshEyes:
 
     # -- the test
     def _program(self) -> str:
-        """The Python the run's own tests used (a project's virtual environment holds what the code imports), else the usual name."""
-        if self.language == "python":
-            for rec in reversed(self.agent.gate.shells):
-                used = _PYTHON.search(rec["command"]) if is_test_command(rec["command"]) else None
-                if used:  # a path from the project folder is one from the test's folder now
-                    return UP + used[1] if re.match(r"[^~/\\:]+[/\\]", used[1]) else used[1]
-        return LANGUAGES[self.language].program
+        return program_for(self.language, (rec["command"] for rec in reversed(self.agent.gate.shells)))
 
     def _call(self, tool: str, args: dict):
         """One call through the executor and its policy. The gate does not record it: the file and the test are not the run's own work."""
-        ex = self.agent.executor
+        a = self.agent
+        ex, shell = a.executor, tool == "shell"
+        if shell:
+            a._note_shell_attempt()
+        before = a._judge_end_check(args, None) if shell else None
         told, ex.on_result = getattr(ex, "on_result", None), None
         try:
-            return ex.run(tool, args)
+            res = ex.run(tool, args)
         finally:
             ex.on_result = told
+        if shell:
+            a._judge_end_check(args, before)
+        return res
 
     def _run(self) -> str:
-        """The output of one run of the test, "" when it did not run. Its folder is there only while it runs, and what it changed in the
-        project is put back."""
-        a, root = self.agent, Path(self.agent.gate.root)
-        name, new_scratch, kept = NAME + LANGUAGES[self.language].ending, not (root / SCRATCH_DIR).exists(), None
+        """The output of one run of the test, "" when it did not run."""
+        seen = {"meddled": False, "notes": self.notes}
         self.meddled = False
-        if not self._clear(root):  # left behind by a run that was cut off
-            return ""
         try:
-            wrote = self._call("write_file", {"path": f"{FOLDER}/{name}", "content": self.test + "\n"})
-            if wrote.status != "ok" or wrote.text.startswith("error:"):
-                return ""
-            kept = Kept(root)
-            if not kept.complete:
-                return ""
-            args = {"command": f"cd {FOLDER}; {self._program()} {name}"}
-            a._note_shell_attempt()
-            before = a._judge_end_check(args, None)
-            res = self._call("shell", args)
-            a._judge_end_check(args, before)
-            return res.text if res.status == "ok" else ""
+            return run_test_file(Path(self.agent.gate.root), FOLDER, KEPT, NAME + LANGUAGES[self.language].ending, self.test,
+                                 self._program(), self._call, seen)
         finally:
-            if kept is not None and kept.complete:
-                self.meddled = kept.put_back()
-                self.notes += kept.words()
-            self._clear(root)
-            if new_scratch:
-                try:
-                    (root / SCRATCH_DIR).rmdir()
-                except OSError:
-                    pass  # never made, or something else lies in it
+            self.meddled = seen["meddled"]
 
     @staticmethod
     def _clear(root: Path) -> bool:
-        """Remove the test's folder. False when it is still there, or is a link."""
-        folder = root / FOLDER
-        if not os.path.lexists(folder):
-            return True
-        if folder.resolve() != root.resolve() / FOLDER:
-            return False  # a link, in the folder or on the way to it
-        shutil.rmtree(folder, ignore_errors=True)
-        return not folder.exists()
+        return clear(root)
 
     def _send_back(self, messages: list[dict], turn, step: int, output: str) -> None:
         a = self.agent

@@ -596,8 +596,11 @@ class WorkerEngine:
         if kind == "job":
             jr.snapshot = data
         elif kind == "note":
+            from ..job.loop import TESTING_AFTER, TESTING_BEFORE
             if str(data.get("message", "")).startswith("The job's limit was raised"):
                 return  # job_status reports it as `growth_note`; it must not push the planner's own notes out of the tail
+            if data.get("message") in (TESTING_BEFORE, TESTING_AFTER):
+                return  # progress only: how the tests ended is a note of its own
             jr.notes.append(clean(data.get("message", ""))[:300])
             del jr.notes[:-MAX_ACTIVITY]
 
@@ -692,7 +695,7 @@ class WorkerEngine:
             out["growth_note"] = clean(grow_note)
         if jr is not None:
             out["planner"] = snap.get("planner") or {}
-            out["notes"] = list(jr.notes[-5:])
+            out["notes"] = list(jr.notes[-6:])  # one more than before: the job ends with how its tests ran
             if live:
                 out["last_activity"] = list(jr.activity[-3:])
                 if jr.waiting:

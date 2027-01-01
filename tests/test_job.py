@@ -304,19 +304,35 @@ class PlannerReplyTests(unittest.TestCase):
         self.assertIn("not usable", prov.calls[1][0][1]["content"])
         self.assertIsNone(prov.calls[0][1], "no tools are ever sent")
 
-    def test_two_bad_replies_raise_plan_failed_for_every_kind(self):
+    def test_the_prompts_name_the_check_limit_and_the_way_past_it(self):
+        for system in (pl.PLAN_SYSTEM, pl.REVISE_SYSTEM):
+            self.assertIn(f"at most {pk.MAX_TEST} characters", system)
+            self.assertIn(pl.LONG_CHECK, system)
+
+    def test_a_test_that_is_too_long_is_asked_again_with_its_length(self):
+        long = "python -c " + "x" * pk.MAX_TEST
+        first = json.dumps({"milestones": [{"title": "a", "task": "t", "test": long}, {"title": "b", "task": "t", "test": "t"}]})
+        prov = FakeProvider([first, good(2)])
+        p, _ = planner_with(prov)
+        self.assertEqual(len(p.plan("g")), 2)
+        again = prov.calls[1][0][1]["content"]
+        self.assertIn(f"milestone 1: the test is {len(long)} characters and may be at most {pk.MAX_TEST}.", again)
+        self.assertIn(pl.LONG_CHECK.rstrip("."), again)
+        self.assertNotIn("..", again.split("not usable:")[1])
+
+    def test_three_bad_replies_raise_plan_failed_for_every_kind(self):
         for e in (LOCAL, entry(), signin_entry()):
-            prov = FakeProvider(["nope", "still nope", "never asked"])
+            prov = FakeProvider(["nope", "still nope", "no", "never asked"])
             p, _ = planner_with(prov, e=e)
             with self.assertRaises(pl.PlanFailed) as cm:
                 p.plan("build the whole thing")
-            self.assertEqual(len(prov.calls), 2, "two tries and no more")
+            self.assertEqual(len(prov.calls), 3, "three tries and no more")
             model = e.model if e.model != "default" else e.name
-            self.assertEqual(str(cm.exception), f"The planner ({model}) did not produce a milestone list after two tries, so the "
+            self.assertEqual(str(cm.exception), f"The planner ({model}) did not produce a milestone list after three tries, so the "
                              "job stopped before any work. Try again, make the goal shorter or clearer, or plan with your "
                              "Claude sign-in or an API key (Settings > Advanced > Plan long jobs with).")
 
-    def test_the_two_tries_are_counted_across_a_hand_over(self):
+    def test_the_tries_are_counted_across_a_hand_over(self):
         e = entry()
         calls = []
 
@@ -687,7 +703,7 @@ class LoopTests(Tmp):
         lp = self.loop(lambda *a: runs.append(a) or done_summary(), [], planner=planner)
         p = lp.start("a goal the planner cannot cut", "stub")
         self.assertEqual(p.state, "failed")
-        self.assertIn("did not produce a milestone list after two tries, so the job stopped before any work", p.reason)
+        self.assertIn("did not produce a milestone list after three tries, so the job stopped before any work", p.reason)
         on_disk = pk.load(self.ws)
         self.assertEqual((on_disk.state, on_disk.reason, on_disk.milestones), ("failed", p.reason, []))
         self.assertEqual((runs, self.tests, self.tasks), ([], [], []))

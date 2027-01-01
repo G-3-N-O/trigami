@@ -398,7 +398,10 @@ class Notifier:
         if kind is None:
             return None
         run = summary.get("run") if isinstance(summary.get("run"), (str, int)) else ""
-        self._announce(kind, make_title(project_name, kind), chat_id, str(run))
+        title = make_title(project_name, kind)
+        if summary.get("test_fails"):  # a job that ended done with one of its tests failing
+            title = f"{clean_project(project_name)}: Done, but a test fails"
+        self._announce(kind, title, chat_id, str(run))
         return kind
 
     def approval(self, title: object, chat_id: object) -> None:

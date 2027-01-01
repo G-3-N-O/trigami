@@ -385,7 +385,7 @@ class ProjectRuleExecutorTests(PolicyBase):
 
     def test_the_executor_marks_only_no_click_shell_runs_as_guarded(self):
         from trigami.executor import GUARDED_RULES
-        self.assertEqual(GUARDED_RULES, frozenset({"shell.project_rule", "job.acceptance"}))
+        self.assertEqual(GUARDED_RULES, frozenset({"shell.project_rule", "job.acceptance", "team.check"}))
         (self.ws / "calc.py").write_text("print('hi')", encoding="utf-8")
         seen = []
         ex = self.make([])

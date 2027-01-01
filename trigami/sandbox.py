@@ -335,6 +335,12 @@ def _win_api():
     advapi.CreateRestrictedToken.argtypes = [w.HANDLE, w.DWORD, w.DWORD, ctypes.c_void_p, w.DWORD, ctypes.c_void_p,
                                              w.DWORD, ctypes.c_void_p, ctypes.POINTER(w.HANDLE)]
     advapi.CreateRestrictedToken.restype = w.BOOL
+    advapi.SetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD]
+    advapi.SetTokenInformation.restype = w.BOOL
+    advapi.GetLengthSid.argtypes = [ctypes.c_void_p]
+    advapi.GetLengthSid.restype = w.DWORD
+    advapi.AddAccessAllowedAce.argtypes = [ctypes.c_void_p, w.DWORD, w.DWORD, ctypes.c_void_p]
+    advapi.AddAccessAllowedAce.restype = w.BOOL
     advapi.CreateProcessAsUserW.argtypes = [w.HANDLE, w.LPCWSTR, w.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, w.BOOL,
                                             w.DWORD, ctypes.c_void_p, w.LPCWSTR, ctypes.c_void_p,
                                             ctypes.POINTER(PROCESS_INFORMATION)]
@@ -551,6 +557,8 @@ def prepare_grants(home: Path, key: str, sid_str: str, rw: list[Path], ro: list[
     for secret files like the others, and a folder that cannot be opened is a note, not a failure of the command."""
     notes: list[str] = []
     home_r = os.path.normcase(str(Path(home).resolve()))
+    from . import pyhook
+    hook = [os.path.normcase(str(f)) for f in pyhook.folders()]
     with _lock:
         rec = _load_grants(home)
         mine = rec["projects"].setdefault(key, {"sid": sid_str, "pids": [], "paths": {}, "denied": []})
@@ -575,6 +583,9 @@ def prepare_grants(home: Path, key: str, sid_str: str, rw: list[Path], ro: list[
                 broad = too_broad(p)
                 if broad:
                     notes.append(f"{p} is {broad}, so it was not opened to the sandbox")
+                    continue
+                if mode == "rw" and any(n == h or n.startswith(h + os.sep) or h.startswith(n + os.sep) for h in hook):
+                    notes.append(f"{p} holds Trigami's Python helper, so it was not opened to the sandbox for writing")
                     continue
                 if not (mine["paths"].get(str(p)) == mode and _has_ace(p, sid_str)):
                     mine["paths"][str(p)] = mode  # recorded first, so a failure part way is still revocable
@@ -615,9 +626,14 @@ _GRANT_ANCESTORS = True
 # extended attributes, delete or rename it, or change its permissions or owner. The rights are named one by one: W
 # carries SYNCHRONIZE, and a deny of that blocks reads too. Inside a protected folder, delete (D) is denied for the
 # folder itself only: a DELETE deny on a program file stops Windows from starting it (an embedded Python, found
-# in testing), and without the right to add files a deleted file cannot be replaced, only lost.
+# in testing), and without the right to add files a deleted file cannot be replaced, only lost. Git's and the editors' own
+# folders hold no program the command has to start, and losing a file there (.git/config, .git/HEAD) matters, so delete is
+# denied for everything in them too (build 127): DE, the delete right alone, since a deny of D also stops them being read.
 _GUARD_DENY = "(WD,AD,WEA,WA,D,DC,WDAC,WO)"
 _GUARD_DENY_TREE = "(OI)(CI)(WD,AD,WEA,WA,DC,WDAC,WO) (D)"
+_GUARD_DENY_KEPT_TREE = "(OI)(CI)(WD,AD,WEA,WA,DE,DC,WDAC,WO) (D)"
+_KEPT_FOLDERS = frozenset({".git", ".hg", ".githooks", ".husky", ".vscode", ".idea", ".devcontainer", ".fleet", ".zed", ".vs",
+                           ".cursor", ".claude"})
 
 
 def prepare_guard(home: Path, key: str, gsid: str, root: Path, paths: list[Path]) -> None:
@@ -641,7 +657,8 @@ def prepare_guard(home: Path, key: str, gsid: str, root: Path, paths: list[Path]
                 real.relative_to(root)
             except (OSError, ValueError, RuntimeError):
                 raise SandboxError(f"{p} could not be protected; the command was not run") from None
-            wanted.append((real, _GUARD_DENY_TREE if real.is_dir() else _GUARD_DENY))
+            tree = _GUARD_DENY_KEPT_TREE if real.name.lower() in _KEPT_FOLDERS else _GUARD_DENY_TREE
+            wanted.append((real, tree if real.is_dir() else _GUARD_DENY))
             if real.parent != root and all(w[0] != real.parent for w in wanted):
                 wanted.append((real.parent, "(DC)"))
         for p, rights in wanted:
@@ -917,9 +934,38 @@ def restricting_sids(proj_sid: str, block_network: bool = False) -> list[str]:
     return sids + [NET_MARKER_SID] if block_network else sids
 
 
-def _restricted_token(sid_strings: list[str]):
+def _open_new_objects(token, sid) -> None:
+    """Add one entry, full access for `sid`, to the token's default access list, which pipes, processes and other objects get
+    when a program makes them without naming a list. Without it the second check finds no restricting SID with write access,
+    so a confined program cannot open the write end of its own pipe and cannot capture another program's output (build 127).
+    `sid` must be this one run's own: with a SID that two runs share, one could write into the other's processes. Only this
+    token is changed. Named pipes get Windows' own list instead (ARCHITECTURE 1.23)."""
+    a = _win_api()
+    c, w = a.ctypes, a.w
+    need = w.DWORD(0)
+    a.advapi.GetTokenInformation(token, 6, None, 0, c.byref(need))  # TokenDefaultDacl
+    buf = c.create_string_buffer(max(need.value, c.sizeof(c.c_void_p)))
+    if not a.advapi.GetTokenInformation(token, 6, buf, len(buf), c.byref(need)):
+        raise SandboxError(f"could not read the token's access list (Windows error {c.get_last_error()})")
+    old = c.cast(buf, c.POINTER(c.c_void_p))[0]
+    if not old:
+        return  # no list at all: new objects are open already
+    size = c.cast(old, c.POINTER(w.WORD))[1]  # ACL.AclSize
+    grown = size + 8 + a.advapi.GetLengthSid(sid)  # ACCESS_ALLOWED_ACE without its SID is 8 bytes
+    acl = c.create_string_buffer(grown)
+    c.memmove(acl, old, size)
+    c.cast(acl, c.POINTER(w.WORD))[1] = grown
+    info = c.c_void_p(c.addressof(acl))
+    if not (a.advapi.AddAccessAllowedAce(acl, c.cast(old, c.POINTER(c.c_ubyte))[0], 0x10000000, sid)  # GENERIC_ALL
+            and a.advapi.SetTokenInformation(token, 6, c.byref(info), c.sizeof(info))):
+        raise SandboxError(f"could not set the token's access list (Windows error {c.get_last_error()})")
+
+
+def _restricted_token(sid_strings: list[str], own: str = ""):
     """A copy of this process's token with most privileges dropped and the restricting SIDs set: every
-    access check must then pass for the user AND for the restricting SIDs. Returns (handle, SIDs to free)."""
+    access check must then pass for the user AND for the restricting SIDs. `own`, one of them, is the run's SID, which
+    the pipes the command makes are opened to. It is not the project's: that would let a guarded command open an
+    unguarded one. Returns (handle, SIDs to free)."""
     a = _win_api()
     c, w = a.ctypes, a.w
     tok = w.HANDLE()
@@ -939,6 +985,12 @@ def _restricted_token(sid_strings: list[str]):
         # DISABLE_MAX_PRIVILEGE (1): drop every privilege except change-notify.
         if not a.advapi.CreateRestrictedToken(tok, 1, 0, None, 0, None, len(sids), sarr, c.byref(new)):
             raise SandboxError(f"could not restrict the token (Windows error {c.get_last_error()})")
+        if own:
+            try:
+                _open_new_objects(new, owned[sid_strings.index(own)])
+            except Exception:
+                a.k32.CloseHandle(new)
+                raise
         return new, owned
     except Exception:
         for p in owned:
@@ -1109,6 +1161,22 @@ def temp_dir(key: str) -> Path:
     return base
 
 
+def _add_python_hook(env: dict, home: Path, key: str, sid: str) -> None:
+    """Put `pyhook`'s folder, readable to this project, in front of the command's PYTHONPATH (`python -I` and `-E` ignore it).
+    Best effort and silent: without it only Python's private temporary folders do not work."""
+    from . import pyhook
+    hook = pyhook.folder()
+    if hook is None:
+        return
+    try:
+        if prepare_grants(home, key, sid, rw=[], ro=[hook]):
+            return  # a note: the folder was not opened
+    except SandboxError:
+        return
+    name = next((k for k in env if k.upper() == "PYTHONPATH"), "PYTHONPATH")
+    env[name] = os.pathsep.join([str(hook), *([env[name]] if env.get(name) else [])])
+
+
 def run_windows(argv: list[str], *, cwd: str, env: dict, timeout: float, rw: list[Path], ro: list[Path],
                 network: bool, home: Path, key: str, tools: list[Path] | tuple = (),
                 guard: list[Path] | None = None, guard_root: Path | None = None, on_started=None, spool: str | None = None) -> Result:
@@ -1131,12 +1199,15 @@ def run_windows(argv: list[str], *, cwd: str, env: dict, timeout: float, rw: lis
                                tools=[Path(p) for p in tools])
         env = dict(env)
         env["TEMP"] = env["TMP"] = str(tmp)
+        _add_python_hook(env, home, key, sid)
         sids = restricting_sids(sid, block_network=not network)
         if guard is not None:
             gsid = guard_sid(home, key)
             prepare_guard(home, key, gsid, Path(guard_root or cwd), list(guard))
             sids = sids + [gsid]
-        spec = {"argv": argv, "cwd": cwd, "env": env, "timeout": timeout, "proj_sid": sid, "sids": sids,
+        own = _new_sid()  # this run's alone, a new one each time: on no file and not in the grants record
+        sids = sids + [own]
+        spec = {"argv": argv, "cwd": cwd, "env": env, "timeout": timeout, "proj_sid": sid, "sids": sids, "own_sid": own,
                 "spool": spool}  # spool: the helper copies the output to <spool>.out/.err as it arrives (build 69)
         # The launch happens in a helper process with a console of its own (hidden): the restricted token
         # cannot start a console host, and without this the command would share the harness's console and
@@ -1214,7 +1285,7 @@ def _launch(spec: dict) -> Result:
     _protect_process(sid)  # this helper holds nothing secret, but a command that ended it would end itself with it
     station, desktop, desktop_name = _create_desktop(sid)
     try:
-        token, owned = _restricted_token(spec["sids"])
+        token, owned = _restricted_token(spec["sids"], own=spec.get("own_sid", ""))
     except Exception:
         a.user32.CloseDesktop(desktop)
         raise

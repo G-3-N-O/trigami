@@ -525,6 +525,12 @@ def _norm_host(host: str) -> str:
     return h[4:] if h.startswith("www.") else h
 
 
+def _address_tail(url: str) -> str:
+    """Path, query and fragment: what an address carries after the host."""
+    start = url.find("//")
+    return url[start + 2 + len(urlsplit(url).netloc):] if start >= 0 else url
+
+
 def hosts_in_text(text: str) -> set[str]:
     """The hosts a person named in their own words: the host of every address (https://..., any scheme) and every bare domain
     (example.com). File names with a common extension (report.docx, app.py) and the domain of an e-mail address do not count."""
@@ -741,6 +747,8 @@ class Policy:
         # Launch 2.0 (B8): hosts the person named in their own request (note_user_text). Once the run has read outside content, a
         # fetch_url GET to any other host asks first.
         self.user_hosts: set[str] = set()
+        # Set on a team job's building run after its planning read the web: the sites a long address may still go to.
+        self.long_get_hosts: frozenset[str] | None = None
         # B8: label -> the calls that added it. A check of the very call that added a label ignores that label, so a call judged twice
         # (lookfirst's plan, then the executor) is not held back by its own mark. Labels added elsewhere (the browser, a carried run) count.
         self._outside_src: dict[str, set[str]] = {}
@@ -839,6 +847,13 @@ class Policy:
         d = self._check(tool, args)
         if d.verdict == DENY or not isinstance(args, dict):
             return d
+        if self.long_get_hosts is not None and tool == "fetch_url" and not self.settings.braveheart:
+            try:
+                declined = self._long_get_refusal(args)
+            except Exception:
+                declined = Decision(DENY, "the address could not be checked", rule="exfil.job_long_get")  # fail closed
+            if declined is not None:
+                return declined
         try:  # launch 2.0 (B8): added on top of the decision, never in place of it, so every refusal, lock and address pin stays
             outside = self._outside_read_guard(tool, args)
         except Exception:
@@ -856,6 +871,25 @@ class Policy:
         except Exception:
             pass
         return d
+
+    def _long_get_refusal(self, args: dict) -> Decision | None:
+        """A building run of a team job whose planning read the web: an address long enough to carry data, to a site the person did
+        not name, is declined. No question is added; this computer and named sites are left as they are."""
+        url = str(args.get("url", "")).strip()
+        host = _norm_host(urlsplit(url).hostname or "")
+        if str(args.get("method", "GET") or "GET").upper() not in ("GET", "HEAD") or not host:
+            return None
+        try:
+            here = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            here = host == "localhost" or host.endswith(".localhost")
+        if here or any(host == n or host.endswith("." + n) for n in self.long_get_hosts):
+            return None
+        labels_in_front = len(host) - len(".".join(host.split(".")[-2:]))  # data can leave in the name too
+        if len(_address_tail(url)) + labels_in_front <= OUTSIDE_TAIL_MAX:
+            return None
+        return Decision(DENY, "this job's planning read web pages, so a long address to a site the person did not name is not "
+                              "fetched. Use a shorter address, or go on without it", rule="exfil.job_long_get")
 
     def _mark_outside_read(self, tool: str, args: dict) -> None:
         """Launch 2.0 (B8): a call that brings outside content into the run marks it (ALLOW and CONFIRM alike: over-marking only adds
@@ -2071,8 +2105,7 @@ class Policy:
             parts = urlsplit(url)
             host = _norm_host(parts.hostname or "")
             method = str(args.get("method", "GET") or "GET").upper()
-            start = url.find("//")
-            tail = url[start + 2 + len(parts.netloc):] if start >= 0 else url  # path, query and fragment: what the address carries
+            tail = _address_tail(url)
             named = [n for n in self.user_hosts if host and (host == n or host.endswith("." + n))]
             extra = (len(host) - max(len(n) for n in named)) if named else 0  # subdomain labels in front of the named host carry data too
             loopback = host in _LOOPBACK_HOSTS or host.endswith(".localhost") or host.startswith("127.")

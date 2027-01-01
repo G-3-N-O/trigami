@@ -22,6 +22,7 @@ from ..session import PROTECTED_TOOLS, _in_cloud, effective_settings, make_agent
 from ..runlock import RunLock
 from ..track import DEFAULT_COMPACT_AT
 from ..tuning import tuning_line
+from ..job import team as team_mod
 from ..job.packet import MAX_NOTE
 from .. import outcomes, redact
 from ..providers import cancelctl
@@ -513,10 +514,12 @@ class Runner:
             self._thread.start()
             return b.run_id
 
-    def _build(self, model, max_steps, tools_off, stream, recall: bool = True, origin: str | None = None) -> "_Built":
+    def _build(self, model, max_steps, tools_off, stream, recall: bool = True, origin: str | None = None,
+               only: frozenset | None = None, warm: bool = True) -> "_Built":
         """Everything a run needs before it can start: the model, the folder, a session and the run lock. Called with
         `self._lock` held; the run lock is taken last, so any error leaves nothing held. The caller starts the run
-        (a thread for the app's own runs, the calling thread for a job's)."""
+        (a thread for the app's own runs, the calling thread for a job's). `only` is a team turn's tool allowlist; `warm` False
+        leaves the model's engine alone (a team's checker may still be the one that is loaded)."""
         app = self.app
         registry, err, reg_path = app.registry()
         name = model if isinstance(model, str) and model else app.model
@@ -568,6 +571,7 @@ class Runner:
                     recall=recall,
                     login_context=self._login_context(app, run_id, origin),
                     desktop=self._desktop_context(app, run_id, entry, origin),
+                    **({"only": only, "fallback": False} if only is not None else {}),
                     **_private_scope(app),
                 )
             finally:
@@ -581,7 +585,8 @@ class Runner:
             who = self._runlock.owner() or "another program"
             session.close()
             raise ApiError(409, f"Trigami is busy with a task from {clean(who)[:80]}. Try again when it finishes.")
-        self._warm_engine(entry)
+        if warm:
+            self._warm_engine(entry)
         return _Built(run_id, session, entry, max_steps, compact_at, ws, adv, instructions, cancel)
 
     def _warm_engine(self, entry) -> None:
@@ -611,7 +616,7 @@ class Runner:
     def _run(self, run_id, session, entry, task, max_steps, compact_at, ws, probe_recall, stream=False,
              context="", instructions="", *, job: bool = False, display: str = "", milestones=None, cancel=None,
              origin: str = "remote_ui", queue_secs: float = 0.0, spec_check: bool = True, request: str | None = None,
-             resume_from: str = "") -> dict:
+             resume_from: str = "", brief: str = "", side: bool = False, words: str | None = None) -> dict:
         """The whole run on the calling thread. `job` marks a run the job loop asked for: no auto-resume, no phone
         line (the job reports for itself), the page is shown `display` instead of the long milestone task, the
         milestones go into PLAN.md, and the return value is the summary the loop judges."""
@@ -675,7 +680,7 @@ class Runner:
                                instructions=instructions, memory=memory_block(session, tuning),
                                project=str((app.projects.active() or {}).get("name") or ""), milestones=milestones,
                                project_id=str((app.projects.active() or {}).get("id") or ""),
-                               tidy=not job,
+                               tidy=not job, **({"verify": False} if side else {}),
                                # A web UI task is typed by the user (this screen, or another device holding the session token), so
                                # its origin is clean; a job's runs are not. A run that carries an earlier chat's summary or resumes
                                # on its own is tainted below (the summary may hold text from tools).
@@ -695,6 +700,12 @@ class Runner:
             agent.compact_request = self.compact_event  # build 61
             agent.run_id = run_id  # build 64: the id the saved chat turn carries (history `run_id`); Wisdom's shown_log and runs use it too
             agent.is_job = bool(job)  # build 42: a job keeps the full checks
+            if side:  # build 127: a team job's ideas or check turn
+                team_mod.side_agent(agent)
+            if brief:
+                agent.team_brief = brief
+            if words is not None:
+                agent.user_words = words  # not `context`, which the end checks read as the person's earlier words
             agent.last_milestone = last_milestone(milestones() if callable(milestones) else milestones)
             if not job:
                 agent.time_limit = self._deadline
@@ -851,9 +862,10 @@ class Runner:
                         pass
         if not job:
             return summary
-        from ..job.headless import pack_base
+        from ..job.headless import outside_read, pack_base
         tally = self._tally
-        return {"status": status, "final": summary["final"], "steps": steps, "plan": list(plan_at_end.get("steps") or []),
+        return {"outside": outside_read(session.policy),  # build 127: a team job's later sessions start with the same mark
+                "status": status, "final": summary["final"], "steps": steps, "plan": list(plan_at_end.get("steps") or []),
                 "card": summary.get("card"),
                 "base": pack_base(agent) if agent is not None else None,
                 "review": tally.review if tally else "", "review_reasons": tally.reasons if tally else ""}
@@ -1434,18 +1446,65 @@ class Runner:
             snap["state"] = "stopped"
             snap["reason"] = snap["reason"] or "The app was closed while this job was running."
         snap["live"] = self.job_active
+        if packet.team:
+            registry, _err, _path = self.app.registry()
+            packet.state = snap["state"]  # a job that is not running shows no turn as running
+            snap["turns"] = team_mod.Team(registry, self.app.home, self.app.workspace, None).lines(packet)
         return snap
 
-    def start_job(self, goal: object, model: object = None) -> dict:
+    # ---- team jobs (build 127) ----------------------------------------------------------------------
+    @property
+    def team_job_active(self) -> bool:
+        """A team job is running. The page's early wake and warm-up wait for it, so they do not push out the model whose turn it is."""
+        return self.job_active and getattr(self._job, "team", None) is not None
+
+    def _saved_team(self) -> dict:
+        """The team saved with the active project, or {}."""
+        team = (self.app.projects.active() or {}).get("team")
+        return dict(team) if isinstance(team, dict) and team.get("build") else {}
+
+    def team_choices(self) -> dict:
+        """What "Build with a team" offers: the models on the person's own hardware, and what each picker starts on."""
+        app = self.app
+        registry, _err, _path = app.registry()
+        models = [{"name": name, "label": getattr(entry, "label", "") or name} for name, entry in registry.items()
+                  if not team_mod.not_for_a_team(app.home, registry, name)]
+        allowed = [m["name"] for m in models]
+        saved = self._saved_team()
+        first = app.model if app.model in allowed else (allowed[0] if allowed else "")
+        pick = {k: saved.get(k) if saved.get(k) in allowed else first for k in ("plan", "build", "check")}
+        extra = saved.get("extra")  # none unless it was picked and can still be used
+        pick["extra"] = extra if extra in allowed and extra not in (pick["plan"], pick["check"]) else ""
+        return {"models": models, "saved": bool(saved), "pick": pick}
+
+    def forget_team(self) -> dict:
+        """`/job` in this project goes back to the one model that is picked."""
+        project = self.app.projects.active()
+        if project:
+            self.app.projects.update(project["id"], team={})
+        return {"ok": True}
+
+    def start_job(self, goal: object, model: object = None, team: object = None) -> dict:
         """Start a job on this window's model and project: the planner cuts the goal into milestones and the loop runs
-        them one by one on its own thread. Same checks as starting a run."""
+        them one by one on its own thread. Same checks as starting a run.
+
+        `team` ({plan, build, check, extra}) comes from "Build with a team" and is saved with the project; without it a project's
+        saved team is used. A team's Build pick wins over `model`, the one the composer sends along."""
         if not isinstance(goal, str) or not goal.strip():
             raise ApiError(400, "goal must be a non-empty string")
         if len(goal) > MAX_GOAL_CHARS:
             raise ApiError(400, f"goal is too long (limit {MAX_GOAL_CHARS} characters)")
         if model is not None and not isinstance(model, str):
             raise ApiError(400, "model must be a model name")
-        return self._launch_job("start", goal.strip(), model)
+        if team is not None:
+            if not isinstance(team, dict) or not team.get("build") or \
+                    any(not isinstance(team.get(k, ""), str) for k in ("plan", "build", "check", "extra")):
+                raise ApiError(400, "team must name a Build model, and model names for Plan and Check")
+            team = {k: str(team.get(k, ""))[:64] for k in ("plan", "build", "check", "extra") if k != "extra" or team.get(k)}
+            why = team_mod.extra_clash(team)
+            if why:
+                raise ApiError(400, why)
+        return self._launch_job("start", goal.strip(), model, team)
 
     def resume_job(self) -> dict:
         return self._launch_job("resume", "", None)
@@ -1463,7 +1522,7 @@ class Runner:
         except pk.PacketError:
             return {"ok": True, "stopping": False}
 
-    def _launch_job(self, how: str, goal: str, model) -> dict:
+    def _launch_job(self, how: str, goal: str, model, picked: dict | None = None) -> dict:
         from ..audit import AuditLog
         from ..job import gitops
         from ..job import packet as pk
@@ -1492,6 +1551,23 @@ class Runner:
                 if packet.state == "done":
                     raise ApiError(409, "that job already finished")
                 model = model or (packet.model if packet.model in registry else None)
+                team = dict(packet.team)
+                if team:  # its Build model is the job's own; the other turns are skipped if theirs cannot be used any more
+                    if packet.model not in registry:  # the picked model never steps in
+                        raise ApiError(400, f"the job file names no Build model that is set up here ({clean(packet.model)[:80] or 'none'}). "
+                                            "Start a new job, or resume it with `trigami job resume --model NAME`.")
+                    model = team["build"] = packet.model
+            else:
+                team = picked or self._saved_team()
+                if team:
+                    model = team["build"]
+            if team:
+                wanted = ("build",) if how == "resume" else ("build", "plan", "check", "extra")
+                for who in dict.fromkeys(team.get(k, "") for k in wanted):
+                    why = team_mod.not_for_a_team(app.home, registry, who) if who else ""
+                    if why:
+                        hint = " Pick again in Build with a team." if how == "start" and not picked else ""
+                        raise ApiError(400, f"{clean(who)[:80]} cannot be in a team: {why}.{hint}")
             name = model if isinstance(model, str) and model else app.model
             if not name:
                 raise ApiError(400, err or "no model selected")
@@ -1506,7 +1582,7 @@ class Runner:
             except (ConfigError, ValueError, OSError) as exc:
                 raise ApiError(400, clean(exc)) from None
             planner = build_planner(registry, entry, app.home, private=bool(settings.private_mode), cloud_allowed=True,
-                                    trust_env=app.trust_env, note=self._job_note)
+                                    trust_env=app.trust_env, note=self._job_note, **({"override": "local"} if team else {}))
             audit = AuditLog(audit_log_path(app.home), {"via": "gui", "workspace": str(ws.resolve())})
             # Check-ins are read once, when the job starts: a project that turns them on later affects the next job.
             # The MCP worker never builds this hook: it is headless, so its jobs never pause (mcpserver/engine.py).
@@ -1521,21 +1597,42 @@ class Runner:
             if hasattr(planner, "set_usage"):  # build 81: planning calls go to the usage ledger under this project
                 planner.set_usage(app.home, proj_name, caller="you", project_id=proj_pid)
             loop.on_grow = lambda text, _p=proj_name: self._job_grew(text, _p)
-            loop.run_once = lambda task, context, plan, base: self._job_run_once(loop, name, task, context, plan, base)
+
+            def run_once(task, context, plan, base, model=None, kind=""):
+                if model is None:
+                    return self._job_run_once(loop, name, task, context, plan, base)
+                # a team job names the turn's model, and what comes as `context` is its proposal
+                return self._job_run_once(loop, model, task, "", plan, base, brief=context, kind=kind)
+
+            loop.run_once = run_once
             loop.run_test = lambda command: self._job_test(loop, name, command)
+            loop.quiet_test = lambda command: self._job_quiet_test(loop, name, command)
+            mates = {k: team[k] for k in ("plan", "check", "extra") if team.get(k)} if team else {}
+            if team and (mates or how == "resume"):
+                loop.team = team_mod.Team(registry, app.home, ws, lambda *a: self._job_judge(loop, name, *a), trust_env=app.trust_env,
+                                          picked=lambda: app.model or "",
+                                          record={"project": proj_name, "project_id": proj_pid, "caller": "you"})
             from .. import stack as stack_mod
             loop.stack_hook = stack_mod.job_hook(ws, **self._stack_args(audit))
             self._cancel_requested.clear()
             self._job = loop
             self._job_thread = threading.Thread(target=self._job_main, name="trigami-job", daemon=True,
-                                                args=(loop, how, goal, name))
+                                                args=(loop, how, goal, name, mates))
             self._job_thread.start()
+            if picked and proj_pid:
+                try:
+                    app.projects.update(proj_pid, team=picked)
+                except (ApiError, OSError):
+                    pass  # the job runs; only the picks are not remembered
         return {"ok": True, "started": True}
 
-    def _job_main(self, loop, how: str, goal: str, name: str) -> None:
+    def _job_main(self, loop, how: str, goal: str, name: str, mates: dict | None = None) -> None:
         packet = None
         try:
-            packet = loop.start(goal, name) if how == "start" else loop.resume()
+            if how != "start":
+                packet = loop.resume()
+            else:
+                packet = loop.start(goal, name, team=mates) if mates else loop.start(goal, name)
         except Exception as exc:  # the loop reports its own failures; this is the last net
             self._job_note(f"The job stopped unexpectedly ({type(exc).__name__}).")
         finally:
@@ -1548,14 +1645,17 @@ class Runner:
         """Build 84 (item 177a, 225 rule 6): a job that ended also goes through the Notifier (in-app notice, web push, ntfy, email), the
         same as a chat run. Telegram is not sent here (its text is `_job_phone`'s; the Telegram channel sends nothing itself), so there
         is no double message. Only a fixed status phrase and the project name leave; never the goal or the reason."""
+        # done with a failing test is its own fixed phrase, never just "Finished" (the reason names the step and stays here)
         state = {"done": "finished", "failed": "failed", "stopped": "stopped"}.get(getattr(packet, "state", ""))
         notifier = getattr(self.app, "notifier", None)
         if state is None or notifier is None:
             return
+        fails = state == "finished" and bool(getattr(packet, "reason", ""))
         try:
             proj = self.app.projects.active()
             notifier.run_ended({"run": str(getattr(packet, "id", "") or ""), "status": "done" if state == "finished" else state,
-                                "card": {"state": state}}, "", str((proj or {}).get("name") or ""))
+                                "card": {"state": "needs_you" if fails else state}, "test_fails": fails},
+                               "", str((proj or {}).get("name") or ""))
         except Exception:
             pass
 
@@ -1889,14 +1989,15 @@ class Runner:
             project = str((self.app.projects.active() or {}).get("name") or "")
         notifier.job_grew(project, text)
 
-    def _job_run_once(self, loop, name: str, task: str, context: str, plan, base) -> dict:
+    def _job_run_once(self, loop, name: str, task: str, context: str, plan, base, *, brief: str = "", kind: str = "") -> dict:
         """One run of the job, synchronously on the job thread. The same setup and run code as a run the user starts
         (`_build`, `_run`), with the run lock held for this run only and `app.run_id` set for it, so Stop, the activity
         view and `run_end` behave as always. Nothing resumes it on its own: the loop decides what comes next."""
         app = self.app
         if loop.stopping:
             return {"status": "canceled", "final": "Canceled.", "steps": 0, "plan": plan or [], "base": base}
-        label = self._job_label(loop, task)
+        side = kind in team_mod.TOOLS  # build 127: a team job's ideas or check turn: its own tools and steps, no milestones
+        label = f"Job, {kind} turn ({loop.team.label(name)})" if side else self._job_label(loop, task)
         from ..job.headless import EventTally
         end = time.monotonic() + JOB_LOCK_WAIT_S
         while True:
@@ -1906,7 +2007,9 @@ class Runner:
                     raise ApiError(409, "a run is already active")
                 prev = app.chats.begin(label)
                 try:
-                    b = self._build(name, loop.run_limit(), None, True, recall=False, origin="job")  # build 64: a job's answer may go to a cloud model
+                    steps = min(team_mod.STEPS[kind], loop.run_limit()) if side else loop.run_limit()
+                    b = self._build(name, steps, None, True, **({"only": team_mod.TOOLS[kind]} if side else {}),
+                                    recall=False, origin="job")  # build 64: a job's answer may go to a cloud model
                     break
                 except ApiError as exc:
                     app.chats.restore(prev)
@@ -1932,16 +2035,24 @@ class Runner:
             self._job_last_run = b.run_id  # a check-in between milestones names the run that just finished
             rec = app.chats.record
             app.broker.set_scope(rec["id"] if rec else "")
+        if side:
+            team_mod.put_no_question(b.session, loop.packet)
+        else:
+            team_mod.guard_building(b.session, loop.packet)
         own = loop.__dict__.setdefault("own_files", {})  # files this job's runs created, carried run to run
         b.session.toolbox.adopt_created(own)
         try:
-            loop.unmetered = growth.is_unmetered(b.entry)
-            ceiling = getattr(loop, "run_ceiling", None)
-            self._job_grow = {"mode": getattr(loop, "grow_mode", growth.DEFAULT_MODE),
-                              "ceiling": int(ceiling()) if callable(ceiling) else None, "unmetered": loop.unmetered}
-            return self._run(b.run_id, b.session, b.entry, task, b.max_steps, b.compact_at, b.ws, bool(b.adv["probe_recall"]),
-                             True, context, b.instructions, job=True, display=label, milestones=loop.milestones_view,
-                             cancel=b.cancel)
+            if not side:
+                loop.unmetered = growth.is_unmetered(b.entry)
+                ceiling = getattr(loop, "run_ceiling", None)
+                self._job_grow = {"mode": getattr(loop, "grow_mode", growth.DEFAULT_MODE),
+                                  "ceiling": int(ceiling()) if callable(ceiling) else None, "unmetered": loop.unmetered}
+            return self._run(b.run_id, b.session, b.entry, task, b.max_steps, b.compact_at, b.ws,
+                             bool(b.adv["probe_recall"]) and not side,  # its question is one a team must not add
+                             True, context, b.instructions, job=True, display=label,
+                             milestones=None if side else loop.milestones_view, cancel=b.cancel,
+                             **({"brief": brief} if brief else {}), **({"side": True} if side else {}),
+                             **({} if (mine := team_mod.own_words(loop.packet, side)) is None else {"words": mine}))
         finally:
             self._job_grow = None
             own.update(b.session.toolbox.created_files())
@@ -1978,8 +2089,32 @@ class Runner:
 
     def _job_test(self, loop, name: str, command: str) -> tuple[bool, str]:
         """The acceptance command, through a fresh session's shell tool: the same policy, audit, sandbox and confirm
-        cards as any command the model runs. Counts as a run while it works (run lock, `app.run_id`)."""
+        cards as any command the model runs."""
         from ..job.loop import judge_shell
+
+        def run(session):
+            res = session.executor.run("shell", {"command": command}, harness_command=True)
+            return judge_shell(res.status, res.text)
+
+        return self._job_command(loop, name, run)
+
+    def _job_quiet_test(self, loop, name: str, command: str) -> tuple[str, str]:
+        """A test that has run before, run again: what would need a question is not run."""
+        from ..job.headless import quiet_shell
+        return self._job_command(loop, name, lambda session: quiet_shell(session.executor, command), warm=False)
+
+    def _job_judge(self, loop, name: str, language: str, test: str, commands) -> tuple:
+        """A team checker's test, in a session of its own. Only inside the OS sandbox, where it runs by the rule of a milestone
+        test; with the sandbox off it is not run at all."""
+        def judge(session):
+            team_mod.put_no_question(session, loop.packet)
+            return team_mod.judge_with(session.executor.run, session.workspace, language, test, commands,
+                                       confined=team_mod.confined(session.executor))
+
+        return self._job_command(loop, name, judge, warm=False)
+
+    def _job_command(self, loop, name: str, use, warm: bool = True):
+        """`use(session)` on a fresh session of the job's model. Counts as a run while it works (run lock, `app.run_id`)."""
         app = self.app
         end = time.monotonic() + JOB_LOCK_WAIT_S
         while True:
@@ -1988,7 +2123,7 @@ class Runner:
                 if app.run_id is not None:
                     raise ApiError(409, "a run is already active")
                 try:
-                    b = self._build(name, 1, None, True, recall=False, origin="job")
+                    b = self._build(name, 1, None, True, **({} if warm else {"warm": False}), recall=False, origin="job")
                     with app.lock:
                         app.run_id = b.run_id
                     break
@@ -1997,8 +2132,7 @@ class Runner:
                         raise
             time.sleep(2.0)
         try:
-            res = b.session.executor.run("shell", {"command": command}, harness_command=True)
-            return judge_shell(res.status, res.text)
+            return use(b.session)
         finally:
             app.broker.cancel_all("cancel")
             self._runlock.release()
@@ -2213,6 +2347,7 @@ class Runner:
         loop = self._job
         if loop is not None:
             loop.stop()  # Stop on the page while a job runs stops the job too, after this run
+            loop.canceled.set()  # build 127: and ends a call that is no run (a team's second opinion)
         self._cancel_requested.set()
         with self._checkin_lock:  # a job waiting between milestones wakes at once (build 60)
             wait = self._checkin

@@ -327,9 +327,14 @@ body[data-view="advanced"] .chat-col { max-width: none; margin: 0; }
 .job-block { margin: 0 0 var(--s2); padding-bottom: var(--s2); border-bottom: 1px solid var(--line-soft); }
 .job-state { margin-left: auto; font-weight: 500; font-size: .8125rem; color: var(--muted); }
 .job-goal { margin: 2px 0 6px; font-size: .8125rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.job-turns { margin: 0 0 6px; font-size: .8125rem; }
+.job-turn { display: flex; gap: var(--s2); align-items: baseline; }
+.job-turn > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.job-turn.waiting { color: var(--muted); }
+.job-turn.running .job-tag { color: var(--accent); }
 .job-ms li { align-items: baseline; }
 .job-ms li > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.job-tag { flex: none; font-size: .75rem; color: var(--muted); font-family: var(--mono); }
+.job-tag { flex: none; white-space: nowrap; font-size: .75rem; color: var(--muted); font-family: var(--mono); }
 .job-ms li.running::before { border-color: var(--accent); background: var(--accent-soft); }
 .job-ms li.failed::before { border-color: var(--bad, #e5484d); }
 .job-ms li.failed .job-tag { color: var(--bad, #e5484d); }

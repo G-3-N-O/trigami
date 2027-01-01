@@ -335,7 +335,8 @@ def test_the_box_says_the_address_and_the_folder(home, monkeypatch, plain):
     box = Box((False, False))
     start(home, FakeKey(), box, "192.0.2.66", plain)
     address = "Address: 192.0.2.66" + (" (not encrypted)" if plain else "")
-    assert box.details == f"{address}\nFolder: {home.resolve()}"
+    folder = wa._shown(str(home.resolve()), 70)  # the box cuts a long path in the middle; how it cuts is tested below
+    assert folder.endswith("Home") and box.details == f"{address}\nFolder: {folder}"
     asked = []
     monkeypatch.setattr(wa, "_local_confirmation", lambda message: asked.append(message) or False)
     start(home, FakeKey(), Box(OSError("no box")), "192.0.2.66", plain)

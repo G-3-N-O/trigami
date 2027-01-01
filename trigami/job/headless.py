@@ -6,7 +6,11 @@ sandbox, path guard, hard-deny set and audit log all apply and the front end's c
 
   run_once(task, context, initial_plan, base)  one agent run, synchronously, gate and review pass on
   run_test(command)                            the acceptance command through the session's `shell` tool
+  quiet_test(command)                          a test run once more when the milestones are done, asking nothing
   cancel()                                     cancels the run that is active right now
+
+A team job (build 127, `team.py`) also gives run_once a `model` and a `kind`, and asks `judge` to run a checker's test; `open_fn`
+is then called with the model's name and the turn's tool allowlist.
 
 `base` carries the review base ({sha, snap}) and, once a run has used the reviewer, `review_cycles`; the dict a run
 returns has both again, so the next run of the same attempt reviews the whole attempt and the reviewer is not called
@@ -18,9 +22,12 @@ from __future__ import annotations
 import threading
 
 from .. import growth, runcard
+from ..executor import decline_all
+from ..providers import cancelctl
 from ..greenrun import last_milestone
 from ..session import make_agent, memory_block, tune_session
 from .loop import JobLoop, judge_shell
+from . import team as team_mod
 
 
 def pack_base(agent) -> dict:
@@ -54,6 +61,21 @@ def apply_base(agent, base) -> None:
         agent.stuck_carry = base["stuck"] if isinstance(base.get("stuck"), dict) else None
 
 
+def outside_read(policy) -> list[str]:
+    """The labels of outside content a run has read (`Policy.ext_read_hosts`), for a team job's later turns."""
+    return sorted(str(h) for h in getattr(policy, "ext_read_hosts", None) or ())
+
+
+def quiet_shell(executor, command: str) -> tuple[str, str]:
+    """A test command run again with no question to anyone: ("passed" | "failed" | "not_run", its last output)."""
+    executor.silent = decline_all
+    res = executor.run("shell", {"command": command}, harness_command=True)
+    ok, tail = judge_shell(res.status, res.text)
+    # "error:" is the tool saying it did not run the command; one that ran out of time did run, and fails
+    unrun = res.status != "ok" or (res.text.startswith("error:") and "timed out" not in res.text.split("\n", 1)[0])
+    return ("passed" if ok else "not_run" if unrun else "failed"), tail
+
+
 def saved_grow_mode(home) -> str:
     """The saved "Let big jobs grow" setting (On or Off); the default on any problem."""
     try:
@@ -83,6 +105,7 @@ class EventTally:
         return {"status": result.status, "final": result.final, "steps": result.steps, "plan": self.plan,
                 "review_cycles": int(agent.review_cycles), "base": pack_base(agent),
                 "review": self.review, "review_reasons": self.reasons,
+                "outside": outside_read(getattr(getattr(agent, "executor", None), "policy", None)),
                 "card": runcard.build_card(result.status, result.steps, (result.timing or {}).get("wall_secs") or 0,
                                            getattr(result, "card", None), getattr(result, "facts", None))}
 
@@ -103,6 +126,8 @@ class SessionRunner:
 
     def bind(self, loop: JobLoop) -> None:
         self.loop = loop
+        loop.own_files = self.created  # the loop puts the list back after a rollback
+        loop.quiet_test = self.quiet_test
 
     def cancel(self) -> None:
         self._canceled.set()
@@ -116,14 +141,20 @@ class SessionRunner:
         if agent is not None:
             agent.cancel()
 
-    def run_once(self, task: str, context: str, plan, base) -> dict:
+    def run_once(self, task: str, context: str, plan, base, model: str | None = None, kind: str = "") -> dict:
         if self._canceled.is_set():
             return {"status": "canceled", "final": "Canceled.", "steps": 0, "plan": plan or [], "base": base}
-        session = self.open_fn()
+        side = kind in team_mod.TOOLS
+        session = self.open_fn(model, team_mod.TOOLS.get(kind)) if model else self.open_fn()
         session.toolbox.adopt_created(self.created)  # a later milestone may fix files an earlier one made
+        if side:
+            team_mod.put_no_question(session, getattr(self.loop, "packet", None))
+        else:
+            team_mod.guard_building(session, getattr(self.loop, "packet", None))
         try:
             tuning = tune_session(session, trust_env=self.trust_env)
-            self.loop.unmetered = growth.is_unmetered(getattr(session, "entry", None))  # build 85: no ceiling of ours on a model that costs nothing per call
+            if not side:
+                self.loop.unmetered = growth.is_unmetered(getattr(session, "entry", None))  # build 85: no ceiling of ours on a model that costs nothing per call
             tally = EventTally(plan)
 
             def on_event(kind, data):
@@ -131,19 +162,33 @@ class SessionRunner:
                 if self.on_event is not None:
                     self.on_event(kind, data)
 
+            limit = self.loop.run_limit()
+            extra = {"guard_stream": True, "tidy": False, "origin": "job", **self.agent_kwargs}
+            if side:
+                limit, extra["verify"] = min(team_mod.STEPS[kind], limit), False
+            compact_at = (getattr(getattr(session, "entry", None), "compact_at", None) or 80) if model else self.compact_at
             agent = make_agent(
-                session, tuning, max_steps=self.loop.run_limit(), compact_at=self.compact_at, on_event=on_event,
+                session, tuning, max_steps=limit, compact_at=compact_at, on_event=on_event,
                 instructions=self.instructions, memory=memory_block(session, tuning),
-                milestones=self.loop.milestones_view, **{"guard_stream": True, "tidy": False, "origin": "job", **self.agent_kwargs})
+                milestones=None if side else self.loop.milestones_view, **extra)
             agent.is_job = True  # build 42: a job keeps the full checks (the reviewer pass included)
-            view = self.loop.milestones_view
-            agent.last_milestone = last_milestone(view() if callable(view) else view)
-            agent.grow_mode = self.loop.grow_mode  # build 79: a job run earns raises from evidence, up to the job's ceiling
-            agent.raise_ceiling = self.loop.run_ceiling()
-            agent.unmetered = self.loop.unmetered
-            if plan:
-                agent.initial_plan = plan
-            apply_base(agent, base)
+            packet = getattr(self.loop, "packet", None)
+            own = team_mod.own_words(packet, side)
+            if own is not None:
+                agent.user_words = own
+            if side:
+                team_mod.side_agent(agent)
+            else:
+                view = self.loop.milestones_view
+                agent.last_milestone = last_milestone(view() if callable(view) else view)
+                agent.grow_mode = self.loop.grow_mode  # build 79: a job run earns raises from evidence, up to the job's ceiling
+                agent.raise_ceiling = self.loop.run_ceiling()
+                agent.unmetered = self.loop.unmetered
+                if plan:
+                    agent.initial_plan = plan
+                apply_base(agent, base)
+            if model:  # a team job: what comes as `context` is the proposal, which no end check may read as the person's words
+                agent.team_brief, context = context, ""
             self._agent = agent
             if self._canceled.is_set():
                 agent.cancel()
@@ -156,6 +201,29 @@ class SessionRunner:
         finally:
             self._agent = None
             self.created.update(session.toolbox.created_files())
+            session.close()
+
+    def judge(self, language: str, test: str, commands) -> tuple[str, str, list[str]]:
+        """A checker's test, in a session of its own. Only inside the OS sandbox, where it runs by the rule of a milestone test;
+        with the sandbox off it is not run at all."""
+        session = self.open_fn()
+        team_mod.put_no_question(session, getattr(self.loop, "packet", None))
+        token = cancelctl.bind(self._canceled)  # no run is active here, so Cancel reaches the command this way
+        try:
+            return team_mod.judge_with(session.executor.run, session.workspace, language, test, commands,
+                                       confined=team_mod.confined(session.executor))
+        finally:
+            cancelctl.unbind(token)
+            session.close()
+
+    def quiet_test(self, command: str) -> tuple[str, str]:
+        """A test that has run before, run again: what would need a question is not run."""
+        session = self.open_fn()
+        token = cancelctl.bind(self._canceled)  # no run is active here, so Cancel reaches the command this way
+        try:
+            return quiet_shell(session.executor, command)
+        finally:
+            cancelctl.unbind(token)
             session.close()
 
     def run_test(self, command: str) -> tuple[bool, str]:

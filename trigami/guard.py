@@ -697,6 +697,9 @@ class HardDeny:
         self.key_pkg_base: Path | None = None
         self.key_pkg_name: str = ""
         self.home: Path | None = None  # build 68: the config home itself (set by `build`), for the relative-`.trigami` check
+        # What every sandboxed Python loads first (pyhook.py): never written, never a project root. Not one of the write trees,
+        # whose parents the shell scan protects too.
+        self.hook_dirs: list[Path] = []
         self._needle_cache: list[str] | None = None
         self._write_needle_cache: list[str] | None = None
         self._ancestor_cache: list[str] | None = None
@@ -757,6 +760,9 @@ class HardDeny:
         hard.config_trees = [Path(home).resolve() / n for n in cls.CONFIG_TREE_NAMES] + list(key_real)
         hard.key_dirs = list(key_real)
         hard.home = Path(home).resolve()
+        if os.name == "nt":
+            from .pyhook import folders
+            hard.hook_dirs = folders()
         hard.ssh_guard = machines  # a local ssh-family command is a locked confirm while machines exist (1.21)
         return hard
 
@@ -794,7 +800,7 @@ class HardDeny:
             except OSError:
                 pass
         if write:
-            for tree in self.write_trees:
+            for tree in (*self.write_trees, *self.hook_dirs):
                 n = _norm(tree)
                 if t == n or t.is_relative_to(n):
                     return "path is the harness's own code or Python environment; it cannot be changed"
@@ -2348,6 +2354,176 @@ def link_below(root: "str | os.PathLike", folder: "str | os.PathLike") -> bool:
     return False
 
 
+# ---- quoted text that is compared or printed (Windows) ----------------------------------------------------------
+# `-eq "mean: 2.67`nmedian: 3.00"` is text, but its colon reads as a hidden data stream (file.txt:stream) and its
+# `n as a path built with quotes. In the scan's own copy of the command those characters become breaks between
+# words, only in a quoted text that stands where PowerShell cannot take it for a file name.
+
+# Anything that hands text on as code, anywhere in the command (quoted or not): the rule is then off. So it is
+# for a rename, where PowerShell takes -ne as -NewName, shortened.
+_RUNS_TEXT = re.compile(
+    r"(?<![\w-])(?:cmd|powershell|pwsh|bash|sh|zsh|dash|wsl|ssh|iex|invoke-expression|invoke-command|icm|start-process"
+    r"|saps|scriptblock|new-psdrive|rename-item|rni|ren)(?![\w-])", re.I)
+# Or that can keep a text, or hand it on under another name.
+_KEEPS_TEXT = re.compile(
+    r"(?<![\w-])(?:function|filter|class|set-alias|new-alias|import-alias|sal|nal|ipal|add-member|psdefaultparametervalues)(?![\w-])"
+    r"|(?<![\w-])alias:"
+    r"|[$@](?:\w+:)?(?:args|matches)(?!\w)"
+    r"|(?<!\w)matches(?!\w)", re.I)  # the variable by name too: Get-Variable matches, variable:matches
+# An interpreter's code argument, read word by word: one pattern over the flags took time by the square of their number.
+_INTERPRETER_END = re.compile(r"""(?<![\w-])(?:python[\d.]*|pythonw|py|node|ruby|perl)(?:\.exe)?["']?\Z""", re.I)
+_INTERPRETER_FLAG = re.compile(r"-[\w.]+")
+_CODE_FLAG = re.compile(r"(?:-c|-e|-p|--eval|--print)(?![\w-])", re.I)
+# The scan splits a text at `;` and new lines too, so a folder change written inside one would move the folder
+# that later paths are judged from. _folder_move strips quote marks, hence also the word right after one.
+_FOLDER_WORDS = "|".join(sorted(_FOLDER_MOVES | _FOLDER_RETURNS, key=len, reverse=True))
+_FOLDER_WORD = re.compile(rf"(?<![\w-])(?:{_FOLDER_WORDS})(?![\w-])", re.I)
+_QUOTE_THEN_FOLDER = re.compile(rf"""["'](?:{_FOLDER_WORDS})(?![\w-])""", re.I)
+# What must stand right before the opening quote.
+_PLAIN_BEFORE = re.compile(
+    # the right side of a comparison whose left side is an expression
+    r"(?:(?:[)\]]\s*|\$\w+(?:\.\w+)*\s+)-[ci]?(?:eq|ne|like|notlike|match|notmatch|contains|notcontains)\s+"
+    # a string test
+    r"|\.(?:Contains|StartsWith|EndsWith)\(\s*"
+    # a commit message
+    r"|(?:^|[;{\n\r])\s*git\s+commit(?:\s+-[aqsv]+)*\s+(?:-a?m|--message)\s+)$", re.I)
+# Or what a statement prints. Printed text can be caught and used as a name later in the command, so only a statement
+# that is inside no bracket, does not finish a line before it (`$p =` and a new line) and takes nothing but the colors.
+# Not Write-Error or throw: $Error and catch keep what they say.
+_PRINT_BEFORE = re.compile(
+    r"(?:^|;|(?<![=,|+\-*/.&!\s])\s*[\n\r])\s*(?:Write-(?:Output|Host|Warning|Verbose)|echo)\s+$", re.I)
+_PRINT_AFTER = re.compile(r"(?:[ \t]+-(?:NoNewline|(?:Foreground|Background)Color[ \t]+\w+))*[ \t]*(?=[;\n\r]|\Z)", re.I)
+_STATEMENT_END = re.compile(r"[;|{\n\r]")
+_LABEL = re.compile(r"[A-Za-z0-9_()+\-]+")
+_PLAIN_LOOK = 200  # how far around a quoted text the two patterns above look: the scan stays linear
+_NAME_MAX = 255  # no file name is longer, so a longer line before a colon names nothing
+_RULE_MAX = 32767  # the longest command line Windows takes; a longer text is judged as written
+
+
+def _quoted_texts(command: str) -> list[tuple[int, int]] | None:
+    """(opening, closing) quote positions of a PowerShell command, or None when its quoting is not simple enough to
+    be sure where each text begins and ends: curly quotes, a here-string, `--%`, a backtick, `#` or `${` outside
+    quotes, `$(` inside double quotes, or a quote that is never closed."""
+    if "--%" in command or any(c in command for c in _CURLY_QUOTES):
+        return None
+    out: list[tuple[int, int]] = []
+    i, n = 0, len(command)
+    while i < n:
+        c = command[i]
+        if c in "`#" or command.startswith("${", i):
+            return None
+        if c not in "\"'":
+            i += 1
+            continue
+        if i and command[i - 1] == "@":
+            return None
+        start = i
+        i += 1
+        while i < n:
+            d = command[i]
+            if c == '"' and d == "`":
+                i += 2
+                continue
+            if c == '"' and command.startswith("$(", i):
+                return None
+            if d == c:
+                if command[i + 1:i + 2] != c:
+                    break
+                i += 1  # a doubled quote is one quote character inside the text
+            i += 1
+        if i >= n:
+            return None
+        out.append((start, i))
+        i += 1
+    return out
+
+
+def _runs_code(command: str) -> bool:
+    """True when an interpreter is given code on the command line: its name, maybe flags, then -c, -e and the like."""
+    after = False  # the words so far end in an interpreter and its flags
+    for word in command.split():
+        if after and _CODE_FLAG.match(word):
+            return True
+        after = bool(_INTERPRETER_END.search(word) or (after and _INTERPRETER_FLAG.fullmatch(word)))
+    return False
+
+
+def _plain_marks(command: str) -> list[tuple[int, tuple[str, ...]]]:
+    """(position, names) for each character the scan may turn into a break between words, in order. `names` is empty
+    for PowerShell's `n `r `t; for the colon of a label it holds what must not exist on disk."""
+    if len(command) > _RULE_MAX or ('"' not in command and "'" not in command):
+        return []
+    if _RUNS_TEXT.search(command) or _KEEPS_TEXT.search(command) or _runs_code(command):
+        return []
+    texts = _quoted_texts(command)
+    if not texts:
+        return []
+    if _QUOTE_THEN_FOLDER.search(command) or any(_FOLDER_WORD.search(command, start + 1, end) for start, end in texts):
+        return []
+    shape = list(command)  # the command with every text's content hidden
+    for start, end in texts:
+        shape[start + 1:end] = "q" * (end - start - 1)
+    shape = "".join(shape)
+    marks: list[tuple[int, tuple[str, ...]]] = []
+    opened: list[str] = []  # the closers still owed before the text
+    square = counted = 0
+    for start, end in texts:
+        for c in shape[counted:start]:
+            if c in "({":
+                opened.append(")" if c == "(" else "}")
+            elif c in ")}":
+                if not opened or opened.pop() != c:
+                    return []  # a stray closer: not a command whose shape is understood
+            elif c in "[]":  # PowerShell takes a stray one as plain text, so it never closes a bracket above
+                square += 1 if c == "[" else -1
+        counted = start
+        look = max(0, start - _PLAIN_LOOK)
+        if not opened and square == 0 and _PRINT_BEFORE.search(shape, look, start):
+            if not _PRINT_AFTER.match(shape, end + 1):
+                continue
+        elif _PLAIN_BEFORE.search(shape, look, start):
+            reach = end + 1 + _PLAIN_LOOK
+            stop = _STATEMENT_END.search(shape, end + 1, reach)
+            piped = stop.group() == "|" if stop else len(shape) > reach  # no end in sight: not taken as plain
+            if piped:
+                continue  # a later command in the pipeline could take the text for a name
+        else:
+            continue
+        inner = command[start + 1:end]
+        if "$(" in inner:
+            continue
+        double = command[start] == '"'
+        line = word = 0  # where the current line and word of the text began
+        slash = False
+        i = 0
+        while i < len(inner):
+            c = inner[i]
+            if double and c == "`":  # read in pairs, so that ``n stays a backtick and an n
+                if inner[i + 1:i + 2] in ("n", "r", "t"):
+                    marks += [(start + 1 + i, ()), (start + 2 + i, ())]
+                    word = i + 2
+                    if inner[i + 1] != "t":
+                        line = i + 2
+                i += 2
+                continue
+            if c in "\r\n":
+                line = word = i + 1
+            elif c.isspace():
+                word = i + 1
+            elif c in "/\\":
+                slash = True
+            elif c == ":":
+                after = inner[i + 1:i + 3]
+                if not slash and (after[:1] in (" ", "\r", "\n") or (double and after in ("`n", "`r"))):
+                    label = inner[word:i]
+                    if _LABEL.fullmatch(label) and not (len(label) == 1 and label.isalpha()):
+                        whole = inner[line:i].strip() if i - line <= _NAME_MAX else ""
+                        marks.append((start + 1 + i, (label, whole) if whole else (label,)))
+                word = i + 1
+            i += 1
+    return marks
+
+
 class PathGuard:
     """Hard-deny first, then the roots, then the root's mode."""
 
@@ -2446,13 +2622,18 @@ class PathGuard:
             ref = self.hard.mentions_write_ancestor(command)
             if ref:
                 return "it names a parent folder of the harness's own code, which a shell could walk down to"
+        written = command
         command = _elide_interpreter_code(command)
+        # Quoted text that is only compared or printed; see _plain_marks. Nothing else reads the changed copy.
+        marks = _plain_marks(command) if IS_WINDOWS and command == written else []
+        used, offset = 0, 0
         # The shell's current folder, as far as the command text moves it: a relative path is judged from
         # there, so `cd sub; ..\x` names the project's x. None means a move the scan cannot follow, and
         # every later relative path is then refused.
         cwd: Path | None = self.base
         parts = _SEGMENT_KEEP.split(command)  # segment, delimiter, segment, delimiter, ...
         for n in range(0, len(parts), 2):
+            start, offset = offset, offset + len(parts[n]) + (len(parts[n + 1]) if n + 1 < len(parts) else 0)
             before = parts[n - 1] if n else ""
             after = parts[n + 1] if n + 1 < len(parts) else ""
             seg = _unwrap_cmd_c(parts[n])
@@ -2466,6 +2647,16 @@ class PathGuard:
                         return moved
                     cwd = moved
                     continue
+            # A folder change above was judged as written; only the words judged below see the breaks.
+            chars: list[str] = []
+            while used < len(marks) and marks[used][0] < start + len(parts[n]):
+                at, names = marks[used]
+                used += 1
+                if at >= start and not (names and self._names_something(names, cwd)):
+                    chars = chars or list(parts[n])
+                    chars[at - start] = "\n"  # not a space: a text with a new line is never read as one path
+            if chars:
+                toks = _shell_tokens("".join(chars))
             first = True
             for raw, grouped in toks:
                 at_command_position, first = first, False
@@ -2502,6 +2693,13 @@ class PathGuard:
                 if named:
                     return named
         return ""
+
+    def _names_something(self, names: tuple[str, ...], cwd: Path | None) -> bool:
+        """True when one of these is a file or folder where the shell is (or in the project folder, in case the scan
+        lost track), or when that cannot be told."""
+        if cwd is None:
+            return True
+        return any(os.path.lexists(os.path.join(str(folder), name)) for folder in {cwd, self.base} for name in names)
 
     def _is_tool_program(self, tok: str, cwd: Path | None, seg: str) -> bool:
         """The program word of a segment: an absolute path to an executable outside the read-write roots whose

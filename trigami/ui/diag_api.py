@@ -126,6 +126,7 @@ def post_warm(app, req):
         busy = bool(app.runner.running())
     except Exception:
         busy = False
+    busy = busy or bool(getattr(app.runner, "team_job_active", False))  # build 127: no warm-up beside a team job
 
     def last_answer(key):
         try:

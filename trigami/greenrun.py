@@ -207,7 +207,7 @@ def _said(turn) -> dict:
 def last_milestone(view) -> bool:
     """True when every other milestone of the job has passed. `view` is JobLoop.milestones_view()."""
     states = [m.get("state") for m in view or ()]
-    return bool(states) and sum(s != "passed" for s in states) <= 1
+    return bool(states) and sum(s not in ("passed", "not_fixed") for s in states) <= 1
 
 
 def level_for(signs: list[str], last: bool) -> str:

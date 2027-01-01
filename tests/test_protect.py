@@ -160,7 +160,7 @@ class WindowsGuardTests(Base):
         calls = self.run_guard([self.root / ".git", self.root / "sitecustomize.py"])
         denies = [c for c in calls if c[1] == "/deny"]
         self.assertEqual(denies[0], (str(self.root), "/deny", "*S-1-5-5-1-2:(AD,DC)"))
-        self.assertIn((str(self.root / ".git"), "/deny", "*S-1-5-5-1-2:(OI)(CI)(WD,AD,WEA,WA,DC,WDAC,WO)", "*S-1-5-5-1-2:(D)"), denies)
+        self.assertIn((str(self.root / ".git"), "/deny", "*S-1-5-5-1-2:(OI)(CI)(WD,AD,WEA,WA,DE,DC,WDAC,WO)", "*S-1-5-5-1-2:(D)"), denies)
         self.assertIn((str(self.root / "sitecustomize.py"), "/deny", "*S-1-5-5-1-2:(WD,AD,WEA,WA,D,DC,WDAC,WO)"), denies)
         rec = sandbox._load_grants(self.home)["projects"]["k"]
         self.assertEqual(rec["guard_sid"], "S-1-5-5-1-2")

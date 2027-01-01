@@ -27,8 +27,8 @@ SPEC_TASK = ("Write patch.py, a small patch tool.\n"
 
 class VersionTests(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(__version__, "2.3.1")
-        self.assertEqual(brand.BUILD, "126")
+        self.assertEqual(__version__, "2.4.0")
+        self.assertEqual(brand.BUILD, "127")
 
 
 # ---- 1. spec check ---------------------------------------------------------------------------------------------------

@@ -34,13 +34,13 @@ GET_PATHS = [
     "/api/setup/detect", "/api/setup/recommended", "/api/basalt", "/api/adminhelper", "/api/rig/score", "/api/rig/score/status", "/api/rig/score/history", "/api/rig/score/compare",
     "/api/rig/score/runs/x",
     "/api/share", "/api/pair/hosts", "/api/pair/status/x", "/api/mcp", "/api/remote", "/api/fallback", "/api/api-spend", "/api/extensions", "/api/license", "/api/extensions/x/panels/x", "/api/fallback/chatgpt/status", "/api/fallback/chatgpt/models", "/api/full-log", "/api/fallback/claude/status",
-    "/eyes.js", "/api/eyes", "/api/eyes/windows", "/api/models/state", "/api/models/vision", "/api/camera", "/api/clip", "/api/phone", "/api/job", "/api/braveheart/lines", "/api/phone/console", "/api/browsers", "/api/browsers/status", "/manifest.webmanifest", "/sw.js",
+    "/eyes.js", "/api/eyes", "/api/eyes/windows", "/api/models/state", "/api/models/vision", "/api/camera", "/api/clip", "/api/phone", "/api/job", "/api/job/team", "/api/braveheart/lines", "/api/phone/console", "/api/browsers", "/api/browsers/status", "/manifest.webmanifest", "/sw.js",
     "/admin.js", "/usage.js", "/meters.js", "/pause.js", "/activity.js", "/topsearch.js", "/api/outcomes", "/api/usage", "/api/usage/csv", "/api/usage/prices", "/api/usage/projects", "/api/usage/project", "/api/memory", "/api/tool-folders",
     "/notify", "/notify.js", "/notify.css", "/api/notify/vapid", "/api/notify/devices", "/api/notify/settings", "/api/autostart",
 ]
 MUTATING = [
     ("POST", "/api/update/check"), ("PUT", "/api/update/settings"), ("POST", "/api/update/later"), ("POST", "/api/update/skip"), ("POST", "/api/update/install"), ("POST", "/api/update/cancel"), ("POST", "/api/update/dismiss"),  # build 83
-    ("POST", "/api/safety/home_trust"), ("POST", "/api/autostart"), ("POST", "/api/tripwire/approve"), ("POST", "/api/tripwire/delete"), ("POST", "/api/tripwire/trust-restore"), ("POST", "/api/run"), ("POST", "/api/compact"), ("POST", "/api/model/wake"), ("POST", "/api/cancel"), ("POST", "/api/job/start"), ("POST", "/api/job/stop"), ("POST", "/api/job/resume"), ("POST", "/api/confirm"), ("POST", "/api/braveheart"),
+    ("POST", "/api/safety/home_trust"), ("POST", "/api/autostart"), ("POST", "/api/tripwire/approve"), ("POST", "/api/tripwire/delete"), ("POST", "/api/tripwire/trust-restore"), ("POST", "/api/run"), ("POST", "/api/compact"), ("POST", "/api/model/wake"), ("POST", "/api/cancel"), ("POST", "/api/job/start"), ("POST", "/api/job/stop"), ("POST", "/api/job/resume"), ("POST", "/api/job/team/forget"), ("POST", "/api/confirm"), ("POST", "/api/braveheart"),
     ("DELETE", "/api/braveheart"), ("PUT", "/api/braveheart/lines"), ("POST", "/api/braveheart/lines/allow_all"), ("POST", "/api/braveheart/lines/defaults"), ("POST", "/api/braveheart/installs"), ("DELETE", "/api/braveheart/installs"), ("POST", "/api/model"), ("PUT", "/api/models/x"), ("DELETE", "/api/models/x"),
     ("POST", "/api/models/x/test"), ("POST", "/api/project"), ("PUT", "/api/policy"), ("POST", "/api/tools"),
     ("PUT", "/api/windows-admin"), ("DELETE", "/api/windows-admin/remembered"), ("PUT", "/api/ui"), ("PUT", "/api/advanced"), ("POST", "/api/focus"),

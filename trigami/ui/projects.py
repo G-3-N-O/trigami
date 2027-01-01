@@ -130,6 +130,8 @@ def _clean_project(raw: object) -> dict | None:
 
     name = text("name", MAX_NAME).strip() or Path(path).name or "Project"
     profile = raw.get("browser_profile")
+    saved = raw.get("team") if isinstance(raw.get("team"), dict) else {}  # build 127: the picks of "Build with a team"
+    team = {k: clean(saved[k])[:64] for k in ("plan", "build", "check", "extra") if isinstance(saved.get(k), str) and saved[k]}
     return {"id": raw["id"], "name": name, "path": path[:1000], "description": text("description", MAX_DESCRIPTION),
             "instructions": text("instructions", MAX_INSTRUCTIONS), "created": num("created"),
             "updated": num("updated"), "browser_profile": profile if valid_browser_profile(profile) else "own",
@@ -139,7 +141,8 @@ def _clean_project(raw: object) -> dict | None:
             "machine": text("machine", 64), "machine_folder": text("machine_folder", MAX_MACHINE_FOLDER) if text("machine", 64) else "",
             # build 69: "Start this as its own project?" was shown for this project (once, ever). An older version drops the key on its
             # next save, which only means the offer can show once more after a rollback.
-            "new_app_offered": raw.get("new_app_offered") is True}
+            "new_app_offered": raw.get("new_app_offered") is True,
+            **({"team": team} if team else {})}
 
 
 def clean_text_field(value: object, limit: int, label: str, *, required: bool = False) -> str:

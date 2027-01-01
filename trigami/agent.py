@@ -480,6 +480,9 @@ class Agent:
         # a front end that resumes a task copies them to the next Agent and resets them (0, None) for a new task.
         self.gate = gate
         self.review = bool(review)
+        self.side_run = False  # build 127: an ideas or check turn of a team job: its answer is the result, with no end check
+        self.user_words: str | None = None  # build 127: the person's own words, when `task` is more than them
+        self.team_brief = ""  # build 127: what a team job's builder is told. Its own note, never `context` (the finish check reads that)
         self._edits = None
         self._recovery = None
         self.review_cycles = 0  # reviews made for this task so far (capped at review.MAX_REVIEW_CYCLES)
@@ -832,7 +835,8 @@ class Agent:
         judged = request if isinstance(request, str) and request.strip() else task
         note = getattr(getattr(self.executor, "policy", None), "note_user_text", None)  # 2.0.0 (T3, B8): hosts the person named themselves
         if callable(note):
-            note(judged)
+            own = getattr(self, "user_words", None)  # build 127: a team job's task holds other models' text
+            note(judged if own is None else own)
         # The goal lives in the tracker, outside history; hooks keep the run on track.
         self.tool_mode = self._base_mode
         self.max_steps, self._ext_count = self._configured_steps, 0  # build 51: a raised limit lasts one run
@@ -1007,6 +1011,10 @@ class Agent:
         self.ref_block = ""
         if ref_block:
             wnote = f"{wnote}\n\n{ref_block}" if wnote else ref_block
+        if self.team_brief:  # build 127: text from models that may have read web pages, so this run teaches Wisdom nothing
+            wnote = f"{wnote}\n\n{self.team_brief}" if wnote else self.team_brief
+            if self.wisdom_run is not None:
+                self.wisdom_run.tainted = True
         # Keep the owner request intact for policy, tracking, project instructions
         # and validation. Only the working model sees the reduced contract.
         scope = coding.focus(task) if self.spec_check else coding.Scope(task)
@@ -1432,6 +1440,8 @@ class Agent:
             if outcome == "final":
                 self._cap_final = None  # build 96: the model gave a new final: the pre-round one is no longer the fallback
                 final_text = self._final if self._final is not None else turn.text
+                if self.side_run:  # build 127: a turn that only reads or checks is not a failed run for changing nothing
+                    return AgentResult("done", final_text, step, messages)
                 outcomes.note("claim", final_text)
                 work_task = is_work_task(task)
                 # Build 69 (A0 review): with "check with me first" on, a first reply that asks for the go-ahead is the answer wanted:
@@ -2906,7 +2916,11 @@ class Agent:
 
     def _mode_setup(self) -> tuple[str, list[dict] | None]:
         toolbox = self.executor.toolbox
-        shown = toolgroups.view(toolbox, getattr(self, "_tool_skip", frozenset()))  # 2.0.0: this run's tool list (decided once)
+        skip = getattr(self, "_tool_skip", frozenset())
+        only = getattr(self.executor, "only", None)
+        if isinstance(only, frozenset):  # build 127: the model is shown only what the executor will run
+            skip = frozenset(skip) | (frozenset(toolbox.specs) - only)
+        shown = toolgroups.view(toolbox, skip)  # 2.0.0: this run's tool list (decided once)
         if self.tool_mode == "native":
             ov = self.overrides  # build 55: tuning.json may replace the plan and finish sections, never NATIVE_SAFETY
             plan_help = NATIVE_PLAN_HELP

@@ -23,6 +23,7 @@ from ..runlock import RunLock
 from . import gitops
 from . import packet as pk
 from .headless import SessionRunner, saved_grow_mode
+from . import team as team_mod
 from .loop import JobLoop
 from .planner import JOB_PLANNERS
 from .settings import build_planner
@@ -64,7 +65,7 @@ def ask_checkin(loop, index: int, digest: str, diff_stat: str, *, read=input, po
 def with_run_lock(open_fn, runlock: RunLock, owner: str, wait_s: float = LOCK_WAIT_S, canceled=lambda: False):
     """Wrap a session opener so the run lock is held exactly as long as the session is open (one run, or one
     acceptance command). Raises RuntimeError when the lock stays taken by another program."""
-    def opened():
+    def opened(*args):
         end = time.monotonic() + wait_s
         while not runlock.acquire(owner):
             if canceled() or time.monotonic() >= end:
@@ -72,7 +73,7 @@ def with_run_lock(open_fn, runlock: RunLock, owner: str, wait_s: float = LOCK_WA
                 raise RuntimeError(f"Trigami is busy with a task from {who}")
             time.sleep(1.0)
         try:
-            session = open_fn()
+            session = open_fn(*args)
         except BaseException:
             runlock.release()
             raise
@@ -96,6 +97,11 @@ def status_lines(snap: dict) -> list[str]:
              f"Goal: {clean(snap.get('goal', ''))}",
              f"Model: {clean(snap.get('model', '')) or '?'}; planner: {clean(planner.get('model', '')) or '?'}"
              + (" (local)" if planner.get("local") else "")]
+    team = snap.get("team") or {}
+    if team:
+        lines.append(f"Team: plan with {clean(team.get('plan', '')) or 'no one'}, check with {clean(team.get('check', '')) or 'no one'}"
+                     + (f", extra {clean(team['extra'])}" if team.get("extra") else "")
+                     + (f"; now: {clean(snap['phase'])}" if snap.get("phase") else ""))
     for i, m in enumerate(snap.get("milestones", []), 1):
         mark = ">" if i - 1 == snap.get("current") and snap.get("state") not in ("done",) else " "
         tries = f", {m['tries']} tries" if m.get("tries") else ""
@@ -133,6 +139,12 @@ def job_main(argv: list[str], *, confirm=cli_confirm, trust_env: bool = True) ->
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("start", help="plan a goal and run it milestone by milestone")
     s.add_argument("goal", help="what to build, in plain words")
+    s.add_argument("--plan-with", metavar="NAME", help="team job: this model reads the project and proposes a plan first "
+                   "(--model builds)")
+    s.add_argument("--check-with", metavar="NAME", help="team job: this model gives a second opinion on the plan and checks "
+                   "the finished work")
+    s.add_argument("--extra", metavar="NAME", help="team job: this model gives a third opinion on the plan and checks the "
+                   "finished work a second time (needs --plan-with and --check-with, and is another model than those)")
     r = sub.add_parser("resume", help="go on with the job in this folder from its last good checkpoint")
     for q in (s, r):
         q.add_argument("--model", help="model name from the registry (default: the one the job used, or the app's)")
@@ -183,6 +195,10 @@ def _pick_model(args, registry: dict, packet, home: Path):
     name = args.model
     if not name and packet is not None and packet.model in registry:
         name = packet.model
+    if not name and packet is not None and packet.team:  # the model picked in the app never steps in for a team job
+        print(f"error: the job file names no Build model that is set up here ({clean(packet.model) or 'none'}). Say which to use with "
+              "--model NAME.", file=sys.stderr)
+        return None
     if not name:
         from ..ui.store import GuiConfig
         saved = GuiConfig(home).load().get("model")
@@ -237,22 +253,41 @@ def _run(args, workspace: Path, confirm, trust_env: bool) -> int:
     def note(text: str) -> None:
         print(clean(text), file=sys.stderr)
 
+    if args.cmd == "resume":
+        team = dict(packet.team)
+    else:
+        team = pk.clean_team({"plan": args.plan_with, "check": args.check_with, "extra": args.extra})
+        why = team_mod.extra_clash(team)
+        if why:
+            print(f"error: {why}.", file=sys.stderr)
+            return 2
+    if team:  # build 127: a team works on the person's own hardware only; a turn's model is checked again when it is its turn
+        given = [entry.name] + ([n for n in team.values() if n] if args.cmd == "start" else [])
+        for name in given:
+            why = team_mod.not_for_a_team(home, registry, name)
+            if why:
+                print(f"error: {clean(name)} cannot be in a team: {why}.", file=sys.stderr)
+                return 2
+
     from ..cli import _log
     runlock = RunLock(home)
 
-    def open_run():
+    def open_run(model: str | None = None, only: frozenset[str] | None = None):
         workplace.no_job(home, workspace)  # again: the project can be moved to a machine while the job runs
         asking = TerminalConfirm(confirm)
-        session = open_session(entry=entry, registry=registry, reg_path=reg_path, workspace=workspace, home=home,
-                               settings=settings, confirm=asking, trust_env=trust_env, max_output=args.max_output,
-                               reasoning=None, recall=False)  # build 64: a job's answers may go to a cloud model, so no `recall`
+        session = open_session(entry=registry[model] if model else entry, registry=registry, reg_path=reg_path, workspace=workspace,
+                               home=home, settings=settings, confirm=asking, trust_env=trust_env, max_output=args.max_output,
+                               reasoning=None, only=only, fallback=only is None,  # a team's read-only turns stay on their own model
+                               recall=False)  # build 64: a job's answers may go to a cloud model, so no `recall`
         asking.provider = session.provider
         return session
     open_fn = with_run_lock(open_run, runlock, "the Trigami command line (job)")
     runner = SessionRunner(open_fn, trust_env=trust_env, compact_at=entry.compact_at or 80,
                            on_event=None if args.quiet else _log)
+    if team and args.planner not in (None, "local"):
+        note("A team job plans with its Build model, so --planner is not used.")
     planner = build_planner(registry, entry, home, private=bool(settings.private_mode), cloud_allowed=True,
-                            trust_env=trust_env, note=note, override=args.planner)
+                            trust_env=trust_env, note=note, override="local" if team else args.planner)
     last = {"state": ""}
 
     def on_event(kind: str, data: dict) -> None:
@@ -268,6 +303,11 @@ def _run(args, workspace: Path, confirm, trust_env: bool) -> int:
         hook = lambda i, digest, diff_stat: ask_checkin(loop, i, digest, diff_stat)
     loop = JobLoop(workspace, runner.run_once, planner, on_event, audit, hook, run_test=runner.run_test, cancel_run=runner.cancel)
     runner.bind(loop)
+    if team:
+        from ..ui.store import GuiConfig as _Saved
+        loop.team = team_mod.Team(registry, home, workspace, runner.judge, trust_env=trust_env,
+                                  picked=lambda: _Saved(home).load().get("model"),
+                                  record={"project": workspace.name, "caller": "you"})
     if hasattr(planner, "set_usage"):  # build 81: planning calls go to the usage ledger (the CLI names a project by its folder)
         from ..usage import lookup_project_id
         planner.set_usage(home, workspace.name, caller="you", project_id=lookup_project_id(home, workspace))
@@ -281,7 +321,10 @@ def _run(args, workspace: Path, confirm, trust_env: bool) -> int:
 
     def work() -> None:
         try:
-            result["packet"] = loop.start(args.goal, entry.name) if args.cmd == "start" else loop.resume()
+            if args.cmd == "start":
+                result["packet"] = loop.start(args.goal, entry.name, team=team)
+            else:
+                result["packet"] = loop.resume(args.model or "")
         except Exception as exc:
             result["error"] = f"{type(exc).__name__}: {clean(exc)}"
 
